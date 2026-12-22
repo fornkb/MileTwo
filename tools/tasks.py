@@ -19,6 +19,8 @@ PYTHON = str(_VENV_PYTHON) if _VENV_PYTHON.exists() else sys.executable
 LOCAL_DATABASE_URL = "postgresql://recovery:local_only@127.0.0.1:55432/recovery"
 LOCAL_TEST_DATABASE_URL = "postgresql://recovery_test:local_only@127.0.0.1:55433/postgres"
 
+TEST_PROCESSES = 5
+
 Command = tuple[str, ...]
 
 
@@ -37,7 +39,7 @@ def run(*command: str, cwd: Path = ROOT, env: dict[str, str] | None = None) -> N
         raise SystemExit(result.returncode)
 
 
-def run_together(*commands: tuple[Path, Command]) -> None:
+def run_together(*commands: tuple[Path, Command], env: dict[str, str] | None = None) -> None:
     """Run independent checks at once and print each result whole."""
 
     def capture(job: tuple[Path, Command]) -> tuple[Command, subprocess.CompletedProcess[str]]:
@@ -45,6 +47,7 @@ def run_together(*commands: tuple[Path, Command]) -> None:
         result = subprocess.run(
             _resolve(command),
             cwd=cwd,
+            env={**os.environ, **(env or {})},
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -99,9 +102,24 @@ def test(extra: list[str]) -> None:
     if not os.environ.get("TEST_DATABASE_URL"):
         run("docker", "compose", "--profile", "test", "up", "-d", "--wait", "db-test")
     env = {"TEST_DATABASE_URL": os.environ.get("TEST_DATABASE_URL") or LOCAL_TEST_DATABASE_URL}
-    run(PYTHON, "-m", "pytest", *extra, env=env)
-    if not extra:
-        run("npm", "run", "--silent", "test", cwd=WEB)
+    if extra:
+        run(PYTHON, "-m", "pytest", *extra, env=env)
+        return
+    # Every test makes its own database, so whole files can run side by side.
+    pytest: Command = (PYTHON, "-m", "pytest", "-p", "no:cacheprovider")
+    groups = [(ROOT, (*pytest, *files)) for files in _balanced(TEST_PROCESSES)]
+    run_together(*groups, (WEB, ("npm", "run", "--silent", "test")), env=env)
+
+
+def _balanced(count: int) -> list[list[str]]:
+    """Spread test files over processes, longest file first onto the lightest group."""
+    files = sorted(ROOT.glob("tests/test_*.py"), key=lambda path: -path.stat().st_size)
+    groups: list[tuple[int, list[str]]] = [(0, []) for _ in range(count)]
+    for path in files:
+        index = min(range(count), key=lambda i: groups[i][0])
+        size, names = groups[index]
+        groups[index] = (size + path.stat().st_size, [*names, f"tests/{path.name}"])
+    return [names for _, names in groups if names]
 
 
 def build(_: list[str]) -> None:

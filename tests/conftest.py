@@ -62,6 +62,11 @@ class FakeClock:
     def advance(self, seconds: float) -> None:
         self.seconds += seconds
 
+    async def sleep(self, seconds: float) -> None:
+        """Time passes at once. The yield lets other tasks run, as a real wait would."""
+        self.advance(max(0.0, seconds))
+        await asyncio.sleep(0)
+
 
 @pytest.fixture
 def fake_clock() -> FakeClock:
