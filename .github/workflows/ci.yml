@@ -15,6 +15,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { part: [tests, faults] } }
     services:
       postgres:
         image: postgres:17-alpine
@@ -33,10 +34,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { version: "0.11.28", python-version: "3.12" }
       - run: uv sync --frozen
-      - run: uv run --frozen ruff check .
-      - run: uv run --frozen ruff format --check .
-      - run: uv run --frozen mypy
-      - run: uv run --frozen pytest
+      - if: matrix.part == 'tests'
+        run: |
+          uv run --frozen ruff check .
+          uv run --frozen ruff format --check .
+          uv run --frozen mypy
+          uv run --frozen pytest
+      - if: matrix.part == 'faults'
+        run: uv run --frozen python -m tools.tasks faults
 
   web:
     runs-on: ubuntu-latest

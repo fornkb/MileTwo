@@ -29,6 +29,7 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = ["faults"]  # minutes long. Run them with: python -m tools.tasks faults
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q --strict-markers"

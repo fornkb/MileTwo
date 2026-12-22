@@ -19,7 +19,7 @@ PYTHON = str(_VENV_PYTHON) if _VENV_PYTHON.exists() else sys.executable
 LOCAL_DATABASE_URL = "postgresql://recovery:local_only@127.0.0.1:55432/recovery"
 LOCAL_TEST_DATABASE_URL = "postgresql://recovery_test:local_only@127.0.0.1:55433/postgres"
 
-TEST_PROCESSES = 5
+TEST_PROCESSES = 8
 
 Command = tuple[str, ...]
 
@@ -97,11 +97,16 @@ def check(_: list[str]) -> None:
     )
 
 
+def _test_database() -> dict[str, str]:
+    given = os.environ.get("TEST_DATABASE_URL")
+    if not given:
+        run("docker", "compose", "--profile", "test", "up", "-d", "--wait", "db-test")
+    return {"TEST_DATABASE_URL": given or LOCAL_TEST_DATABASE_URL}
+
+
 def test(extra: list[str]) -> None:
     """TEST_DATABASE_URL skips Docker, for example in CI. DATABASE_URL is never used here."""
-    if not os.environ.get("TEST_DATABASE_URL"):
-        run("docker", "compose", "--profile", "test", "up", "-d", "--wait", "db-test")
-    env = {"TEST_DATABASE_URL": os.environ.get("TEST_DATABASE_URL") or LOCAL_TEST_DATABASE_URL}
+    env = _test_database()
     if extra:
         run(PYTHON, "-m", "pytest", *extra, env=env)
         return
@@ -109,6 +114,24 @@ def test(extra: list[str]) -> None:
     pytest: Command = (PYTHON, "-m", "pytest", "-p", "no:cacheprovider")
     groups = [(ROOT, (*pytest, *files)) for files in _balanced(TEST_PROCESSES)]
     run_together(*groups, (WEB, ("npm", "run", "--silent", "test")), env=env)
+
+
+def faults(extra: list[str]) -> None:
+    """The long fault runs, side by side. They need Postgres, and never touch the sandbox."""
+    env = _test_database()
+    if extra:
+        run(PYTHON, "-m", "pytest", "-s", *extra, env=env)
+        return
+    shutil.rmtree(ROOT / "private" / "runs" / "faults", ignore_errors=True)  # our own reports
+    pytest: Command = (PYTHON, "-m", "pytest", "-p", "no:cacheprovider")
+    t1 = "tests/faults/test_t1_bookings.py::test_t1_bookings_with_random_faults"
+    others = ("test_t2_kill", "test_t4_call_limit", "test_real_time")
+    run_together(
+        *((ROOT, (*pytest, f"{t1}[part{part}]")) for part in range(1, 6)),
+        *((ROOT, (*pytest, f"tests/faults/{name}.py")) for name in others),
+        env=env,
+    )
+    run(PYTHON, "-m", "tests.faults.report")
 
 
 def _balanced(count: int) -> list[list[str]]:
@@ -151,6 +174,7 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "dev": (dev, "migrate, then run the app on this machine"),
     "check": (check, "lint, format, types, web types and repository guard"),
     "test": (test, "Python and web tests. Extra arguments go to pytest"),
+    "faults": (faults, "1,000 bookings with random faults, a killed process, real time limits"),
     "build": (build, "web build, image build and image inspection"),
     "smoke": (smoke, "boot the image and check it, or --url for a deployed one"),
     "probe": (probe, "sandbox experiments E1 to E16"),
