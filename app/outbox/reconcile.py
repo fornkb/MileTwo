@@ -1,0 +1,146 @@
+"""Pick up writes that nobody finished, and spot-check some that we believe are done.
+
+Runs on the leader about once a minute. Opt-outs go first. Tenants are worked on side by
+side, so one key that is out of budget does not hold up the others.
+"""
+
+import asyncio
+import logging
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import case, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.clock import Clock
+from app.core.events import record_event
+from app.core.rules import parse_payload
+from app.core.tenants import Tenants
+from app.crypto import Keyring
+from app.db.engine import short_transaction
+from app.db.lease import LeaseLost, LeaseToken, assert_fence
+from app.db.models import UNSETTLED_STATES, Outbox, Shipment
+from app.logs import log_event
+from app.outbox.dispatch import Dispatcher
+from app.outbox.effects import fields_match
+from app.tms.client import TmsClient
+from app.tms.types import Action, Lane
+
+logger = logging.getLogger(__name__)
+
+PASS_SECONDS = 20.0
+_TENANTS_AT_ONCE = 3  # the database pool has five connections
+_DRIFT_AFTER = timedelta(minutes=10)
+
+
+class Reconciler:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        client: TmsClient,
+        tenants: Tenants,
+        keyring: Keyring,
+        clock: Clock,
+        dispatcher: Dispatcher,
+    ) -> None:
+        self._engine = engine
+        self._client = client
+        self._tenants = tenants
+        self._keyring = keyring
+        self._clock = clock
+        self._dispatcher = dispatcher
+
+    async def run_due(self, leader: LeaseToken, *, limit: int = 20) -> int:
+        """Returns how many writes were due. A full batch means there may be more."""
+        due = await self._due(limit)
+        by_tenant: dict[UUID, list[UUID]] = defaultdict(list)
+        for row in due:
+            by_tenant[row.tenant_id].append(row.id)
+        gate = asyncio.Semaphore(_TENANTS_AT_ONCE)
+
+        async def work(ids: list[UUID]) -> None:
+            async with gate:
+                for outbox_id in ids:
+                    await self._run_one(outbox_id, leader)
+
+        results = await asyncio.gather(*map(work, by_tenant.values()), return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+        return len(due)
+
+    async def _run_one(self, outbox_id: UUID, leader: LeaseToken) -> None:
+        try:
+            await self._dispatcher.run(
+                outbox_id, lane=Lane.RECONCILE, seconds=PASS_SECONDS, leader=leader
+            )
+        except LeaseLost:
+            raise
+        except Exception as exc:
+            # The row keeps its lease until it expires, then the next pass takes it.
+            log_event(logger, logging.WARNING, "write_pass_failed", error_type=type(exc).__name__)
+
+    async def _due(self, limit: int) -> Sequence[Any]:
+        now = self._clock.now()
+        async with short_transaction(self._engine) as connection:
+            rows = await connection.execute(
+                select(Outbox.id, Outbox.tenant_id)
+                .where(
+                    Outbox.state.in_(UNSETTLED_STATES),
+                    Outbox.next_attempt_at <= now,
+                    or_(Outbox.lease_expires_at.is_(None), Outbox.lease_expires_at <= now),
+                )
+                .order_by(
+                    case((Outbox.action == Action.OPT_OUT, 0), else_=1), Outbox.next_attempt_at
+                )
+                .limit(limit)
+            )
+            return rows.all()
+
+    async def sample_drift(self, leader: LeaseToken) -> str | None:
+        """Read one finished parcel again. A difference is reported, never repaired."""
+        now = self._clock.now()
+        async with short_transaction(self._engine) as connection:
+            row = (
+                await connection.execute(
+                    select(Outbox, Shipment.awb)
+                    .join(Shipment, Shipment.id == Outbox.shipment_id)
+                    .where(
+                        Outbox.state == "SUCCEEDED",
+                        Outbox.drift_checked_at.is_(None),
+                        Outbox.guard_released_at.is_(None),
+                        Outbox.verified_at <= now - _DRIFT_AFTER,
+                    )
+                    .order_by(Outbox.verified_at.desc())
+                    .limit(1)
+                )
+            ).one_or_none()
+        if row is None:
+            return None
+        tenant = await self._tenants.load(row.tenant_id)
+        action = Action(row.action)
+        payload = parse_payload(action, self._keyring.open(row.payload, f"outbox.payload:{row.id}"))
+        view = await self._client.shipment(tenant.credential, row.awb, lane=Lane.POLL)
+        verdict = "same" if fields_match(action, payload, view) else "changed"
+        async with short_transaction(self._engine) as connection:
+            await assert_fence(connection, leader)
+            await connection.execute(
+                update(Outbox).where(Outbox.id == row.id).values(drift_checked_at=self._clock.now())
+            )
+            if verdict == "changed":
+                await record_event(
+                    connection,
+                    "drift_found",
+                    tenant_id=row.tenant_id,
+                    shipment_id=row.shipment_id,
+                    case_id=row.case_id,
+                    conversation_id=row.conversation_id,
+                    outbox_id=row.id,
+                    actor="worker",
+                    at=self._clock.now(),
+                    action=row.action,
+                )
+        return verdict

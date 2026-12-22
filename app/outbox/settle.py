@@ -1,0 +1,259 @@
+"""The only place that ends a write.
+
+It updates the write, the case and the conversation together, and queues at most one message
+for the customer. The message is unique per write, so a crash or a second worker cannot tell
+the customer twice. Nothing is queued after STOP or once somebody else owns the chat.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Row, select, update
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from app.clock import Clock
+from app.core.events import record_event
+from app.core.locks import current_actor, lock_conversation, lock_shipment
+from app.core.messages import add_message, message_context
+from app.core.rules import Payload, Reattempt
+from app.crypto import Keyring
+from app.db.engine import short_transaction
+from app.db.models import Case, Conversation, Message, OptOut, Outbox, Shipment
+from app.outbox.enqueue import FINAL_ACTIONS
+from app.safety.suppression import is_suppressed
+from app.tms.types import Action
+
+
+class Ending(StrEnum):
+    SUCCEEDED = "SUCCEEDED"  # verified on the TMS
+    FAILED = "FAILED"  # proven not to have happened, so a new proposal is allowed
+    CANCELLED = "CANCELLED"  # never sent
+    REVIEW = "REVIEW"  # needs a person. Keeps blocking a second write
+
+
+OutcomeText = Callable[[Action, Payload, Ending, str | None], tuple[str, str]]
+"""(action, payload, ending, language) -> (template name, text). Phase 3 localizes it."""
+
+
+@dataclass(frozen=True, slots=True)
+class OpenWrite:
+    """A write and everything above it, locked in order."""
+
+    shipment: Row[Any]
+    conversation: Row[Any] | None
+    write: Row[Any]
+
+
+async def lock_write(connection: AsyncConnection, outbox_id: UUID) -> OpenWrite:
+    ids = (
+        await connection.execute(
+            select(Outbox.tenant_id, Outbox.shipment_id, Outbox.conversation_id).where(
+                Outbox.id == outbox_id
+            )
+        )
+    ).one()
+    shipment = await lock_shipment(connection, ids.tenant_id, ids.shipment_id)
+    conversation = (
+        await lock_conversation(connection, ids.tenant_id, ids.conversation_id)
+        if ids.conversation_id is not None
+        else None
+    )
+    write = (
+        await connection.execute(select(Outbox).where(Outbox.id == outbox_id).with_for_update())
+    ).one()
+    return OpenWrite(shipment, conversation, write)
+
+
+async def settle(
+    connection: AsyncConnection,
+    keyring: Keyring,
+    now: datetime,
+    locked: OpenWrite,
+    ending: Ending,
+    payload: Payload,
+    *,
+    reason: str | None,
+    text: OutcomeText,
+    http_status: int | None = None,
+    receipt: dict[str, Any] | None = None,
+) -> None:
+    write, action = locked.write, Action(locked.write.action)
+    await connection.execute(
+        update(Outbox)
+        .where(Outbox.id == write.id)
+        .values(
+            state=ending,
+            failure=reason,
+            http_status=http_status or write.http_status,
+            receipt=receipt,
+            verified_at=now if ending is Ending.SUCCEEDED else None,
+            lease_owner=None,
+            lease_expires_at=None,
+            updated_at=now,
+        )
+    )
+    suppressed = await is_suppressed(connection, locked.shipment)
+    if action is Action.OPT_OUT:
+        await _record_sync(connection, now, write, synced=ending is Ending.SUCCEEDED)
+    else:
+        await _close_case(connection, now, write, action, ending)
+        await _tell_customer(
+            connection, keyring, now, locked, ending, payload, reason, text, suppressed=suppressed
+        )
+    await connection.execute(
+        update(Shipment)
+        .where(Shipment.id == write.shipment_id)
+        .values(version=Shipment.version + 1, updated_at=now)
+    )
+    landed_after_stop = suppressed and ending is Ending.SUCCEEDED and action is not Action.OPT_OUT
+    await record_event(
+        connection,
+        "effect_after_stop" if landed_after_stop else f"write_{ending.lower()}",
+        tenant_id=write.tenant_id,
+        shipment_id=write.shipment_id,
+        case_id=write.case_id,
+        conversation_id=write.conversation_id,
+        outbox_id=write.id,
+        actor="worker",
+        at=now,
+        action=action.value,
+        reason=reason,
+        dispatches=write.dispatches,
+        passes=write.passes,
+        http_status=http_status,
+    )
+
+
+async def _record_sync(
+    connection: AsyncConnection, now: datetime, write: Row[Any], *, synced: bool
+) -> None:
+    await connection.execute(
+        update(OptOut)
+        .where(
+            OptOut.tenant_id == write.tenant_id,
+            OptOut.scope == "shipment",
+            OptOut.subject == str(write.shipment_id),
+        )
+        .values(tms_sync="synced" if synced else "alert", synced_at=now if synced else None)
+    )
+
+
+async def _close_case(
+    connection: AsyncConnection, now: datetime, write: Row[Any], action: Action, ending: Ending
+) -> None:
+    status = {Ending.SUCCEEDED: "resolved", Ending.REVIEW: "review"}.get(ending)
+    if status is None or (ending is Ending.SUCCEEDED and action not in FINAL_ACTIONS):
+        return
+    await connection.execute(
+        update(Case).where(Case.id == write.case_id).values(status=status, updated_at=now)
+    )
+
+
+async def _tell_customer(
+    connection: AsyncConnection,
+    keyring: Keyring,
+    now: datetime,
+    locked: OpenWrite,
+    ending: Ending,
+    payload: Payload,
+    reason: str | None,
+    text: OutcomeText,
+    *,
+    suppressed: bool,
+) -> None:
+    conversation, action = locked.conversation, Action(locked.write.action)
+    if conversation is None or conversation.state != "WRITING" or suppressed:
+        return
+    changes: dict[str, Any] = {"state": "COLLECTING"}
+    if ending is Ending.REVIEW:
+        changes = {"state": "NEEDS_HUMAN", "unresolved_reason": reason}
+    elif ending is Ending.SUCCEEDED and action in FINAL_ACTIONS:
+        changes = {"state": "RESOLVED", "outcome": action.value, "resolved_at": now}
+    await connection.execute(
+        update(Conversation)
+        .where(Conversation.id == conversation.id)
+        .values(**changes, version=Conversation.version + 1, updated_at=now)
+    )
+    if current_actor(conversation) != locked.write.actor:
+        return
+    template, words = text(action, payload, ending, conversation.language)
+    await add_message(
+        connection,
+        keyring,
+        conversation,
+        sender="ai" if locked.write.actor == "ai" else "operator",
+        kind="outcome",
+        template=template,
+        text=words,
+        display_text=words,
+        outbox_id=locked.write.id,
+        delivery_state="queued",
+        now=now,
+    )
+
+
+async def take_outcome(
+    engine: AsyncEngine, keyring: Keyring, clock: Clock, outbox_id: UUID
+) -> str | None:
+    """The one customer message for this write, checked again at the moment of delivery.
+
+    A repeated call returns the same text, so a lost HTTP response can be collected again.
+    After STOP it returns nothing, delivered before or not.
+    """
+    async with short_transaction(engine) as connection:
+        locked = await lock_write(connection, outbox_id)
+        message = (
+            await connection.execute(
+                select(Message).where(Message.outbox_id == outbox_id, Message.kind == "outcome")
+            )
+        ).one_or_none()
+        if (
+            message is None
+            or message.delivery_state == "cancelled"
+            or locked.conversation is None
+            or await is_suppressed(connection, locked.shipment)
+        ):
+            return None
+        if message.delivery_state == "queued":
+            if current_actor(locked.conversation) != locked.write.actor:
+                return None
+            now = clock.now()
+            await connection.execute(
+                update(Message)
+                .where(Message.id == message.id)
+                .values(delivery_state="delivered", delivered_at=now)
+            )
+            await record_event(
+                connection,
+                "outcome_delivered",
+                tenant_id=message.tenant_id,
+                shipment_id=locked.shipment.id,
+                conversation_id=message.conversation_id,
+                outbox_id=outbox_id,
+                actor="ai",
+                at=now,
+                code=message.template,
+            )
+        return keyring.open(message.body, message_context(message.id)).decode()
+
+
+def plain_outcome(
+    action: Action, payload: Payload, ending: Ending, _language: str | None
+) -> tuple[str, str]:
+    """Neutral English until phase 3 adds the four languages."""
+    if ending is Ending.REVIEW:
+        return "needs_human", "We could not confirm this. Our team is checking it."
+    if ending is not Ending.SUCCEEDED:
+        return "choose_again", "The courier could not accept this. Please choose another option."
+    if isinstance(payload, Reattempt):
+        day = f"{payload.date:%a} {payload.date.day} {payload.date:%b}"
+        return "booking_confirmed", f"Confirmed: delivery on {day}, {payload.slot.value}."
+    return {
+        Action.RTO: ("return_confirmed", "Confirmed: the parcel goes back to the seller."),
+        Action.ADDRESS: ("address_updated", "The delivery address is updated."),
+        Action.PAYMENT_MODE: ("prepaid_requested", "The courier will send a payment link."),
+    }[action]

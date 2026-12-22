@@ -193,6 +193,7 @@ class Shipment(Base):
     awb: Mapped[str] = mapped_column(String(64))
     version: Mapped[int] = mapped_column(Integer)
     active_case_id: Mapped[UUID | None]
+    # Set only when they prove who the customer is. See app/safety/suppression.py.
     customer_subject: Mapped[str | None] = mapped_column(Digest)
     phone_subject: Mapped[str | None] = mapped_column(Digest)
     demo_session_id: Mapped[UUID | None]
@@ -352,6 +353,7 @@ class Message(Base):
     turn: Mapped[int] = mapped_column(Integer)
     sender: Mapped[str] = mapped_column(String(16))
     kind: Mapped[str] = mapped_column(String(16))
+    template: Mapped[str | None] = mapped_column(String(32))
     body: Mapped[bytes] = mapped_column(LargeBinary)
     display_text: Mapped[str] = mapped_column(Text)
     classifier_input: Mapped[str | None] = mapped_column(Text)
@@ -558,7 +560,10 @@ class Outbox(Base):
 
 
 class OptOut(Base):
-    """STOP. The shipment row is the incident: it reserves the one acknowledgement."""
+    """STOP. The shipment row is the incident: it reserves the one acknowledgement.
+
+    Its subject is the shipment id. Contact subjects are the keyed digests on the shipment.
+    """
 
     __tablename__ = "opt_outs"
     __table_args__ = (
@@ -595,13 +600,18 @@ class Job(Base):
             ["tenant_id", "conversation_id"],
             [f"{SCHEMA}.conversations.tenant_id", f"{SCHEMA}.conversations.id"],
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "shipment_id"],
+            [f"{SCHEMA}.shipments.tenant_id", f"{SCHEMA}.shipments.id"],
+        ),
         UniqueConstraint("kind", "dedupe_key"),
         Index("ix_jobs_due", "due_at", postgresql_where=text("done_at IS NULL")),
-        Index(None, "conversation_id"),
+        Index(None, "shipment_id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.tenants.id"))
+    shipment_id: Mapped[UUID | None]
     conversation_id: Mapped[UUID | None]
     kind: Mapped[str] = mapped_column(String(24))
     dedupe_key: Mapped[str | None] = mapped_column(String(160))
@@ -713,9 +723,10 @@ class TmsScan(Base):
 
     tenant_id: Mapped[UUID] = mapped_column(primary_key=True)
     source: Mapped[str] = mapped_column(String(8))
-    next_page: Mapped[int | None] = mapped_column(Integer)
+    next_page: Mapped[int] = mapped_column(Integer)
     last_total: Mapped[int | None] = mapped_column(Integer)
     pages_read: Mapped[int] = mapped_column(Integer)
+    tail_page: Mapped[int | None] = mapped_column(Integer)
     urgent: Mapped[bool] = mapped_column(Boolean)
     started_at: Mapped[datetime | None]
     page_due_at: Mapped[datetime]

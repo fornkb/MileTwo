@@ -10,7 +10,7 @@ import os
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import psycopg
@@ -24,6 +24,9 @@ from app.db.engine import create_engine
 from app.db.migrate import upgrade_to_head
 from app.db.url import parse_database_url
 from tests.flaky_proxy import FlakyProxy
+
+if TYPE_CHECKING:
+    from tests.world import World
 
 
 def pytest_asyncio_loop_factories(
@@ -142,6 +145,14 @@ async def engine(database: URL) -> AsyncIterator[AsyncEngine]:
     engine = create_engine(database)
     yield engine
     await engine.dispose()
+
+
+@pytest.fixture
+def world(engine: AsyncEngine, fake_clock: FakeClock) -> "World":
+    """Real Postgres, the fake TMS and simulated time."""
+    from tests.world import World
+
+    return World.build(engine, fake_clock)
 
 
 @pytest.fixture

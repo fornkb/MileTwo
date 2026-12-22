@@ -124,4 +124,4 @@ def _hmac(key: bytes, *parts: str) -> bytes:
 
 
 def _uuid(key: bytes, *parts: str) -> UUID:
-    return UUID(bytes=_hmac(key, *parts)[:16], version=8)
+    return UUID(bytes=_hmac(key, *parts)[:16], version=5)

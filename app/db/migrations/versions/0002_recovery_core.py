@@ -18,8 +18,9 @@ SCHEMA = "recovery"
 
 # Columns that must never change after insert. Naming one in an UPDATE raises.
 FIXED_COLUMNS = {
-    "messages": "tenant_id, conversation_id, seq, turn, sender, kind, body, display_text,"
-    " classifier_input, classifier_skip_reason, client_event_id, outbox_id, created_at",
+    "messages": "tenant_id, conversation_id, seq, turn, sender, kind, template, body,"
+    " display_text, classifier_input, classifier_skip_reason, client_event_id, outbox_id,"
+    " created_at",
     "proposals": "tenant_id, shipment_id, case_id, conversation_id, action, revision, payload,"
     " digest, shown_turn, shown_message_id, created_at",
     "outbox": "tenant_id, shipment_id, case_id, conversation_id, proposal_id, actor, action,"
@@ -58,7 +59,7 @@ def upgrade() -> None:
         sa.Column("cooldown_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
-            "partition IN ('house', 'eval')", name="ck_tms_credentials_partition_known"
+            "partition IN ('house', 'eval')", name=op.f("ck_tms_credentials_partition_known")
         ),
         sa.PrimaryKeyConstraint("id", name="pk_tms_credentials"),
         sa.UniqueConstraint("id", "partition", name="uq_tms_credentials_id_partition"),
@@ -76,18 +77,21 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
-            "(partition = 'eval') = (source = 'eval')", name="ck_tenants_partition_follows_source"
+            "(partition = 'eval') = (source = 'eval')",
+            name=op.f("ck_tenants_partition_follows_source"),
         ),
         sa.CheckConstraint(
             "identity_policy = CASE WHEN source = 'pilot' THEN 'customer' ELSE 'shipment' END",
-            name="ck_tenants_identity_policy_follows_source",
+            name=op.f("ck_tenants_identity_policy_follows_source"),
         ),
-        sa.CheckConstraint("mode IN ('autonomous', 'paused')", name="ck_tenants_mode_known"),
+        sa.CheckConstraint("mode IN ('autonomous', 'paused')", name=op.f("ck_tenants_mode_known")),
         sa.CheckConstraint(
             "source <> 'eval' OR (mode = 'autonomous' AND NOT openers_enabled)",
-            name="ck_tenants_eval_is_autonomous",
+            name=op.f("ck_tenants_eval_is_autonomous"),
         ),
-        sa.CheckConstraint("source IN ('pilot', 'demo', 'eval')", name="ck_tenants_source_known"),
+        sa.CheckConstraint(
+            "source IN ('pilot', 'demo', 'eval')", name=op.f("ck_tenants_source_known")
+        ),
         sa.ForeignKeyConstraint(
             ["credential_id", "partition"],
             [f"{SCHEMA}.tms_credentials.id", f"{SCHEMA}.tms_credentials.partition"],
@@ -155,7 +159,7 @@ def upgrade() -> None:
         sa.Column("scope", sa.String(length=8), nullable=False),
         sa.Column("subject", sa.String(length=64), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint("scope IN ('customer', 'phone')", name="ck_contacts_scope_known"),
+        sa.CheckConstraint("scope IN ('customer', 'phone')", name=op.f("ck_contacts_scope_known")),
         sa.ForeignKeyConstraint(
             ["tenant_id"], [f"{SCHEMA}.tenants.id"], name="fk_contacts_tenant_id_tenants"
         ),
@@ -198,9 +202,10 @@ def upgrade() -> None:
         "tms_scans",
         sa.Column("tenant_id", sa.Uuid(), nullable=False),
         sa.Column("source", sa.String(length=8), nullable=False),
-        sa.Column("next_page", sa.Integer(), nullable=True),
+        sa.Column("next_page", sa.Integer(), nullable=False),
         sa.Column("last_total", sa.Integer(), nullable=True),
         sa.Column("pages_read", sa.Integer(), nullable=False),
+        sa.Column("tail_page", sa.Integer(), nullable=True),
         sa.Column("urgent", sa.Boolean(), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("page_due_at", sa.DateTime(timezone=True), nullable=False),
@@ -213,7 +218,7 @@ def upgrade() -> None:
         sa.Column("missed_targets", sa.Integer(), nullable=False),
         sa.Column("worst_pass_seconds", sa.Integer(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint("source = 'pilot'", name="ck_tms_scans_pilot_only"),
+        sa.CheckConstraint("source = 'pilot'", name=op.f("ck_tms_scans_pilot_only")),
         sa.ForeignKeyConstraint(
             ["tenant_id", "source"],
             [f"{SCHEMA}.tenants.id", f"{SCHEMA}.tenants.source"],
@@ -246,7 +251,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
             "status IN ('open', 'awaiting_evidence', 'superseded', 'resolved', 'closed', 'review')",
-            name="ck_cases_status_known",
+            name=op.f("ck_cases_status_known"),
         ),
         sa.ForeignKeyConstraint(
             ["tenant_id", "shipment_id"],
@@ -279,13 +284,14 @@ def upgrade() -> None:
         sa.Column("tms_sync", sa.String(length=8), nullable=False),
         sa.Column("synced_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
-            "origin IN ('customer', 'operator', 'tms')", name="ck_opt_outs_origin_known"
+            "origin IN ('customer', 'operator', 'tms')", name=op.f("ck_opt_outs_origin_known")
         ),
         sa.CheckConstraint(
-            "scope IN ('shipment', 'customer', 'phone')", name="ck_opt_outs_scope_known"
+            "scope IN ('shipment', 'customer', 'phone')", name=op.f("ck_opt_outs_scope_known")
         ),
         sa.CheckConstraint(
-            "tms_sync IN ('queued', 'synced', 'alert', 'none')", name="ck_opt_outs_tms_sync_known"
+            "tms_sync IN ('queued', 'synced', 'alert', 'none')",
+            name=op.f("ck_opt_outs_tms_sync_known"),
         ),
         sa.ForeignKeyConstraint(
             ["tenant_id", "shipment_id"],
@@ -322,11 +328,11 @@ def upgrade() -> None:
         sa.Column("replied_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_inbound_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
-        sa.CheckConstraint("owner IN ('AI', 'HUMAN')", name="ck_conversations_owner_known"),
+        sa.CheckConstraint("owner IN ('AI', 'HUMAN')", name=op.f("ck_conversations_owner_known")),
         sa.CheckConstraint(
             "state IN ('OPENED', 'COLLECTING', 'AWAITING_CONFIRMATION', 'WRITING',"
             " 'RESOLVED', 'NEEDS_HUMAN', 'CLOSED', 'OPTED_OUT')",
-            name="ck_conversations_state_known",
+            name=op.f("ck_conversations_state_known"),
         ),
         sa.ForeignKeyConstraint(
             ["tenant_id", "shipment_id", "case_id"],
@@ -400,6 +406,7 @@ def upgrade() -> None:
         "jobs",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.Column("shipment_id", sa.Uuid(), nullable=True),
         sa.Column("conversation_id", sa.Uuid(), nullable=True),
         sa.Column("kind", sa.String(length=24), nullable=False),
         sa.Column("dedupe_key", sa.String(length=160), nullable=True),
@@ -417,14 +424,16 @@ def upgrade() -> None:
             name="fk_jobs_tenant_id_conversation_id_conversations",
         ),
         sa.ForeignKeyConstraint(
+            ["tenant_id", "shipment_id"],
+            [f"{SCHEMA}.shipments.tenant_id", f"{SCHEMA}.shipments.id"],
+            name="fk_jobs_tenant_id_shipment_id_shipments",
+        ),
+        sa.ForeignKeyConstraint(
             ["tenant_id"], [f"{SCHEMA}.tenants.id"], name="fk_jobs_tenant_id_tenants"
         ),
         sa.PrimaryKeyConstraint("id", name="pk_jobs"),
         sa.UniqueConstraint("kind", "dedupe_key", name="uq_jobs_kind_dedupe_key"),
         schema=SCHEMA,
-    )
-    op.create_index(
-        "ix_jobs_conversation_id", "jobs", ["conversation_id"], unique=False, schema=SCHEMA
     )
     op.create_index(
         "ix_jobs_due",
@@ -434,6 +443,7 @@ def upgrade() -> None:
         schema=SCHEMA,
         postgresql_where=sa.text("done_at IS NULL"),
     )
+    op.create_index("ix_jobs_shipment_id", "jobs", ["shipment_id"], unique=False, schema=SCHEMA)
     op.create_table(
         "messages",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -443,6 +453,7 @@ def upgrade() -> None:
         sa.Column("turn", sa.Integer(), nullable=False),
         sa.Column("sender", sa.String(length=16), nullable=False),
         sa.Column("kind", sa.String(length=16), nullable=False),
+        sa.Column("template", sa.String(length=32), nullable=True),
         sa.Column("body", sa.LargeBinary(), nullable=False),
         sa.Column("display_text", sa.Text(), nullable=False),
         sa.Column("classifier_input", sa.Text(), nullable=True),
@@ -454,17 +465,18 @@ def upgrade() -> None:
         sa.Column("delivered_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "delivery_state IN ('received', 'queued', 'delivered', 'cancelled')",
-            name="ck_messages_delivery_state_known",
+            name=op.f("ck_messages_delivery_state_known"),
         ),
         sa.CheckConstraint(
-            "kind <> 'outcome' OR outbox_id IS NOT NULL", name="ck_messages_outcome_has_write"
+            "kind <> 'outcome' OR outbox_id IS NOT NULL", name=op.f("ck_messages_outcome_has_write")
         ),
         sa.CheckConstraint(
             "kind IN ('inbound', 'opener', 'reminder', 'reply', 'stop_ack', 'outcome', 'handover')",
-            name="ck_messages_kind_known",
+            name=op.f("ck_messages_kind_known"),
         ),
         sa.CheckConstraint(
-            "sender IN ('customer', 'ai', 'operator', 'system')", name="ck_messages_sender_known"
+            "sender IN ('customer', 'ai', 'operator', 'system')",
+            name=op.f("ck_messages_sender_known"),
         ),
         sa.ForeignKeyConstraint(
             ["tenant_id", "conversation_id"],
@@ -510,7 +522,8 @@ def upgrade() -> None:
         sa.Column("error_category", sa.String(length=32), nullable=True),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
-            "understood_by IN ('rules', 'ai', 'buttons')", name="ck_turn_usage_understood_by_known"
+            "understood_by IN ('rules', 'ai', 'buttons')",
+            name=op.f("ck_turn_usage_understood_by_known"),
         ),
         sa.ForeignKeyConstraint(
             ["tenant_id", "conversation_id"],
@@ -547,17 +560,17 @@ def upgrade() -> None:
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "action IN ('reattempt', 'address', 'payment_mode', 'rto')",
-            name="ck_proposals_action_known",
+            name=op.f("ck_proposals_action_known"),
         ),
         sa.CheckConstraint(
             "status <> 'CONFIRMED' OR confirmed_turn > shown_turn",
-            name="ck_proposals_confirmed_after_shown",
+            name=op.f("ck_proposals_confirmed_after_shown"),
         ),
         sa.CheckConstraint(
             "status IN ('PENDING', 'CONFIRMED', 'SUPERSEDED', 'REVOKED')",
-            name="ck_proposals_status_known",
+            name=op.f("ck_proposals_status_known"),
         ),
-        sa.CheckConstraint("revision > 0", name="ck_proposals_revision_positive"),
+        sa.CheckConstraint("revision > 0", name=op.f("ck_proposals_revision_positive")),
         sa.ForeignKeyConstraint(
             ["conversation_id", "shown_message_id"],
             [f"{SCHEMA}.messages.conversation_id", f"{SCHEMA}.messages.id"],
@@ -632,26 +645,27 @@ def upgrade() -> None:
         sa.Column("drift_checked_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "(action = 'opt_out') = (proposal_id IS NULL)",
-            name="ck_outbox_only_opt_out_skips_proposal",
+            name=op.f("ck_outbox_only_opt_out_skips_proposal"),
         ),
         sa.CheckConstraint(
             "action = 'opt_out' OR conversation_id IS NOT NULL",
-            name="ck_outbox_writes_have_conversation",
+            name=op.f("ck_outbox_writes_have_conversation"),
         ),
         sa.CheckConstraint(
             "action IN ('reattempt', 'address', 'payment_mode', 'rto', 'opt_out')",
-            name="ck_outbox_action_known",
+            name=op.f("ck_outbox_action_known"),
         ),
         sa.CheckConstraint(
-            "state <> 'SUCCEEDED' OR verified_at IS NOT NULL", name="ck_outbox_success_has_evidence"
+            "state <> 'SUCCEEDED' OR verified_at IS NOT NULL",
+            name=op.f("ck_outbox_success_has_evidence"),
         ),
         sa.CheckConstraint(
-            "state <> 'UNCERTAIN' OR ever_uncertain", name="ck_outbox_uncertainty_is_sticky"
+            "state <> 'UNCERTAIN' OR ever_uncertain", name=op.f("ck_outbox_uncertainty_is_sticky")
         ),
         sa.CheckConstraint(
             "state IN ('PENDING', 'IN_FLIGHT', 'UNCERTAIN', 'SUCCEEDED',"
             " 'FAILED', 'CANCELLED', 'REVIEW')",
-            name="ck_outbox_state_known",
+            name=op.f("ck_outbox_state_known"),
         ),
         sa.ForeignKeyConstraint(
             ["proposal_id", "tenant_id", "shipment_id", "case_id", "action", "revision", "digest"],
