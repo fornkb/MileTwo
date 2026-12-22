@@ -50,7 +50,7 @@ Then open http://127.0.0.1:8000. `dev` needs no `.env` file: it starts a local P
 | `python -m tools.tasks probe E1` | Repeat a TMS experiment. Writes need `--allow-sandbox-writes` |
 | `python -m tools.tasks profile` | Check the pilot data claims from local files |
 
-So far these have been run on Windows only. CI is set up to run them on Linux after the first push. With GNU Make, `make test` and the others are shortcuts.
+The commands above were run on Windows. On every push, CI runs the checks, tests, image build and smoke test on Linux. With GNU Make, `make test` and the others are shortcuts.
 
 ## Access
 
