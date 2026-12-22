@@ -197,20 +197,15 @@ class TmsClient:
         timeout: float = READ_TIMEOUT_SECONDS,
         attempts: int = READ_ATTEMPTS,
     ) -> PincodeView:
-        try:
-            return await self._read(
-                cred,
-                f"/v1/pincodes/{_part(pincode)}",
-                PincodeView.model_validate_json,
-                lane=lane,
-                deadline=deadline,
-                timeout=timeout,
-                attempts=attempts,
-            )
-        except TmsReadFailed as error:
-            if error.failure is Failure.REJECTED and error.status == 404:
-                return PincodeView(valid=False, serviceable=False)
-            raise
+        return await self._read(
+            cred,
+            f"/v1/pincodes/{_part(pincode)}",
+            PincodeView.model_validate_json,
+            lane=lane,
+            deadline=deadline,
+            timeout=timeout,
+            attempts=attempts,
+        )
 
     # --- Writes
 

@@ -231,15 +231,18 @@ def _advance(scan: Row[Any], page: NdrPage, now: datetime, *, urgent: bool) -> d
     """Where the walk goes after this page."""
     started = scan.started_at if scan.pages_read else now
     read = scan.pages_read + 1
+    pages = _pages(page.total)
     removed = max(0, (scan.last_total or 0) - page.total) if scan.pages_read else 0
-    if removed:
-        # Later rows moved up by this many places. Go back so that none is skipped.
-        target: int | None = max(1, scan.next_page + 1 - math.ceil(removed / PER_PAGE))
-    else:
-        target = page.next_page
+    target = page.next_page
+    # Rows moved up by this many places, some of them to pages we already read. Go back for
+    # them. With steady bookings that could go on for ever, so past two walks' worth of
+    # reads we only go forward, and the next walk finds what is left.
+    back = scan.next_page > 1 and removed and read < 2 * pages
+    if back:
+        target = max(1, scan.next_page - math.ceil(removed / PER_PAGE))
     # A page number that does not grow, or far too many pages, means a broken list.
     looping = target is not None and (
-        (not removed and target <= scan.next_page) or read > 3 * _pages(page.total) + 10
+        (not back and target <= scan.next_page) or read > 3 * pages + 10
     )
     if looping:
         log_event(logger, logging.WARNING, "scan_cycle", count=read)
@@ -249,7 +252,7 @@ def _advance(scan: Row[Any], page: NdrPage, now: datetime, *, urgent: bool) -> d
             "last_total": page.total,
             "page_due_at": now + _RETRY,
         }
-    pace = max(_MIN_PACE, ROTATION_TARGET * 0.8 / _pages(page.total))
+    pace = max(_MIN_PACE, ROTATION_TARGET * 0.8 / pages)
     if target is not None:
         return {
             "next_page": target,

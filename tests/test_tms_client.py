@@ -345,11 +345,10 @@ async def test_pincode(fake_clock: FakeClock) -> None:
         fake_clock,
     )
     known = await client.pincode(CRED, "560001", lane=Lane.INTERACTIVE)
-    letters = await client.pincode(CRED, "abc", lane=Lane.INTERACTIVE)
     assert (known.valid, known.serviceable) == (True, False)
-    assert (letters.valid, letters.serviceable) == (False, False)
-    with pytest.raises(TmsReadFailed):  # a CDN page says nothing about the pincode
-        await client.pincode(CRED, "560001", lane=Lane.INTERACTIVE)
+    for _ in range(2):  # neither a missing route nor a CDN page says "not served"
+        with pytest.raises(TmsReadFailed):
+            await client.pincode(CRED, "560001", lane=Lane.INTERACTIVE)
 
 
 @pytest.mark.parametrize(

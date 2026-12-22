@@ -1,8 +1,8 @@
 """POST /hooks/tms/{secret}: the TMS says that something is new.
 
 The body is only a hint. We queue a re-read of that parcel and answer at once. The path
-holds a secret, so logs show the route pattern only, and a wrong secret looks like any
-unknown path. The router exists only when WEBHOOK_SECRET is set.
+holds a secret, so logs show the route pattern only, and a wrong secret gets a plain 404.
+The router exists only when WEBHOOK_SECRET is set.
 """
 
 import hmac

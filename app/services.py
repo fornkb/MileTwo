@@ -26,6 +26,7 @@ from app.outbox.reconcile import Reconciler
 from app.tms.client import TmsClient, build_http
 from app.tms.limiter import TmsLimiter
 from app.tms.origin import resolve_tms_origin
+from app.tms.pincodes import Pincodes
 from app.worker import Duty
 
 
@@ -42,6 +43,7 @@ class Services:
     reconciler: Reconciler
     scanner: Scanner
     hints: Hints
+    pincodes: Pincodes
     jobs: JobRunner
     pilot: TenantContext | None = None
 
@@ -91,6 +93,7 @@ class Services:
                 full_sweep_every=timedelta(minutes=settings.tms_full_sweep_minutes),
             ),
             hints=hints,
+            pincodes=Pincodes(engine, client, keyring, clock),
             jobs=JobRunner(
                 engine,
                 clock,
