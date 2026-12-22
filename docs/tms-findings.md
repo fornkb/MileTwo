@@ -73,10 +73,25 @@ Errors  {"error": {"code", "message"}}
   404 NOT_FOUND   409 OPTED_OUT   422 BAD_DATE, BAD_SLOT, BAD_PINCODE, NOT_SERVICEABLE
 ```
 
+## Phase 2 write check
+
+Observed on 23 Dec 2026, 02:28 IST, with `python -m tools.tasks write-check --allow-sandbox-writes`: our own write code, the disposable tenant, four new synthetic NDRs, 23 calls. Two reads returned 500 and were retried. No 429.
+
+| Step | Result | Calls for the write | Proof |
+|---|---|---|---|
+| Booking | Succeeded in 1.0 s. A second run of the same write made no call | read, write | Reply matched. Timeline: one `REATTEMPT_SCHEDULED` |
+| Booking, reply dropped on our side after it arrived | Succeeded in 0.4 s | read, write, read | A fresh read matched. Timeline: one `REATTEMPT_SCHEDULED` |
+| Prepaid link | Succeeded after one read returned 500 | read, read, write | Reply matched |
+| STOP on that parcel | Opt-out accepted. Our side then refused a booking without a call | write | Reply matched |
+| Return | Succeeded. Our side then refused a booking without a call | read, write | Reply matched |
+
+The NDR row was identical in two reads, `attempted_at` included. That matters because a changed row counts as an update.
+
 ## Unresolved
 
 - A Sunday inside the three-day window (from 24 Dec: `probe E5 --allow-sandbox-writes`).
 - Whether a write that returns 500 or times out took effect. None failed here. Treat every such write as unknown and read the shipment back.
+- How a second failed delivery of one AWB looks. We expect a new NDR ID and a newer `DELIVERY_FAILED` event, and reopen only when both exist.
 - Real 429 format, and how long the TMS remembers an idempotency key.
 - Webhook payload and delay (E13).
 - What `payment_mode` becomes once a customer pays.

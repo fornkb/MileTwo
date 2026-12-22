@@ -26,6 +26,26 @@ python -m tools.tasks dev
 | `/readyz` schema `mismatch` | Migrations are behind or ahead of this build | Run `migrate`, or redeploy the matching version |
 | `/readyz` worker `stale` | No live leader lease for up to 30 s | Look for `worker_tick_failed` in the logs |
 
+## Writes, STOP and reading
+
+Nothing here needs customer data. Run the queries against `DATABASE_URL`.
+
+| Question | Where to look |
+|---|---|
+| Is a write stuck? | `select state, action, count(*) from recovery.outbox group by 1, 2`. `UNCERTAIN` resolves by itself. `REVIEW` needs a person |
+| What to do with `REVIEW` | Compare the parcel in the TMS with the confirmed offer. Never send the write again by hand. The row keeps blocking a second booking on purpose |
+| Did the TMS get every STOP? | `opt_out` rows that are not `SUCCEEDED`, and the event `opt_out_sync_alert`. The customer is already silent on our side |
+| Are new failures found in time? | `select completed_at, last_total, worst_lag_seconds, missed_targets, worst_pass_seconds from recovery.tms_scans` |
+| Who uses the call budget? | `recovery.tms_call_counts`, per hour and lane, with the longest wait |
+| Did a finished booking change later? | The event `drift_found`. We report it and do not repair it |
+| Was the host asleep? | The event `job_late` with `late_seconds` |
+
+Reading starts by itself when `TMS_API_KEY` and the storage secrets are set. Without them the service stores no customer data.
+
+**Webhook.** Set `WEBHOOK_SECRET`, then register `https://YOUR-SERVICE/hooks/tms/<secret>` at the TMS. Our logs show only the route pattern. The host's own request log may still show the full path, so treat the secret as replaceable: change it, then register again.
+
+**Key change.** Changing `TMS_API_KEY` creates a new tenant. STOP records of the old one do not carry over, so finish that move with the owner first.
+
 ## Deploy (Render Free and Supabase Free)
 
 Not done yet. The owner creates both accounts and enters every secret. Do not enable billing.
@@ -52,8 +72,8 @@ An uptime monitor may call `/healthz` every 10 minutes during judging. First che
 - Real values live in `.env`, the host dashboard, or `private/`. All are ignored by Git and Docker.
 - Before every commit: `python -m tools.tasks guard`. It also searches for exact copies of this machine's secrets.
 - If a secret leaks, replace it at the provider first, then clean up.
-- `APP_ENCRYPTION_KEY`, `PHONE_HASH_SECRET` and `TENANT_HASH_SECRET` protect stored data from phase 2 on. Changing them later makes old records unreadable or unmatched.
+- `APP_ENCRYPTION_KEY`, `PHONE_HASH_SECRET` and `TENANT_HASH_SECRET` protect stored data. Changing them makes old records unreadable or unmatched, and STOP records would no longer match. There is no key rotation yet.
 
 ## Sandbox probes
 
-Reads need no flag. Writes need `--allow-sandbox-writes` and touch only NDRs that the probe creates. Never point it at a judge or production key.
+Reads need no flag. Writes need `--allow-sandbox-writes` and touch only NDRs that the tool creates. `write-check` sends our real write code through the same disposable tenant and prints states and counts only. Never point it at a judge or production key.

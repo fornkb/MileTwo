@@ -159,6 +159,10 @@ def probe(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.probe", *extra)
 
 
+def write_check(extra: list[str]) -> None:
+    run(PYTHON, "-m", "tools.write_check", *extra, env=_test_database())
+
+
 def profile(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.pilot_profile", *extra)
 
@@ -178,6 +182,7 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "build": (build, "web build, image build and image inspection"),
     "smoke": (smoke, "boot the image and check it, or --url for a deployed one"),
     "probe": (probe, "sandbox experiments E1 to E16"),
+    "write-check": (write_check, "book, STOP and return on the sandbox, with its own parcels"),
     "profile": (profile, "aggregate the local pilot data and check its claims"),
     "guard": (guard, "ignore rules, tracked files and secret scan"),
 }
@@ -187,7 +192,7 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] not in TARGETS:
         print("Usage: python -m tools.tasks <target> [arguments]\n")
         for name, (_, summary) in TARGETS.items():
-            print(f"  {name:<8} {summary}")
+            print(f"  {name:<11} {summary}")
         return 0 if not argv else 2
     TARGETS[argv[0]][0](argv[1:])
     return 0

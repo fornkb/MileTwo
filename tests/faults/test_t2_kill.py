@@ -2,6 +2,7 @@
 
 The app runs as its own process, `python -m app`, against real Postgres and the fake TMS on
 a real socket. The kill comes after the TMS saved the booking and before the app heard so.
+FAULT_REAL_WAIT=1 waits for the leases of the dead process instead of ending them by hand.
 """
 
 import asyncio
@@ -29,6 +30,7 @@ from tests.faults.report import save
 from tests.world import World, secret_settings
 
 ROOT = Path(__file__).resolve().parents[2]
+REAL_WAIT = os.environ.get("FAULT_REAL_WAIT") == "1"
 
 
 @contextlib.contextmanager
@@ -96,9 +98,10 @@ async def test_t2_kill_in_mid_write_then_restart(
         assert await world.count(Message, Message.kind == "outcome") == 0
 
         killed = time.monotonic()
-        await _skip_the_lease_waits(engine)
+        if not REAL_WAIT:
+            await _skip_the_lease_waits(engine)
         with app_process(database, tms, log):
-            await until(finished, 40, "the second process settles it")
+            await until(finished, 150 if REAL_WAIT else 40, "the second process settles it")
         recovered = time.monotonic() - killed
 
     assert world.tms.bookings(chat.awb) == 1
@@ -120,6 +123,7 @@ async def test_t2_kill_in_mid_write_then_restart(
         bookings=1,
         messages=1,
         booking_requests=len(sent_keys),
+        waited_for_leases=REAL_WAIT,
         seconds_from_restart_to_settled=round(recovered, 1),
     )
 
