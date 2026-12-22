@@ -2,6 +2,7 @@
 
 import logging
 import time
+from collections.abc import Callable
 from uuid import uuid4
 
 from starlette.datastructures import MutableHeaders
@@ -12,6 +13,7 @@ from app.logs import log_event
 
 logger = logging.getLogger("app.http")
 _QUIET_ROUTES = frozenset({"/healthz", "/readyz"})
+_IDLE_SECONDS = 300.0
 
 
 def _route_template(scope: Scope) -> str:
@@ -21,14 +23,28 @@ def _route_template(scope: Scope) -> str:
 
 
 class RequestBoundary:
-    def __init__(self, app: ASGIApp) -> None:
+    """`on_first_after_idle` runs when real traffic returns after a quiet time.
+
+    The host may have been asleep. Health checks do not count, and the callback only sets a
+    signal, so the waiting request is not slowed down.
+    """
+
+    def __init__(self, app: ASGIApp, on_first_after_idle: Callable[[], None]) -> None:
         self._app = app
+        self._on_first_after_idle = on_first_after_idle
+        self._last_request = time.time()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
 
+        if scope["path"] not in _QUIET_ROUTES:
+            # Wall time, because a monotonic clock can stand still while the host sleeps.
+            now = time.time()
+            if now - self._last_request > _IDLE_SECONDS:
+                self._on_first_after_idle()
+            self._last_request = now
         request_id = uuid4().hex
         started = time.monotonic()
         status: int | None = None

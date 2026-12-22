@@ -66,7 +66,7 @@ def run_together(*commands: tuple[Path, Command], env: dict[str, str] | None = N
 
 
 def setup(_: list[str]) -> None:
-    run("uv", "sync", "--frozen")
+    run("uv", "sync", "--frozen", "--compile-bytecode")
     run("npm", "ci", "--no-audit", "--no-fund", cwd=WEB)
 
 
