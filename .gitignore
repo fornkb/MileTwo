@@ -1,0 +1,31 @@
+# Local planning, private and evidence material. Never committed.
+/START_HERE.md
+/BUILD_REVIEW.md
+/FREE_TIER.md
+/AGENTS.md
+/CLAUDE.md
+/phase_*.md
+/references/
+/private/
+/docs/ui-decisions.md
+/docs/walkthrough.md
+/docs/submission.md
+.env
+.env.*
+!.env.example
+*.zip
+*.jsonl
+*.log
+node_modules/
+.venv/
+__pycache__/
+dist/
+
+# Tool caches and local editor state
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+*.tsbuildinfo
+.claude/
+.DS_Store

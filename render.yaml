@@ -1,0 +1,21 @@
+# Render Blueprint: one free web service. Nothing is deployed until the owner applies it.
+# Values marked sync: false are typed into the Render dashboard, never stored here.
+services:
+  - type: web
+    name: delivery-recovery
+    runtime: docker
+    plan: free
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - { key: APP_ENV, value: production }
+      - { key: EVAL_HOOKS_ENABLED, value: "false" }
+      - { key: FREE_TIER_ONLY, value: "true" }
+      - { key: PUBLIC_URL, sync: false }
+      - { key: DATABASE_URL, sync: false }
+      - { key: APP_ENCRYPTION_KEY, sync: false }
+      - { key: PHONE_HASH_SECRET, sync: false }
+      - { key: TENANT_HASH_SECRET, sync: false }
+      - { key: DEMO_SESSION_SECRET, sync: false }

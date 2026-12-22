@@ -1,0 +1,84 @@
+# TMS sandbox findings
+
+Observed on 22 Dec 2026, 22:47 to 22:56 IST, on `https://d2fx6o52qv8n2b.cloudfront.net` with one disposable tenant. Every write used an NDR the probe had just created. Shapes below are masked: no names, phones, addresses, AWBs or keys were kept.
+
+Repeat any experiment:
+
+```powershell
+python -m tools.tasks probe E2 E4 --allow-sandbox-writes
+```
+
+The tool stays under 28 calls in a rolling minute, retries included, and saves masked output under the ignored `private/probe/` folder.
+
+## What matters most for the design
+
+1. **The TMS does not stop a second booking.** A new key with a new date is accepted (E4). Preventing double booking is entirely our job.
+2. **A reused key hides a changed request.** Same key, different body returns 200 with the first answer (E3). We must compare the returned booking with the one the customer confirmed.
+3. **RTO is not final.** A re-attempt after RTO is accepted (E8). We need our own rule.
+4. **Opt-out blocks every write, including RTO,** and the NDR stays open (E9). An opted-out shipment keeps appearing in the feed.
+5. **Today's past slots are accepted.** At 22:50 IST the sandbox booked this morning's slot (E5). We need our own cut-off.
+
+## Results
+
+| # | Status | Observation | Conclusion |
+|---|---|---|---|
+| E1 | Observed | NDR list, NDR by AWB and shipment read all return 200. Shapes below. `closed` was empty on a new tenant. | Contract confirmed |
+| E2 | Observed | Same key and body twice: 200 both times, identical bodies, one `REATTEMPT_SCHEDULED` event | Dedupe works |
+| E3 | Observed | Same key, different date and slot: 200, first answer repeated, booking unchanged, no error | Verify the response against the confirmed payload |
+| E4 | Observed | New key, new date and slot: 200. `next_attempt` is replaced and a second `REATTEMPT_SCHEDULED` event is added | Accepted, not rejected. **Automatic revisions stay off** (see decisions) |
+| E5 | Partly observed | Yesterday, four days ahead, a Sunday outside the window and a malformed date: 422 `BAD_DATE`, "date must be between (today) and (today + 3)". Bad slot: 422 `BAD_SLOT`. Today is accepted for morning and evening at 22:50 IST. A rejected call leaves the shipment unchanged | A Sunday *inside* the window is untested. It becomes possible from Thu 24 Dec |
+| E6 | Observed | Address update: 200, all four fields stored, event `ADDRESS_UPDATED`. Status stays `NDR` and the NDR stays open. Unserved pincode: 422 `NOT_SERVICEABLE`. Missing pincode: 422 `BAD_PINCODE` | **A re-attempt must still be booked.** Send all four fields |
+| E7 | Observed | Prepaid switch: 200, mode becomes `PREPAID_PENDING`, `payment_link` appears, event `PAYMENT_LINK_SENT`. Status stays `NDR`. A second switch with a new key adds a second `PAYMENT_LINK_SENT` event | **A re-attempt must still be booked.** Never switch twice |
+| E8 | Observed | RTO: 200, `RTO_CONFIRMED`, NDR closed. A later re-attempt: 200, `REATTEMPT_SCHEDULED` | RTO can be undone by accident. Guard it locally |
+| E9 | Observed | Opt-out: 200, `opted_out: true`, NDR stays open. Afterwards re-attempt, address, prepaid and RTO all return 409 `OPTED_OUT`. Repeating opt-out with a new key returns 200 and adds another event | Any agreed write must happen before opt-out, or go to the desk |
+| E10 | Observed | Six digits: 200 with `valid` and `serviceable`. Five digits: 200, `valid: false`. Letters: 404. No city is returned. `560001` and `012345` are `valid: true`, `serviceable: false` | Check the format locally, then require `serviceable` |
+| E11 | Not observed | No 429 in 185 calls at our pace. A local simulation proves that the client honours `Retry-After` | Real header format, and whether rejected calls count, are **unknown** |
+| E12 | Observed | A new NDR appears on the **last** page. Page 1 did not change. The order does not follow `attempted_at`. `per_page` is capped at 50. A page past the end returns an empty list with `next_page: null` | Poll from the last page. Bookings remove rows from `status=open`, so pages shift during a sweep: deduplicate and sweep again |
+| E13 | Deferred | Needs an authorized public HTTPS endpoint | Phase 2 or later |
+| E14 | Observed | 300 characters accepted with 200, only the first 200 kept. Hindi text is stored correctly with the same 200 limit. The note appears in the timeline | Limit notes to 200 characters and never put personal data in them |
+| E15 | Observed | 63 reads: 5 returned 500, 3 failed in transport, 4 took over 3 s. Median 110 ms, p95 1.6 s, max 5.3 s. 39 writes in the same run: no 5xx, p95 0.5 s | About 1 read in 8 needed a retry. The write sample is too small to call writes reliable |
+| E16 | Observed | 4 sandbox NDRs with distinct names: 4 phones, **1** distinct phone. 0 customer IDs. The phone was stable across reads. 50 seeded rows: 50 distinct phones | See below |
+
+### E16: who does STOP apply to?
+
+Sandbox-created NDRs share one placeholder phone and carry no customer ID. After one of them opted out (E9), others with the same phone could still be booked, so the TMS itself blocks by AWB.
+
+Decision: STOP always binds to (tenant, AWB). For real traffic it also covers the customer across shipments, by customer ID or phone HMAC. For isolated sandbox and evaluation tenants only, where this shared placeholder is proven, the phone is not used to spread STOP to other AWBs. The server decides this from the traffic source. A client cannot choose it.
+
+## Observed shapes
+
+```text
+GET /v1/ndr
+  data[]: ndr_id, awb, brand, reason_code, courier_remark, attempt_no, attempted_at (UTC offset),
+          payment_mode, cod_amount,
+          customer {name, phone (10 digits), preferred_language: hi | en | ta | null},
+          address {line1, city, pincode}, items[] {sku, name, qty}
+          status: open | closed   (seen when filtering by awb)
+  page, per_page, total, next_page (null at the end)
+
+GET /v1/shipments/{awb}
+  awb, brand, status, payment_mode, cod_amount, address {line1, city, pincode, landmark after an update},
+  next_attempt: null | {date, slot}, opted_out, payment_link (after a prepaid switch),
+  timeline[] {at (UTC offset), event, detail}
+
+Every successful write
+  awb, status, next_attempt, address, payment_mode, payment_link (null or a URL), opted_out
+
+status         NDR, REATTEMPT_SCHEDULED, RTO_CONFIRMED
+payment_mode   COD, PREPAID_PENDING
+timeline event DELIVERY_FAILED, REATTEMPT_SCHEDULED, ADDRESS_UPDATED, PAYMENT_LINK_SENT,
+               RTO_CONFIRMED, CUSTOMER_OPTED_OUT
+
+Errors  {"error": {"code", "message"}}
+  404 NOT_FOUND   409 OPTED_OUT   422 BAD_DATE, BAD_SLOT, BAD_PINCODE, NOT_SERVICEABLE
+```
+
+## Unresolved
+
+- A Sunday inside the three-day window (from 24 Dec: `probe E5 --allow-sandbox-writes`).
+- Whether a write that returns 500 or times out took effect. None failed here. Treat every such write as unknown and read the shipment back.
+- Real 429 format, and how long the TMS remembers an idempotency key.
+- Webhook payload and delay (E13).
+- What `payment_mode` becomes once a customer pays.
+
+`fake_tms/` reproduces these observations. The parts it had to guess are marked `Provisional` in the code: 401, the 429 body, and a Sunday inside the window.

@@ -1,0 +1,190 @@
+"""Typed environment configuration. The process refuses to start on unsafe values.
+
+Error text names the variable and the problem, never the value.
+"""
+
+import base64
+import binascii
+import re
+from enum import StrEnum
+from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+from app.db.url import parse_database_url
+from app.tms.origin import SANDBOX_ORIGIN, resolve_tms_origin
+
+_MIN_SECRET_LENGTH = 32
+_MIN_DISTINCT_CHARACTERS = 10
+_QUIET_HOURS = re.compile(r"off|([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d")
+_REQUIRED_IN_PRODUCTION = (
+    "app_encryption_key",
+    "phone_hash_secret",
+    "tenant_hash_secret",
+    "demo_session_secret",
+)
+
+
+class AppEnv(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class ConfigurationRefused(Exception):
+    """Safe to print."""
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+        hide_input_in_errors=True,
+        frozen=True,
+    )
+
+    # Runtime. The Docker image sets APP_ENV=production, so a forgotten value fails closed.
+    app_env: AppEnv = AppEnv.DEVELOPMENT
+    host: str = "127.0.0.1"
+    port: Annotated[int, Field(ge=1, le=65535)] = 8000
+    display_name: Annotated[str, Field(min_length=1, max_length=60)] = "Delivery recovery"
+    public_url: str | None = None
+    app_revision: str = "unknown"
+    render_git_commit: str | None = None
+    migrate_on_start: bool = False
+
+    # Storage and secrets.
+    database_url: SecretStr | None = None
+    app_encryption_key: SecretStr | None = None
+    phone_hash_secret: SecretStr | None = None
+    tenant_hash_secret: SecretStr | None = None
+    demo_session_secret: SecretStr | None = None
+    webhook_secret: SecretStr | None = None
+
+    # TMS and judge hooks.
+    tms_base_url: str = SANDBOX_ORIGIN
+    tms_api_key: SecretStr | None = None
+    eval_hooks_enabled: bool = False
+    write_budget_seconds: Annotated[float, Field(gt=0, le=60)] = 15
+    tms_full_sweep_minutes: Annotated[int, Field(ge=1)] = 60
+    reminder_after_minutes: Annotated[int, Field(ge=1)] = 60
+    handover_after_minutes: Annotated[int, Field(ge=1)] = 60
+    quiet_hours: str = "off"
+    ops_contact: str | None = None
+
+    # AI. A missing key skips that provider. Nothing here can enable a paid one.
+    ai_enabled: bool = True
+    free_tier_only: bool = True
+    ai_provider: Literal["gemini"] = "gemini"
+    ai_fallback: Literal["groq"] = "groq"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"
+    groq_api_key: SecretStr | None = None
+    openai_compat_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-20b"
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env is AppEnv.PRODUCTION
+
+    @property
+    def revision(self) -> str:
+        return self.render_git_commit or self.app_revision
+
+    @property
+    def sqlalchemy_url(self) -> URL | None:
+        if self.database_url is None:
+            return None
+        return parse_database_url(
+            self.database_url.get_secret_value(), production=self.is_production
+        )
+
+    @field_validator("app_encryption_key")
+    @classmethod
+    def _encryption_key_is_32_bytes(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        try:
+            decoded = base64.b64decode(value.get_secret_value(), altchars=b"-_", validate=True)
+        except (binascii.Error, ValueError):
+            decoded = b""
+        if len(decoded) != 32:
+            raise ValueError("must be 32 random bytes in URL-safe base64")
+        return value
+
+    @field_validator(
+        "phone_hash_secret", "tenant_hash_secret", "demo_session_secret", "webhook_secret"
+    )
+    @classmethod
+    def _secret_is_strong(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        text = value.get_secret_value()
+        if len(text) < _MIN_SECRET_LENGTH or len(set(text)) < _MIN_DISTINCT_CHARACTERS:
+            raise ValueError("must be a random value of at least 32 characters")
+        return value
+
+    @field_validator("quiet_hours")
+    @classmethod
+    def _quiet_hours_format(cls, value: str) -> str:
+        if not _QUIET_HOURS.fullmatch(value):
+            raise ValueError("must be off or HH:MM-HH:MM in IST")
+        return value
+
+    @field_validator("openai_compat_base_url")
+    @classmethod
+    def _https_only(cls, value: str) -> str:
+        parts = urlsplit(value)
+        if parts.scheme != "https" or not parts.hostname or parts.username:
+            raise ValueError("must be an https URL without credentials")
+        return value.rstrip("/")
+
+    @field_validator("free_tier_only")
+    @classmethod
+    def _free_only(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("must stay true. Paid providers are not supported")
+        return value
+
+    @model_validator(mode="after")
+    def _origins_and_production_rules(self) -> Self:
+        resolve_tms_origin(self.tms_base_url, allow_loopback=not self.is_production)
+        try:
+            _ = self.sqlalchemy_url
+        except ValueError as exc:
+            raise ValueError(f"DATABASE_URL {exc}") from None
+        if self.is_production:
+            self._check_production_secrets()
+            self._check_public_url()
+        return self
+
+    def _check_production_secrets(self) -> None:
+        values: list[str] = []
+        for name in _REQUIRED_IN_PRODUCTION:
+            secret: SecretStr | None = getattr(self, name)
+            if secret is None:
+                raise ValueError(f"{name.upper()} is required in production")
+            values.append(secret.get_secret_value())
+        if len(set(values)) != len(values):
+            raise ValueError("production secrets must all be different from each other")
+
+    def _check_public_url(self) -> None:
+        parts = urlsplit(self.public_url or "")
+        if parts.scheme != "https" or not parts.hostname or parts.username:
+            raise ValueError("PUBLIC_URL must be the public https address in production")
+
+
+def load_settings() -> Settings:
+    try:
+        return Settings()
+    except ValidationError as exc:
+        problems = [
+            f"  {'.'.join(str(part) for part in error['loc']).upper() or 'CONFIG'}: "
+            f"{error['msg'].removeprefix('Value error, ')}"
+            for error in exc.errors(include_input=False, include_context=False, include_url=False)
+        ]
+        raise ConfigurationRefused("Configuration refused:\n" + "\n".join(problems)) from None

@@ -1,0 +1,46 @@
+"""Async engine with a small pool, plus the one way to open a short transaction."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from sqlalchemy import text
+from sqlalchemy.engine import URL
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+
+CONNECT_TIMEOUT_SECONDS = 5
+
+
+def create_engine(url: URL) -> AsyncEngine:
+    return create_async_engine(
+        url,
+        pool_size=5,
+        max_overflow=0,
+        pool_timeout=5,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        hide_parameters=True,
+        connect_args={
+            "connect_timeout": CONNECT_TIMEOUT_SECONDS,
+            "application_name": "delivery-recovery",
+        },
+    )
+
+
+@asynccontextmanager
+async def short_transaction(
+    engine: AsyncEngine, *, timeout_ms: int = 3000
+) -> AsyncIterator[AsyncConnection]:
+    """A transaction Postgres itself will abandon if it stalls.
+
+    SET LOCAL ends with the transaction, so nothing leaks into the next pooled user.
+    """
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "SELECT set_config('statement_timeout', :limit, true),"
+                " set_config('lock_timeout', :limit, true),"
+                " set_config('idle_in_transaction_session_timeout', :limit, true)"
+            ),
+            {"limit": str(timeout_ms)},
+        )
+        yield connection
