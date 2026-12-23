@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import OperationalError
@@ -59,8 +60,14 @@ def _catch_up(app: FastAPI) -> None:
 
 
 def create_app(
-    settings: Settings, *, clock: Clock | None = None, web_dist: Path = WEB_DIST
+    settings: Settings,
+    *,
+    clock: Clock | None = None,
+    web_dist: Path = WEB_DIST,
+    tms_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
+    """Tests inject the clock and the TMS transport. A deployment uses neither."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         url = settings.sqlalchemy_url
@@ -68,7 +75,7 @@ def create_app(
         services: Services | None = None
         worker: LeaderWorker | None = None
         if engine is not None:
-            services = Services.build(settings, engine, app.state.clock)
+            services = Services.build(settings, engine, app.state.clock, transport=tms_transport)
             pending_migration = settings.migrate_on_start and not await _migrate_before_traffic(
                 settings
             )
