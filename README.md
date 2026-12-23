@@ -70,8 +70,8 @@ The commands above were run on Windows. On every push, CI runs the checks, tests
 
 | Test | Result on 23 Dec 2026, local, fake TMS |
 |---|---|
-| T1: 1,000 bookings in four parts, 1,218 injected faults, simulated time | 1,000 bookings, 0 duplicates, 1,000 messages |
-| T1 again, all 1,000 in one database, 1,148 faults | The same |
+| T1: 1,000 bookings in four parts, about 1,200 injected faults, simulated time | 1,000 bookings, 0 duplicates, 1,000 messages |
+| T1 again, all 1,000 in one database, about 1,150 faults | The same |
 | T2: the real process killed in mid-write, then started again | 1 booking, 1 message, whether the TMS had saved it or not |
 | T4: 100 requests at once for each of two keys | At most 28 in any 60 seconds. The TMS allows 30 |
 | Time limit with a real clock | An answer or an honest "unknown" within 15.1 seconds |
