@@ -85,6 +85,8 @@ Observed on 23 Dec 2026, 02:28 IST, with `python -m tools.tasks write-check --al
 | STOP on that parcel | Opt-out accepted. Our side then refused a booking without a call | write | Reply matched |
 | Return | Succeeded. Our side then refused a booking without a call | read, write | Reply matched |
 
+Repeated at 10:42 IST after the review fixes, with four more synthetic NDRs: the same five results in 21 calls, with no 500 and no 429.
+
 The NDR row was identical in two reads, `attempted_at` included. That matters because a changed row counts as an update.
 
 ## Unresolved

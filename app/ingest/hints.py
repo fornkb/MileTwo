@@ -1,11 +1,11 @@
 """A webhook only tells us where to look. The TMS record itself is what we store."""
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.clock import Clock
@@ -21,6 +21,7 @@ from app.tms.types import Lane
 
 REREAD = "reread"
 MAX_WAITING_HINTS = 200
+RETRY_SOON = timedelta(seconds=30)
 _AWB = re.compile(r"[A-Za-z0-9_\-]{1,64}")
 
 
@@ -63,15 +64,24 @@ class Hints:
             )
             if (waiting or 0) >= MAX_WAITING_HINTS:
                 return False
-            await add_job(
+            key = f"{tenant_id}:{awb}"
+            added = await add_job(
                 connection,
                 REREAD,
                 tenant_id=tenant_id,
-                dedupe_key=f"{tenant_id}:{awb}",
+                dedupe_key=key,
                 payload={"awb": awb},
                 due_at=now,
                 now=now,
             )
+            if not added:
+                # That job may be waiting for a retry, perhaps for an hour. This hint is
+                # news, so the job starts soon and has all its tries again.
+                await connection.execute(
+                    update(Job)
+                    .where(Job.kind == REREAD, Job.dedupe_key == key)
+                    .values(due_at=func.least(Job.due_at, now + RETRY_SOON), attempts=0)
+                )
             return True
 
     async def reread(self, job: Row[Any], leader: LeaseToken) -> None:

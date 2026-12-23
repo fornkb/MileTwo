@@ -151,6 +151,28 @@ async def test_hints_in_an_outage_keep_one_open_job_per_parcel(
     assert await pilot.count(Case) == 1
 
 
+async def test_a_new_hint_revives_a_reread_that_waits_for_its_last_try(
+    pilot: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await pilot.tenant(), await pilot.lead()
+    awb, attempts = pilot.new_ndr(tenant), 0
+    await pilot.services.hints.accept(tenant.id, awb)
+    pilot.tms.faults.outage = Fault.ERROR_BEFORE
+    while attempts < 11:
+        await pilot.services.jobs.run_due(leader)
+        async with pilot.engine.connect() as connection:
+            attempts = await connection.scalar(select(Job.attempts)) or 0
+        fake_clock.advance(3600 if attempts < 11 else 60)
+    # The next try would be the last one, almost an hour from now.
+    await pilot.services.hints.accept(tenant.id, awb)
+    fake_clock.advance(30)
+    await pilot.services.jobs.run_due(leader)  # one more failure must not end it
+    pilot.tms.faults.outage = None
+    fake_clock.advance(30)
+    await pilot.services.jobs.run_due(leader)
+    assert await pilot.count(Case) == 1
+
+
 async def test_a_reread_that_gave_up_does_not_swallow_later_hints(
     pilot: World, fake_clock: FakeClock
 ) -> None:

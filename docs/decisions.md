@@ -98,7 +98,7 @@ A read that began before a booking still shows the older failure. The failure in
 
 ### 24. Work that matters is never dropped (phase 2)
 
-Only failures in a row count against a job, and a planned postponement resets the count. Reminders, handovers and evidence checks never end by failing. They are tried once an hour, and one `job_stuck` event is stored when the 12th try starts. It is stored together with the count, so a crash cannot skip it. The exception is an evidence check of an expired judge tenant. It ends, because the key may be gone. Re-reads end after 12 failures, because a newer hint or the next walk replaces them. A re-read gives up its dedupe key when it starts, so a later hint queues a new one. If it fails, it takes the key back, or ends when a newer one is waiting. So an outage cannot pile up re-reads of one parcel.
+Only failures in a row count against a job, and a planned postponement resets the count. Reminders, handovers and evidence checks never end by failing. They are tried once an hour, and one `job_stuck` event is stored when the 12th try starts. It is stored together with the count, so a crash cannot skip it. The exception is an evidence check of an expired judge tenant. It ends, because the key may be gone. Re-reads end after 12 failures, because a newer hint or the next walk replaces them. A re-read gives up its dedupe key when it starts, so a later hint queues a new one. If it fails, it takes the key back, or ends when a newer one is waiting. So an outage cannot pile up re-reads of one parcel. A new hint for a re-read that waits for a retry starts it within 30 seconds and gives it all its tries again.
 
 ### 25. One bad row does not hide a page (phase 2)
 
@@ -108,7 +108,7 @@ An NDR row that we cannot read used to block its page and every later page. Now 
 
 A write in doubt goes to a person after 10 passes or 30 minutes, also when the host slept through that time. The first pass on wake still reads and may resend with the same key. If that pass fails too, a person decides.
 
-Our own fault test T1 broke this limit twice and left a few of its 1,000 bookings with a person. None was booked twice. First it started the simulated worker too late. Then its clock ran on while the database worked, so a 20 second pass was over before its first call. We first blamed retries that wait behind live customers. That was wrong: with a correct clock, T1 passes with or without a change to the lanes. The test now moves time only when nobody is working.
+Our own fault test T1 broke this limit twice and left 2 to 21 of its 1,000 bookings with a person. None was booked twice. First it started the simulated worker too late. Then its clock ran on while the database worked, so a 20 second pass was over before its first call. We first blamed retries that wait behind live customers. That was wrong: with a correct clock, T1 passes with or without a change to the lanes. The test now moves time only when nobody is working.
 
 ### 27. Retries rise one lane, not two (phase 2)
 
