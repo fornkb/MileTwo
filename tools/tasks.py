@@ -125,7 +125,13 @@ def faults(extra: list[str]) -> None:
     shutil.rmtree(ROOT / "private" / "runs" / "faults", ignore_errors=True)  # our own reports
     pytest: Command = (PYTHON, "-m", "pytest", "-p", "no:cacheprovider")
     t1 = "tests/faults/test_t1_bookings.py::test_t1_bookings_with_random_faults"
-    others = ("test_t2_kill", "test_t4_call_limit", "test_real_time")
+    others = (
+        "test_t2_kill",
+        "test_eval_t2_kill",
+        "test_t4_call_limit",
+        "test_real_time",
+        "test_eval_real_time",
+    )
     run_together(
         *((ROOT, (*pytest, f"{t1}[part{part}]")) for part in range(1, 5)),
         *((ROOT, (*pytest, f"tests/faults/{name}.py")) for name in others),
@@ -163,6 +169,10 @@ def write_check(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.write_check", *extra, env=_test_database())
 
 
+def smoke_eval(extra: list[str]) -> None:
+    run(PYTHON, "-m", "tools.smoke_eval", *extra, env=_test_database())
+
+
 def profile(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.pilot_profile", *extra)
 
@@ -183,6 +193,7 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "smoke": (smoke, "boot the image and check it, or --url for a deployed one"),
     "probe": (probe, "sandbox experiments E1 to E16"),
     "write-check": (write_check, "book, STOP and return on the sandbox, with its own parcels"),
+    "smoke-eval": (smoke_eval, "play a judge on the sandbox, against a local or deployed app"),
     "profile": (profile, "aggregate the local pilot data and check its claims"),
     "guard": (guard, "ignore rules, tracked files and secret scan"),
 }
