@@ -18,6 +18,7 @@ _PASSED_OVER = {  # may stand between a negation and the day that it negates
     *(Kind.BEFORE, Kind.ADDRESS, Kind.UNKNOWN),
 }
 _NEGATIONS = {Kind.NOT, Kind.NAHI}
+_PLAIN_NO = {Kind.NO, Kind.NAHI}
 _CORRECTIONS = {Kind.FIX, Kind.NO, Kind.NOT, Kind.NAHI, Kind.SWAP_BEFORE, Kind.SWAP_AFTER}
 _ALWAYS_UNKNOWN = {
     *(Kind.UNKNOWN, Kind.QUESTION, Kind.IF, Kind.MONTH, Kind.PLACE_PART),
@@ -90,15 +91,18 @@ class _Message:
         yes = self._yes()
         named = day is not None or slot is not None
         stop = asks_to_stop(self._reading.tokens)
+        no, thanks = self._no(), self._has(Kind.THANKS)
+        nothing_else = all(mark.kind in _SMALL_TALK | _PLAIN_NO for mark in self._marks)
         return Understood(
             stop=stop,
             yes=yes,
-            no=self._no(),
+            no=no,
             day=day,
             slot=slot,
             note=note,
             want=want,
-            thanks=self._has(Kind.THANKS),
+            thanks=thanks,
+            no_thanks=no and thanks and nothing_else,
             abuse=self._has(Kind.ABUSE),
             unknown=not stop  # nothing else matters then
             and (

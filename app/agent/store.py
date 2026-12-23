@@ -21,7 +21,7 @@ from app.agent.policy import (
     known_details,
 )
 from app.agent.states import State, check_move
-from app.agent.wording import offer_text, opener, reply_text
+from app.agent.wording import offer_text, opener, outcome_text, reply_text
 from app.clock import Clock
 from app.core.events import record_event
 from app.core.locks import lock_conversation, lock_shipment
@@ -38,7 +38,7 @@ from app.language.display import safe_display
 from app.language.texts import say
 from app.language.types import Language, Understood
 from app.outbox.enqueue import FINAL_ACTIONS
-from app.outbox.settle import Ending, lock_write, settle
+from app.outbox.settle import CUSTOMER_CHANGED, Ending, lock_write, settle
 from app.safety.suppression import is_suppressed, record_stop
 from app.tms.types import Action, NdrRow
 
@@ -55,6 +55,7 @@ class Turn:
     shipment_id: UUID
     conversation_id: UUID
     number: int
+    saw: int  # the last turn whose answer the customer can have read before writing this
     received: datetime
     deadline: float  # monotonic
     silent: bool = False  # after STOP, while a person owns the chat, or while paused
@@ -235,10 +236,14 @@ class ChatStore:
         heard: Understood,
         *,
         client_event_id: str | None,
+        ahead: int,
         received: datetime,
         deadline: float,
     ) -> Turn:
-        """Store the message and give it its number. From here on it cannot get lost."""
+        """Store the message and give it its number. From here on it cannot get lost.
+
+        `ahead` counts the messages that were still waiting for an answer when it came in.
+        """
 
         async def once() -> Turn:
             now = self._clock.now()
@@ -250,11 +255,13 @@ class ChatStore:
                 earlier = await _same_event(connection, conversation_id, client_event_id)
                 if earlier is None:
                     await self._store_inbound(connection, chat, text, heard, client_event_id, now)
+                number = chat.turns + 1 if earlier is None else chat.turns
                 return Turn(
                     tenant_id=chat.tenant_id,
                     shipment_id=shipment.id,
                     conversation_id=chat.id,
-                    number=chat.turns + 1 if earlier is None else chat.turns,
+                    number=number,
+                    saw=number - 1 - ahead,
                     received=received,
                     deadline=deadline,
                     silent=await is_suppressed(connection, shipment)
@@ -311,10 +318,12 @@ class ChatStore:
         return await repeat_lost_races(self._clock, turn.deadline, once)
 
     async def take_back(self, turn: Turn, write_id: UUID) -> bool:
-        """The customer changed their mind while the write was still waiting to be sent.
+        """The customer changed their mind while the write was still open.
 
-        False when it may have left already. Then only its result can tell what is true.
-        A worker that holds the write loses it here, because it checks again before sending.
+        True: it was never sent and is over now. A worker that holds it cannot send it any
+        more, because it checks again right before that.
+        False: it may have left already, so only the TMS can tell what is true. It is marked,
+        so that it is read back but never sent again.
         """
 
         async def once() -> bool:
@@ -324,11 +333,18 @@ class ChatStore:
                     return False
                 locked = await lock_write(connection, write_id)
                 booking = self._booking_of(locked.write)
-                if (
-                    booking is None
-                    or locked.write.state != "PENDING"
-                    or locked.write.ever_uncertain
-                ):
+                if booking is None or locked.write.state not in UNSETTLED_STATES:
+                    return False
+                draft = Draft(booking.date, booking.slot, booking.note or None)
+                await connection.execute(
+                    update(Conversation)
+                    .where(Conversation.id == turn.conversation_id)
+                    .values(
+                        draft=self._seal_draft(turn.conversation_id, draft),
+                        unresolved_reason=CUSTOMER_CHANGED,
+                    )
+                )
+                if locked.write.state != "PENDING" or locked.write.ever_uncertain:
                     return False
                 await settle(
                     connection,
@@ -337,14 +353,8 @@ class ChatStore:
                     locked,
                     Ending.CANCELLED,
                     booking,
-                    reason="customer_changed",
-                    text=None,
-                )
-                draft = Draft(booking.date, booking.slot, booking.note or None)
-                await connection.execute(
-                    update(Conversation)
-                    .where(Conversation.id == turn.conversation_id)
-                    .values(draft=self._seal_draft(turn.conversation_id, draft))
+                    reason=CUSTOMER_CHANGED,
+                    text=outcome_text,
                 )
                 return True
 
@@ -411,7 +421,15 @@ class ChatStore:
                         now,
                         delivery_state="queued",
                     )
-                turn = Turn(chat.tenant_id, shipment.id, chat.id, chat.turns, now, deadline)
+                turn = Turn(
+                    tenant_id=chat.tenant_id,
+                    shipment_id=shipment.id,
+                    conversation_id=chat.id,
+                    number=chat.turns,
+                    saw=chat.turns,
+                    received=now,
+                    deadline=deadline,
+                )
                 return StopTaken(turn, stopped.opt_out_id)
 
         return await repeat_lost_races(self._clock, deadline, once, also_lost_connections=True)
@@ -692,7 +710,7 @@ class ChatStore:
         raw = self._keyring.open(row.payload, f"proposals.payload:{row.id}")
         payload = parse_payload(Action.REATTEMPT, raw)
         assert isinstance(payload, Reattempt)  # noqa: S101 - parse_payload picks by action
-        return PendingOffer(row.id, row.digest, row.shown_turn, row.created_at, payload)
+        return PendingOffer(row.id, row.digest, row.shown_turn, payload)
 
     def _seal_draft(self, conversation_id: UUID, draft: Draft) -> bytes | None:
         if draft == Draft():

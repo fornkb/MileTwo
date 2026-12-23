@@ -44,7 +44,14 @@ from app.outbox.effects import (
     snapshot,
     why_not_eligible,
 )
-from app.outbox.settle import Ending, OpenWrite, OutcomeText, lock_write, settle
+from app.outbox.settle import (
+    CUSTOMER_CHANGED,
+    Ending,
+    OpenWrite,
+    OutcomeText,
+    lock_write,
+    settle,
+)
 from app.safety.suppression import is_suppressed, record_stop
 from app.tms.client import Slot, TmsClient
 from app.tms.types import Action, Failure, Lane, ShipmentView, TmsReadFailed, WriteResult
@@ -266,7 +273,10 @@ class Dispatcher:
             settled = await self._judge(work, view)
             if settled is not None:
                 return settled
-            if not await self._may_repeat(work):
+            reason = await self._why_no_repeat(work)
+            if reason == CUSTOMER_CHANGED and self._nothing_can_land(work):
+                return await self._finish(work, Ending.FAILED, reason=reason)
+            if reason is not None:
                 return _Again()  # keep checking, but do not use up a call slot
         # The wait for a slot comes before the last checks. The request then leaves right
         # after them, so a STOP that arrives during the wait still prevents it.
@@ -322,10 +332,7 @@ class Dispatcher:
             )
         if verdict is Verdict.CONFLICT or work.rejected_code == _RECEIPT_MISMATCH:
             return await self._finish(work, Ending.REVIEW, reason="conflicting_evidence")
-        settled = (
-            work.last_dispatched_at is not None
-            and self._clock.now() - work.last_dispatched_at >= self._timing.settle_after
-        )
+        settled = self._nothing_can_land(work)
         if work.rejected_code is not None:
             # The same key was refused and the parcel is unchanged. Once no earlier request
             # can still land, that proves the write never happened.
@@ -335,6 +342,11 @@ class Dispatcher:
         if view.opted_out and work.action is not Action.OPT_OUT and settled:
             return await self._finish(work, Ending.FAILED, reason="opted_out")
         return None if work.may_resend else _Again()
+
+    def _nothing_can_land(self, work: _Work) -> bool:
+        """The last request is so old that it cannot take effect any more."""
+        sent = work.last_dispatched_at
+        return sent is not None and self._clock.now() - sent >= self._timing.settle_after
 
     # --- Before a request
 
@@ -380,12 +392,12 @@ class Dispatcher:
         work.may_resend = False
         return None
 
-    async def _may_repeat(self, work: _Work) -> bool:
+    async def _why_no_repeat(self, work: _Work) -> str | None:
         async with short_transaction(self._engine) as connection:
             locked = await self._reopen(connection, work)
             if work.action is Action.OPT_OUT:
-                return True
-            return await self._why_not(connection, locked, work, self._clock.now()) is None
+                return None
+            return await self._why_not(connection, locked, work, self._clock.now())
 
     async def _why_not(
         self, connection: AsyncConnection, locked: OpenWrite, work: _Work, now: datetime
@@ -397,6 +409,8 @@ class Dispatcher:
             return "conversation_changed"
         if current_actor(conversation) != write.actor:
             return "not_owner"
+        if conversation.unresolved_reason == CUSTOMER_CHANGED:
+            return CUSTOMER_CHANGED
         tenant = await load_tenant(connection, self._keyring, write.tenant_id)
         if tenant.expired(now):
             return "tenant_expired"
@@ -527,10 +541,11 @@ class Dispatcher:
                 wait = max(wait, timing.opt_out_retry)
                 await self._alert(connection, locked, now)
             elif exhausted:
-                await self._settle(
-                    connection, locked, Ending.REVIEW, work.payload, reason="unresolved"
-                )
-                return Settlement(Ending.REVIEW, "unresolved")
+                # Without a single request nothing can have happened, so no person has to look.
+                never_sent = not write.dispatches and work.action is not Action.OPT_OUT
+                ending = Ending.CANCELLED if never_sent else Ending.REVIEW
+                await self._settle(connection, locked, ending, work.payload, reason="unresolved")
+                return Settlement(ending, "unresolved")
             await connection.execute(
                 update(Outbox)
                 .where(Outbox.id == work.id)

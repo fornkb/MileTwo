@@ -6,8 +6,6 @@ payload digest, a yes that is not later than the offer, an invalid date or slot,
 conflicting write. This gate adds what only the conversation knows.
 """
 
-from datetime import datetime
-
 from sqlalchemy import select
 
 from app.agent.states import State
@@ -20,11 +18,11 @@ STALE = frozenset(
 )
 
 
-def still_the_same_chat(*, turn: int, version: int, received: datetime) -> Gate:
+def still_the_same_chat(*, turn: int, version: int, saw: int) -> Gate:
     """The yes must answer the chat exactly as it was when we decided to book.
 
-    `received` is when the yes arrived. A yes that waited in the queue gets a later turn
-    number than the offer made meanwhile, but its sender had not seen that offer.
+    `saw` is the last turn whose answer the sender can have read. A yes that waited in the
+    queue has a later number than the offer made meanwhile, but its sender had not seen that.
     """
 
     async def gate(facts: GateFacts) -> str | None:
@@ -35,7 +33,7 @@ def still_the_same_chat(*, turn: int, version: int, received: datetime) -> Gate:
             return "newer_message"
         if chat.version != version:
             return "stale_turn"
-        if received < facts.proposal.created_at:
+        if facts.proposal.shown_turn > saw:
             return "confirmed_before_shown"
         shown = await facts.connection.scalar(
             select(Message.delivery_state).where(Message.id == facts.proposal.shown_message_id)

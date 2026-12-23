@@ -16,6 +16,12 @@ _DONE = {
     Action.PAYMENT_MODE: "prepaid_requested",
 }
 
+_NOT_DONE = {
+    Ending.FAILED: "choose_again",
+    Ending.CANCELLED: "not_booked_yet",
+    Ending.REVIEW: "needs_human",
+}
+
 
 def opener(
     brand: str, reason_code: str, preferred: str | None, city: str | None
@@ -58,10 +64,7 @@ def outcome_text(
     spoken = Language(language) if language else Language.ENGLISH
     if ending is Ending.SUCCEEDED and isinstance(payload, Reattempt):
         return "booked", _with_time("booked", payload, spoken)
-    if ending is Ending.SUCCEEDED:
-        key = _DONE[action]
-    else:
-        key = "needs_human" if ending is Ending.REVIEW else "choose_again"
+    key = _DONE[action] if ending is Ending.SUCCEEDED else _NOT_DONE[ending]
     return key, say(key, spoken)
 
 

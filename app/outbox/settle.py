@@ -35,6 +35,9 @@ class Ending(StrEnum):
     REVIEW = "REVIEW"  # needs a person. Keeps blocking a second write
 
 
+CUSTOMER_CHANGED = "customer_changed"
+"""The customer took their yes back. On an open write it means: check it, never send it again."""
+
 OutcomeText = Callable[[Action, Payload, Ending, str | None], tuple[str, str]]
 """(action, payload, ending, language) -> (template name, text). See app/agent/wording.py."""
 
@@ -77,7 +80,7 @@ async def settle(
     payload: Payload,
     *,
     reason: str | None,
-    text: OutcomeText | None,  # None: the caller answers the customer itself
+    text: OutcomeText,
     http_status: int | None = None,
     receipt: dict[str, Any] | None = None,
 ) -> None:
@@ -161,7 +164,7 @@ async def _close_chat(
     ending: Ending,
     payload: Payload,
     reason: str | None,
-    text: OutcomeText | None,
+    text: OutcomeText,
     *,
     suppressed: bool,
 ) -> None:
@@ -170,7 +173,8 @@ async def _close_chat(
     if conversation is None or conversation.state != "WRITING":
         return
     final = ending is Ending.SUCCEEDED and action in FINAL_ACTIONS
-    changes: dict[str, Any] = {"state": "COLLECTING"}
+    refused = CUSTOMER_CHANGED in (reason, conversation.unresolved_reason)
+    changes: dict[str, Any] = {"state": "COLLECTING", "unresolved_reason": None}
     if suppressed:
         # The STOP came from another parcel of this customer and did not touch this chat.
         changes = {"state": "OPTED_OUT", "outcome": action.value if final else "opted_out"}
@@ -178,13 +182,17 @@ async def _close_chat(
         changes = {"state": "NEEDS_HUMAN", "unresolved_reason": reason}
     elif final:
         changes = {"state": "RESOLVED", "outcome": action.value, "resolved_at": now}
+        if refused:  # the change of mind came too late, so a person has to look at it
+            changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": "change_after_outcome"}
     await connection.execute(
         update(Conversation)
         .where(Conversation.id == conversation.id)
         .values(**changes, version=Conversation.version + 1, updated_at=now)
     )
-    if text is None or suppressed or current_actor(conversation) != locked.write.actor:
+    if suppressed or current_actor(conversation) != locked.write.actor:
         return
+    if refused and ending in (Ending.CANCELLED, Ending.FAILED):
+        return  # no news for them: they said no, and nothing was booked
     template, words = text(action, payload, ending, conversation.language)
     await add_message(
         connection,

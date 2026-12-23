@@ -73,6 +73,7 @@ async def test_a_repeated_delivery_whose_answer_was_lost_is_answered(world: Worl
         words,
         understand(words),
         client_event_id="event-1",
+        ahead=0,
         received=world.clock.now(),
         deadline=world.clock.monotonic() + 15,
     )
@@ -216,6 +217,7 @@ async def test_a_worker_that_holds_the_write_cannot_send_it_after_a_no(world: Wo
         "nahi",
         understand("nahi"),
         client_event_id=None,
+        ahead=0,
         received=world.clock.now(),
         deadline=deadline,
     )

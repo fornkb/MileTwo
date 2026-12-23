@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from sqlalchemy.engine import URL
@@ -68,6 +69,9 @@ async def test_a_double_yes_does_not_confirm_the_replacement_of_an_old_offer(
         ("nahi", "subah", ("2026-12-22", "morning")),
         ("nahi, parso subah", None, ("2026-12-23", "morning")),
         ("haan lekin subah", None, ("2026-12-22", "morning")),
+        ("nahi mat aana, thanks", "parso subah", ("2026-12-23", "morning")),
+        ("don't cancel", None, ("2026-12-22", "evening")),
+        ("no reply?", None, ("2026-12-22", "evening")),
     ],
 )
 async def test_a_change_takes_back_a_booking_that_was_never_sent(
@@ -92,7 +96,9 @@ async def test_a_change_takes_back_a_booking_that_was_never_sent(
     assert world.bookings(awb) == 1
 
 
-@pytest.mark.parametrize("words", ["haan", "haan kal shaam", "kal shaam", "hello?"])
+@pytest.mark.parametrize(
+    "words", ["haan", "haan kal shaam", "kal shaam", "hello?", "kal shaam hi, subah nahi"]
+)
 async def test_a_message_that_changes_nothing_joins_the_unsent_booking(
     world: JudgeWorld, words: str
 ) -> None:
@@ -120,6 +126,68 @@ async def test_a_no_cannot_take_back_a_booking_that_may_have_landed(world: Judge
     assert await world.state(conversation_id) == "NEEDS_HUMAN"
     assert world.bookings(awb) == 1
     assert len(world.keys(awb)) == 1
+
+
+@pytest.mark.parametrize("words", ["nahi mat aana", "nahi, parso subah"])
+async def test_a_refused_booking_that_got_lost_is_not_sent_again(
+    world: JudgeWorld, words: str
+) -> None:
+    awb = world.new_parcel()
+    conversation_id = await world.offered(awb)
+    world.tms.faults.next("read", None, *[LOST] * 40)
+    world.tms.faults.next("write", LOST)
+    assert (await world.judge.say(conversation_id, "haan")).status == 503
+    world.tms.faults._queue.clear()
+    reply = await world.say_until_known(conversation_id, words)
+    assert len(reply.texts) == 1
+    assert len(world.keys(awb)) == 1, "only the request that got lost"
+    assert await world.count(Message, Message.kind == "outcome") == 0
+    if "parso" in words:
+        assert names(reply.text, 23, "morning")
+        await world.judge.say(conversation_id, "haan")
+        assert world.booked(awb) == ("2026-12-23", "morning")
+    else:
+        assert await world.state(conversation_id) == "COLLECTING"
+        assert world.booked(awb) is None
+
+
+@pytest.mark.parametrize("saved", [True, False], ids=["saved", "not-saved"])
+async def test_the_worker_respects_a_refusal_too(world: JudgeWorld, saved: bool) -> None:
+    awb = world.new_parcel()
+    conversation_id = await world.offered(awb)
+    world.tms.faults.next("read", None, *[LOST] * 40)
+    world.tms.faults.next("write", Fault.DROP_AFTER if saved else LOST)
+    assert (await world.judge.say(conversation_id, "haan")).status == 503
+    assert (await world.judge.say(conversation_id, "nahi")).status == 503
+    world.tms.faults._queue.clear()
+
+    async def settled() -> bool:
+        return await world.state(conversation_id) != "WRITING"
+
+    await world.until(settled, "the worker finds out what happened")
+    assert len(world.keys(awb)) == 1
+    assert await world.state(conversation_id) == ("NEEDS_HUMAN" if saved else "COLLECTING")
+    assert await world.count(Message, Message.kind == "outcome") == int(saved)
+    after = await world.judge.say(conversation_id, "nahi")
+    assert len(after.texts) == (2 if saved else 1)
+    assert world.bookings(awb) == int(saved)
+
+
+async def test_a_write_that_could_never_be_sent_blocks_nothing(world: JudgeWorld) -> None:
+    awb = world.new_parcel()
+    conversation_id = await world.offered(awb)
+    world.tms.faults.retry_after = 3600
+    world.tms.faults.next("read", Fault.RATE_LIMIT)
+    assert (await world.judge.say(conversation_id, "haan")).status == 503
+    world.clock.advance(1900)
+    told = await world.judge.say(conversation_id, "haan")
+    assert (told.status, len(told.texts)) == (200, 1)
+    assert await world.state(conversation_id) == "COLLECTING"
+    world.clock.advance(1800)
+    await world.judge.say(conversation_id, "kal shaam")
+    assert (await world.say_until_known(conversation_id, "haan")).texts
+    assert world.booked(awb) == ("2026-12-22", "evening")
+    assert world.bookings(awb) == 1
 
 
 @pytest.mark.parametrize("saved", [True, False], ids=["saved", "not-saved"])
@@ -188,7 +256,40 @@ async def test_a_question_about_a_discount_keeps_the_offer(world: JudgeWorld) ->
     assert world.booked(awb) == ("2026-12-22", "evening")
 
 
-@pytest.mark.parametrize("words", ["no thanks", "nahi bas, thank you"])
+async def test_a_yes_sent_while_the_offer_is_being_stored_books_nothing(database: URL) -> None:
+    async with JudgeWorld.running(database, live=True) as world:
+        awb = world.new_parcel()
+        conversation_id = (await world.judge.start(awb)).conversation_id
+        store = world.app.state.services.agent._store
+        speak, storing, go_on = store._speak, asyncio.Event(), asyncio.Event()
+
+        async def slow(*args: Any, **kwargs: Any) -> Any:
+            storing.set()
+            await go_on.wait()
+            return await speak(*args, **kwargs)
+
+        store._speak = slow
+        first = asyncio.create_task(world.judge.say(conversation_id, "kal shaam"))
+        await asyncio.wait_for(storing.wait(), 5)
+        early = asyncio.create_task(world.judge.say(conversation_id, "haan"))
+        await asyncio.sleep(0.05)
+        go_on.set()
+        assert names((await first).text, 22, "evening")
+        assert names((await early).text, 22, "evening")
+        assert world.booked(awb) is None
+
+
+@pytest.mark.parametrize("words", ["kal mat aana, thank you", "nahi chahiye, thanks"])
+async def test_a_polite_refusal_after_a_booking_reaches_a_person(
+    world: JudgeWorld, words: str
+) -> None:
+    conversation_id = await world.offered(world.new_parcel())
+    await world.judge.say(conversation_id, "haan")
+    assert (await world.judge.say(conversation_id, words)).texts
+    assert await world.state(conversation_id) == "NEEDS_HUMAN"
+
+
+@pytest.mark.parametrize("words", ["no thanks", "nahi bas, thank you", "வேண்டாம், நன்றி"])
 async def test_no_thanks_after_a_booking_is_not_a_complaint(world: JudgeWorld, words: str) -> None:
     awb = world.new_parcel()
     conversation_id = await world.offered(awb)

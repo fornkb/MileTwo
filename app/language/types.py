@@ -52,6 +52,7 @@ class Understood:
     note: Note | None = None
     want: Want | None = None
     thanks: bool = False
+    no_thanks: bool = False  # only "no" and "thank you", without a day, a wish or a verb
     abuse: bool = False
     unknown: bool = False  # holds words that the rules cannot place
     language: Language | None = None  # None: too short to tell, so keep the current one

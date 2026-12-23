@@ -18,7 +18,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -109,8 +109,10 @@ class TurnQueue:
         self._lines: dict[UUID, _Line] = {}
 
     @asynccontextmanager
-    async def place(self, conversation_id: UUID, seconds: float) -> AsyncIterator[None]:
+    async def place(self, conversation_id: UUID, seconds: float) -> AsyncIterator[int]:
+        """Yields how many messages of this chat were still unanswered on arrival."""
         line = self._lines.setdefault(conversation_id, _Line())
+        ahead = line.people
         line.people += 1
         try:
             try:
@@ -119,7 +121,7 @@ class TurnQueue:
             except TimeoutError:
                 raise NotSettled from None
             try:
-                yield
+                yield ahead
             finally:
                 line.lock.release()
         finally:
@@ -200,13 +202,14 @@ class Orchestrator:
         heard = understand(text)
         if heard.stop:
             return await self._stop(conversation_id, text, heard, source, client_event_id, deadline)
-        async with self._queue.place(conversation_id, self._budget):
+        async with self._queue.place(conversation_id, self._budget) as ahead:
             turn = await self._store.accept(
                 conversation_id,
                 source,
                 text,
                 heard,
                 client_event_id=client_event_id,
+                ahead=ahead,
                 received=received,
                 deadline=deadline,
             )
@@ -249,6 +252,7 @@ class Orchestrator:
 
     async def _answer(self, turn: Turn, heard: Understood) -> list[str]:
         told: list[str] = []
+        taken_back = False
         for _ in range(_MAX_LOOKS):
             view = await self._store.look(turn)
             if view is None:
@@ -260,14 +264,16 @@ class Orchestrator:
                     and contradicts(view.writing, heard, turn.received)
                     and await self._store.take_back(turn, view.write)
                 ):
+                    taken_back = True
                     continue
                 outcome = await self._finish(turn, view.write)
                 if outcome is None:
-                    return []
+                    continue  # no news: we must be silent, or the customer had refused it
                 told = [outcome]
                 if not _says_something_new(heard):
                     return told
                 continue
+            view = replace(view, chat=replace(view.chat, taken_back=taken_back))
             replies = await self._act(turn, view, heard, told)
             if replies is not None:
                 return replies
@@ -278,7 +284,7 @@ class Orchestrator:
     ) -> list[str] | None:
         """All replies of this turn. None: the chat changed under us, so look again."""
         now = self._clock.now()
-        step = decide(view.chat, heard, turn=turn.number, received=turn.received, now=now)
+        step = decide(view.chat, heard, saw=turn.saw, received=turn.received, now=now)
         if isinstance(step, Silence):
             return told
         if isinstance(step, ShowOutcome):
@@ -302,9 +308,7 @@ class Orchestrator:
             digest=step.offer.digest,
             turn=turn.number,
         )
-        gate = still_the_same_chat(
-            turn=turn.number, version=view.chat.version, received=turn.received
-        )
+        gate = still_the_same_chat(turn=turn.number, version=view.chat.version, saw=turn.saw)
 
         async def once() -> Enqueued | Refused:
             return await enqueue_confirmed(
@@ -328,7 +332,7 @@ class Orchestrator:
     async def _finish(self, turn: Turn, write: UUID) -> str | None:
         """Work on the write until it is proven, then take its one message.
 
-        None: we must stay silent. The time budget is the same one the message came with.
+        None: there is nothing to tell. The time budget is the same one the message came with.
         """
         seconds = self._time_left(turn.deadline)
         if seconds >= _WORTH_TRYING_SECONDS:

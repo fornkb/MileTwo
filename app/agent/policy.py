@@ -34,7 +34,6 @@ class PendingOffer:
     id: UUID
     digest: str
     shown_turn: int
-    shown_at: datetime
     payload: Reattempt
 
 
@@ -54,6 +53,7 @@ class Situation:
     unclear_turns: int = 0
     last_question: str | None = None
     reason: str | None = None  # why the desk was asked
+    taken_back: bool = False  # this very message took back a booking that was not sent yet
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,9 +99,13 @@ Step = Reply | NewOffer | Book | ShowOutcome | Silence
 
 
 def decide(
-    chat: Situation, heard: Understood, *, turn: int, received: datetime, now: datetime
+    chat: Situation, heard: Understood, *, saw: int, received: datetime, now: datetime
 ) -> Step:
-    """The first match wins. `received` fixes what "tomorrow" meant, `now` what is still valid."""
+    """The first match wins.
+
+    `saw` is the last turn whose answer the customer can have read before writing this.
+    `received` fixes what "tomorrow" meant, and `now` what is still valid.
+    """
     if chat.superseded:
         return Reply("already_handled", chat.state, chat.reason)
     if chat.finished:
@@ -119,10 +123,11 @@ def decide(
     if heard.want in _FOR_THE_DESK and not (heard.want is Want.RETURN and heard.names_time):
         return Reply("handover", State.NEEDS_HUMAN, f"wants_{heard.want}")
     if chat.offer is not None and _agrees(chat.offer, heard, received):
-        if turn > chat.offer.shown_turn and received >= chat.offer.shown_at:
+        if chat.offer.shown_turn <= saw:
             return Book(chat.offer)
         return _ask_again(chat)  # two quick messages: this yes was sent before the offer
-    if heard.names_time or heard.note:
+    doubtful_no = chat.taken_back and heard.no and heard.unknown  # "don't cancel", "no reply?"
+    if heard.names_time or heard.note or doubtful_no:
         return _offer(chat, heard, received, now)
     if heard.no and (chat.offer is not None or not heard.abuse):
         known = chat.offer is not None or chat.draft != Draft()
@@ -223,17 +228,24 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
 
 
 def _asks_for_change(chat: Situation, heard: Understood, received: datetime) -> bool:
+    if heard.no_thanks:
+        return False  # the booking stands, and nothing else is needed
     if chat.booked is not None:
         return contradicts(chat.booked, heard, received)
-    return heard.names_time or heard.note is not None or _refuses(heard)
+    return heard.names_time or heard.note is not None or heard.no or _has_a_wish(heard)
 
 
 def contradicts(payload: Reattempt, heard: Understood, received: datetime) -> bool:
-    """The message wants something else than this booking, sent or not."""
+    """The message may want something else than this booking.
+
+    In doubt the answer is yes. Then we ask again, which is better than a booking that was
+    refused. "Tomorrow evening, not morning" repeats a booking for tomorrow evening.
+    """
+    same_time = _same_time(payload, heard, received)
+    repeated = same_time and heard.day is not None and heard.slot is not None
     other_note = heard.note is not None and heard.note != payload.note
-    return other_note or _refuses(heard) or not _same_time(payload, heard, received)
+    return not same_time or other_note or _has_a_wish(heard) or (heard.no and not repeated)
 
 
-def _refuses(heard: Understood) -> bool:
-    """ "No, thank you" after a booking means that nothing else is needed."""
-    return (heard.no and not heard.thanks) or heard.want not in (None, Want.DISCOUNT)
+def _has_a_wish(heard: Understood) -> bool:
+    return heard.want not in (None, Want.DISCOUNT)

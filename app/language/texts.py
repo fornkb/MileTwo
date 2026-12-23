@@ -128,6 +128,12 @@ _TEXTS: Mapping[str, Mapping[Language, str]] = {
         "कूरियर वह समय स्वीकार नहीं कर पाया। और कौन सा दिन या समय ठीक रहेगा?",
         "அந்த நேரத்தைக் கூரியர் ஏற்க முடியவில்லை. வேறு எந்த நாள் அல்லது நேரம் வசதி?",
     ),
+    "not_booked_yet": _in(
+        "Nothing is booked yet. Which day or time suits you?",
+        "Abhi kuch book nahi hua hai. Kaunsa din ya samay theek rahega?",
+        "अभी कुछ बुक नहीं हुआ है। कौन सा दिन या समय ठीक रहेगा?",
+        "இன்னும் எதுவும் பதிவாகவில்லை. எந்த நாள் அல்லது நேரம் வசதி?",
+    ),
     "needs_human": _in(
         "We could not confirm this yet. Our team is checking it.",
         "Abhi hum ise confirm nahi kar paye. Hamari team dekh rahi hai.",
