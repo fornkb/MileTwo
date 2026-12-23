@@ -104,8 +104,12 @@ class Tenants:
                 .on_conflict_do_nothing()
             )
             actual = await connection.scalar(
-                select(TmsCredential.partition).where(TmsCredential.id == credential_id)
+                select(TmsCredential.partition)
+                .where(TmsCredential.id == credential_id)
+                .with_for_update(read=True, key_share=True)  # nobody may forget the key now
             )
+            if actual is None:
+                raise TenantRefused("key_refused")  # another request learned that just now
             if actual != partition:
                 raise TenantRefused("key_in_other_partition")
             await connection.execute(
@@ -129,6 +133,10 @@ class Tenants:
         """The TMS refused this key. Do not keep it, unless parcels already depend on it."""
         credential = tenant.credential.id
         async with short_transaction(self._engine) as connection:
+            # The call limiter takes the same lock, so no new call can refer to the key.
+            await connection.execute(
+                select(TmsCredential.id).where(TmsCredential.id == credential).with_for_update()
+            )
             used = await connection.scalar(
                 select(
                     exists().where(Shipment.credential_id == credential)

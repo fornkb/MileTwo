@@ -34,7 +34,7 @@ from app.core.tenants import TenantContext, load_brand_policy, load_tenant
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.lease import LeaseToken, assert_fence
-from app.db.models import UNSETTLED_STATES, Case, OptOut, Outbox
+from app.db.models import UNSETTLED_STATES, Case, OptOut, Outbox, TmsCredential
 from app.outbox.effects import (
     Digest,
     Verdict,
@@ -62,7 +62,7 @@ class Timing:
     pauses: tuple[float, ...] = (1.0, 2.0, 4.0)
     # How long after the last send a late effect is still possible.
     settle_after: timedelta = timedelta(seconds=30)
-    max_passes: int = 10
+    max_passes: int = 10  # of the worker. A customer who keeps asking uses up none
     max_age: timedelta = timedelta(minutes=30)
     retry_after: tuple[float, ...] = (60, 60, 120, 120, 240)
     opt_out_retry: timedelta = timedelta(hours=1)
@@ -201,7 +201,7 @@ class Dispatcher:
                 .values(
                     state="UNCERTAIN" if uncertain else "PENDING",
                     ever_uncertain=uncertain,
-                    passes=write.passes + 1,
+                    passes=write.passes + (leader is not None),
                     lease_owner=uuid4(),
                     lease_fence=write.lease_fence + 1,
                     lease_expires_at=now + self._timing.lease,
@@ -513,12 +513,15 @@ class Dispatcher:
             write = locked.write
             age = now - write.created_at
             exhausted = write.passes >= timing.max_passes or age >= timing.max_age
-            wait = timedelta(
-                seconds=max(
-                    timing.retry_after[min(write.passes, len(timing.retry_after)) - 1],
-                    retry_after or 0,
+            paused_until = await connection.scalar(
+                select(TmsCredential.cooldown_until).where(
+                    TmsCredential.id == work.tenant.credential.id
                 )
             )
+            if paused_until is not None and paused_until > now:
+                retry_after = max(retry_after or 0, (paused_until - now).total_seconds())
+            step = min(max(write.passes, 1), len(timing.retry_after)) - 1
+            wait = timedelta(seconds=max(timing.retry_after[step], retry_after or 0))
             if exhausted and work.action is Action.OPT_OUT and age < timing.opt_out_give_up:
                 # The customer is already silent on our side. Keep telling the TMS, slowly.
                 wait = max(wait, timing.opt_out_retry)

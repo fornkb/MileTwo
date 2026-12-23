@@ -10,6 +10,7 @@ to a key of our own. The conversation id is random and works as the capability f
 
 import logging
 import math
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated, Any, cast
@@ -44,7 +45,7 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
 
 class StartConversation(BaseModel):
     awb: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
-    tms_api_key: Annotated[SecretStr, Field(min_length=1, max_length=512)]
+    tms_api_key: Annotated[SecretStr, Field(max_length=512)]
 
 
 class CustomerMessage(BaseModel):
@@ -70,7 +71,7 @@ class AgentReplies(BaseModel):
 async def start_conversation(body: StartConversation, request: Request) -> ConversationStarted:
     services = _services(request)
     with _as_http_errors():
-        tenant = await services.tenants.register(body.tms_api_key, Source.EVAL)
+        tenant = await services.tenants.register(_parse_key(body.tms_api_key), Source.EVAL)
         started = await services.agent.start(tenant, body.awb)
     return ConversationStarted(
         conversation_id=str(started.conversation_id), messages=_messages(started.texts)
@@ -98,6 +99,14 @@ def _services(request: Request) -> Services:
     if services is None:
         raise _unavailable()
     return services
+
+
+def _parse_key(raw: SecretStr) -> SecretStr:
+    """What cannot stand in a header is not a key, so it is refused like any wrong key."""
+    key = raw.get_secret_value().strip()
+    if re.fullmatch(r"[!-~]+", key) is None:
+        raise KeyRefused
+    return SecretStr(key)
 
 
 def _parse_id(raw: str) -> UUID:

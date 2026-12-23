@@ -25,7 +25,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agent.gate import STALE, still_the_same_chat
-from app.agent.policy import Book, NewOffer, Reply, ShowOutcome, Silence, decide, reoffer
+from app.agent.policy import (
+    Book,
+    NewOffer,
+    Reply,
+    ShowOutcome,
+    Silence,
+    contradicts,
+    decide,
+    reoffer,
+)
 from app.agent.states import State
 from app.agent.store import ChatStore, Turn, View
 from app.clock import Clock
@@ -155,7 +164,7 @@ class Orchestrator:
             raise KeyRefused from None  # another request just learned that and removed the key
         except TmsReadFailed as error:
             if error.failure is Failure.UNAUTHORIZED:
-                await self._tenants.forget_refused(tenant)
+                await self._forget(tenant)
                 raise KeyRefused from None
             if error.failure is Failure.REJECTED:
                 raise UnknownParcel from None
@@ -168,6 +177,13 @@ class Orchestrator:
             told = await take_outcome(self._engine, self._keyring, self._clock, opened.outcome)
             texts = [told] if told else []
         return Started(opened.conversation_id, texts)
+
+    async def _forget(self, tenant: TenantContext) -> None:
+        """Tidying up. If it fails, the caller still has to hear that the key is wrong."""
+        try:
+            await self._tenants.forget_refused(tenant)
+        except (SQLAlchemyError, OSError, TimeoutError) as error:
+            log_event(logger, logging.WARNING, "key_not_forgotten", error_type=type(error).__name__)
 
     # --- A customer message
 
@@ -239,6 +255,12 @@ class Orchestrator:
                 return []
             if view.write is not None:
                 # A write is running, or it ended while nobody was listening.
+                if (
+                    view.writing is not None
+                    and contradicts(view.writing, heard, turn.received)
+                    and await self._store.take_back(turn, view.write)
+                ):
+                    continue
                 outcome = await self._finish(turn, view.write)
                 if outcome is None:
                     return []
@@ -246,23 +268,26 @@ class Orchestrator:
                 if not _says_something_new(heard):
                     return told
                 continue
-            replies = await self._act(turn, view, heard)
+            replies = await self._act(turn, view, heard, told)
             if replies is not None:
-                return told + replies
+                return replies
         raise NotSettled
 
-    async def _act(self, turn: Turn, view: View, heard: Understood) -> list[str] | None:
-        """None means that the chat changed under us, so the caller looks again."""
+    async def _act(
+        self, turn: Turn, view: View, heard: Understood, told: list[str]
+    ) -> list[str] | None:
+        """All replies of this turn. None: the chat changed under us, so look again."""
         now = self._clock.now()
         step = decide(view.chat, heard, turn=turn.number, received=turn.received, now=now)
         if isinstance(step, Silence):
-            return []
+            return told
         if isinstance(step, ShowOutcome):
-            return await self._repeat_outcome(view)
+            return told or await self._repeat_outcome(view)
         if isinstance(step, Book):
-            return await self._book(turn, view, step)
+            booked = await self._book(turn, view, step)
+            return None if booked is None else told + booked
         text = await self._store.apply(turn, view.chat, step)
-        return None if text is None else [text]
+        return None if text is None else [*told, text]
 
     async def _repeat_outcome(self, view: View) -> list[str]:
         assert view.outcome is not None  # noqa: S101 - `finished` was read together with it
@@ -277,7 +302,9 @@ class Orchestrator:
             digest=step.offer.digest,
             turn=turn.number,
         )
-        gate = still_the_same_chat(turn=turn.number, version=view.chat.version)
+        gate = still_the_same_chat(
+            turn=turn.number, version=view.chat.version, received=turn.received
+        )
 
         async def once() -> Enqueued | Refused:
             return await enqueue_confirmed(

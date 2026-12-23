@@ -16,8 +16,19 @@ from app.agent.orchestrator import NotSettled, TurnQueue
 from app.agent.store import UnknownConversation
 from app.core.tenants import Source, Tenants
 from app.db.engine import repeat_lost_races
-from app.db.models import Conversation, Message, Outbox, Tenant, TmsCall, TmsCredential
+from app.db.models import (
+    Conversation,
+    Message,
+    Outbox,
+    Proposal,
+    Tenant,
+    TmsCall,
+    TmsCredential,
+)
 from app.language.understand import understand
+from app.outbox.dispatch import LeaseTaken, _Work
+from app.outbox.enqueue import Confirmation, Enqueued
+from app.tms.types import Lane
 from tests.conftest import FakeClock
 from tests.world import Chat, World
 
@@ -183,3 +194,34 @@ async def test_customer_words_are_stored_encrypted_with_a_safe_copy(world: World
         row = (await connection.execute(select(Message).where(Message.kind == "inbound"))).one()
     assert b"9812345678" not in row.body
     assert "9812345678" not in row.display_text
+
+
+async def test_a_worker_that_holds_the_write_cannot_send_it_after_a_no(world: World) -> None:
+    """It waits for a call slot while the customer says no."""
+    chat = await world.open_chat(await world.tenant())
+    await say(world, chat, "kal shaam")
+    services, deadline = world.services, world.clock.monotonic() + 15
+    patient = services.dispatcher
+    row = await world.chat_row(chat)
+    async with world.engine.connect() as connection:
+        offer = (await connection.execute(select(Proposal))).one()
+    write = await world.confirm(
+        Confirmation(chat.tenant.id, chat.conversation_id, offer.id, offer.digest, row.turns + 1)
+    )
+    assert isinstance(write, Enqueued)
+    work = await patient._claim(write.outbox_id, Lane.POLL, deadline, None)
+    turn = await services.agent._store.accept(
+        chat.conversation_id,
+        chat.tenant.source,
+        "nahi",
+        understand("nahi"),
+        client_event_id=None,
+        received=world.clock.now(),
+        deadline=deadline,
+    )
+    assert await services.agent._store.take_back(turn, write.outbox_id)
+    assert isinstance(work, _Work)
+    with pytest.raises(LeaseTaken):
+        await patient._drive(work)
+    assert "reattempt" not in world.traffic(chat.awb)
+    assert not await services.agent._store.take_back(turn, write.outbox_id), "it is over"

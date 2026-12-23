@@ -1,6 +1,6 @@
 """The decision rules on plain data. Dates: Monday 21 Dec 2026, 10:00 IST."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -30,7 +30,7 @@ YES = Understood(yes=True)
 
 def offer(day: int = 22, slot: Slot = Slot.EVENING, **note: Any) -> PendingOffer:
     payload = Reattempt(date=date(2026, 12, day), slot=slot, **note)
-    return PendingOffer(UUID(int=1), "digest", shown_turn=1, payload=payload)
+    return PendingOffer(UUID(int=1), "digest", shown_turn=1, shown_at=MONDAY, payload=payload)
 
 
 def chat(state: State = State.COLLECTING, **values: Any) -> Situation:
@@ -65,6 +65,11 @@ def test_only_a_plain_yes_to_a_shown_offer_books() -> None:
     assert isinstance(step(chat(), YES), Reply), "a yes to nothing"
     assert isinstance(step(chat(State.OPENED), YES), Reply)
     assert not isinstance(step(chat(offer=pending), YES, turn=1), Book), "sent before the offer"
+    waited = decide(
+        chat(offer=pending), YES, turn=2, received=MONDAY - timedelta(seconds=1), now=MONDAY
+    )
+    assert isinstance(waited, Reply), "it stood in the queue while the offer was made"
+    assert waited.about == pending.payload
     for more in (
         Understood(yes=True, unknown=True),
         Understood(yes=True, no=True),

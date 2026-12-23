@@ -34,6 +34,7 @@ class PendingOffer:
     id: UUID
     digest: str
     shown_turn: int
+    shown_at: datetime
     payload: Reattempt
 
 
@@ -117,15 +118,19 @@ def decide(
         return _ask_again(chat)
     if heard.want in _FOR_THE_DESK and not (heard.want is Want.RETURN and heard.names_time):
         return Reply("handover", State.NEEDS_HUMAN, f"wants_{heard.want}")
-    if chat.offer is not None and _agrees(chat.offer, heard, turn, received):
-        return Book(chat.offer)
+    if chat.offer is not None and _agrees(chat.offer, heard, received):
+        if turn > chat.offer.shown_turn and received >= chat.offer.shown_at:
+            return Book(chat.offer)
+        return _ask_again(chat)  # two quick messages: this yes was sent before the offer
     if heard.names_time or heard.note:
         return _offer(chat, heard, received, now)
     if heard.no and (chat.offer is not None or not heard.abuse):
         known = chat.offer is not None or chat.draft != Draft()
         return Reply("ask_change" if known else "ask_when", State.COLLECTING)
     if heard.want is Want.DISCOUNT:
-        return Reply("no_promise", State.COLLECTING)
+        if chat.offer is None:
+            return Reply("no_promise", State.COLLECTING)
+        return Reply("no_promise_offer", State.AWAITING_CONFIRMATION, about=chat.offer.payload)
     if heard.yes and chat.offer is None and not heard.unknown:
         return Reply("ask_when", State.COLLECTING)  # a yes to nothing in particular
     if heard.abuse and not heard.yes:
@@ -133,6 +138,8 @@ def decide(
             return Silence()  # we already said goodbye
         return Reply("close_politely", State.CLOSED)
     if heard.thanks and not heard.unknown:
+        if chat.state is State.CLOSED:
+            return Reply("thanks", State.CLOSED)
         return _ask_again(chat)
     return _unclear(chat)
 
@@ -151,21 +158,19 @@ def known_details(chat: Situation) -> Draft:
     return Draft(payload.date, payload.slot, payload.note or None)
 
 
-def _agrees(offer: PendingOffer, heard: Understood, turn: int, received: datetime) -> bool:
-    """A yes that changes nothing, sent after the offer was shown.
+def _agrees(offer: PendingOffer, heard: Understood, received: datetime) -> bool:
+    """A yes that changes nothing.
 
     "Yes, tomorrow evening" is still a yes when that is exactly what we offered.
     """
-    if turn <= offer.shown_turn:
-        return False
-    if heard.plain_yes:
-        return True
     only_repeats = replace(heard, day=None, slot=None).plain_yes
-    return (
-        only_repeats
-        and (heard.day is None or resolve_day(heard.day, received) == offer.payload.date)
-        and (heard.slot is None or heard.slot == offer.payload.slot)
-    )
+    return only_repeats and _same_time(offer.payload, heard, received)
+
+
+def _same_time(payload: Reattempt, heard: Understood, received: datetime) -> bool:
+    """True also when no time is named at all."""
+    same_day = heard.day is None or resolve_day(heard.day, received) == payload.date
+    return same_day and heard.slot in (None, payload.slot)
 
 
 def _offer(chat: Situation, heard: Understood, received: datetime, now: datetime) -> Step:
@@ -218,11 +223,17 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
 
 
 def _asks_for_change(chat: Situation, heard: Understood, received: datetime) -> bool:
-    if heard.no or heard.note or heard.want not in (None, Want.DISCOUNT):
-        return True
-    if not heard.names_time:
-        return False
-    if chat.booked is None:
-        return True
-    same_day = heard.day is None or resolve_day(heard.day, received) == chat.booked.date
-    return not (same_day and heard.slot in (None, chat.booked.slot))
+    if chat.booked is not None:
+        return contradicts(chat.booked, heard, received)
+    return heard.names_time or heard.note is not None or _refuses(heard)
+
+
+def contradicts(payload: Reattempt, heard: Understood, received: datetime) -> bool:
+    """The message wants something else than this booking, sent or not."""
+    other_note = heard.note is not None and heard.note != payload.note
+    return other_note or _refuses(heard) or not _same_time(payload, heard, received)
+
+
+def _refuses(heard: Understood) -> bool:
+    """ "No, thank you" after a booking means that nothing else is needed."""
+    return (heard.no and not heard.thanks) or heard.want not in (None, Want.DISCOUNT)

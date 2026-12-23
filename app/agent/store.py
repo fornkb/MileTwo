@@ -38,6 +38,7 @@ from app.language.display import safe_display
 from app.language.texts import say
 from app.language.types import Language, Understood
 from app.outbox.enqueue import FINAL_ACTIONS
+from app.outbox.settle import Ending, lock_write, settle
 from app.safety.suppression import is_suppressed, record_stop
 from app.tms.types import Action, NdrRow
 
@@ -66,6 +67,7 @@ class View:
 
     chat: Situation
     write: UUID | None
+    writing: Reattempt | None  # what that write books
     outcome: UUID | None
 
 
@@ -276,6 +278,7 @@ class ChatStore:
                     select(Case.status).where(Case.id == chat.case_id)
                 )
                 finished = await _finished_write(connection, chat.case_id)
+                write = await _write_with_news(connection, chat.id)
                 return View(
                     chat=self._situation(
                         chat,
@@ -284,7 +287,8 @@ class ChatStore:
                         case_open=case_status == "open",
                         superseded=shipment.active_case_id != chat.case_id,
                     ),
-                    write=await _write_with_news(connection, chat.id),
+                    write=write.id if write is not None else None,
+                    writing=self._booking_of(write),
                     outcome=finished.id if finished is not None else None,
                 )
 
@@ -303,6 +307,46 @@ class ChatStore:
                 if isinstance(step, NewOffer):
                     return await self._show_offer(connection, chat, seen, step, now)
                 return await self._reply(connection, chat, seen, step, now)
+
+        return await repeat_lost_races(self._clock, turn.deadline, once)
+
+    async def take_back(self, turn: Turn, write_id: UUID) -> bool:
+        """The customer changed their mind while the write was still waiting to be sent.
+
+        False when it may have left already. Then only its result can tell what is true.
+        A worker that holds the write loses it here, because it checks again before sending.
+        """
+
+        async def once() -> bool:
+            now = self._clock.now()
+            async with short_transaction(self._engine) as connection:
+                if await self._may_speak(connection, turn) is None:
+                    return False
+                locked = await lock_write(connection, write_id)
+                booking = self._booking_of(locked.write)
+                if (
+                    booking is None
+                    or locked.write.state != "PENDING"
+                    or locked.write.ever_uncertain
+                ):
+                    return False
+                await settle(
+                    connection,
+                    self._keyring,
+                    now,
+                    locked,
+                    Ending.CANCELLED,
+                    booking,
+                    reason="customer_changed",
+                    text=None,
+                )
+                draft = Draft(booking.date, booking.slot, booking.note or None)
+                await connection.execute(
+                    update(Conversation)
+                    .where(Conversation.id == turn.conversation_id)
+                    .values(draft=self._seal_draft(turn.conversation_id, draft))
+                )
+                return True
 
         return await repeat_lost_races(self._clock, turn.deadline, once)
 
@@ -610,10 +654,6 @@ class ChatStore:
         case_open: bool,
         superseded: bool,
     ) -> Situation:
-        booked = None
-        if finished is not None and finished.action == Action.REATTEMPT:
-            raw = self._keyring.open(finished.payload, f"outbox.payload:{finished.id}")
-            booked = parse_payload(Action.REATTEMPT, raw)
         return Situation(
             version=chat.version,
             state=State(chat.state),
@@ -621,13 +661,21 @@ class ChatStore:
             offer=offer,
             draft=self._open_draft(chat),
             finished=finished is not None,
-            booked=booked if isinstance(booked, Reattempt) else None,
+            booked=self._booking_of(finished),
             case_open=case_open,
             superseded=superseded,
             unclear_turns=chat.unclear_turns,
             last_question=chat.last_question,
             reason=chat.unresolved_reason,
         )
+
+    def _booking_of(self, write: Row[Any] | None) -> Reattempt | None:
+        if write is None or write.action != Action.REATTEMPT:
+            return None
+        raw = self._keyring.open(write.payload, f"outbox.payload:{write.id}")
+        payload = parse_payload(Action.REATTEMPT, raw)
+        assert isinstance(payload, Reattempt)  # noqa: S101 - parse_payload picks by action
+        return payload
 
     async def _pending_offer(
         self, connection: AsyncConnection, conversation_id: UUID
@@ -644,7 +692,7 @@ class ChatStore:
         raw = self._keyring.open(row.payload, f"proposals.payload:{row.id}")
         payload = parse_payload(Action.REATTEMPT, raw)
         assert isinstance(payload, Reattempt)  # noqa: S101 - parse_payload picks by action
-        return PendingOffer(row.id, row.digest, row.shown_turn, payload)
+        return PendingOffer(row.id, row.digest, row.shown_turn, row.created_at, payload)
 
     def _seal_draft(self, conversation_id: UUID, draft: Draft) -> bytes | None:
         if draft == Draft():
@@ -682,22 +730,24 @@ async def _finished_write(connection: AsyncConnection, case_id: UUID) -> Row[Any
     ).one_or_none()
 
 
-async def _write_with_news(connection: AsyncConnection, conversation_id: UUID) -> UUID | None:
+async def _write_with_news(connection: AsyncConnection, conversation_id: UUID) -> Row[Any] | None:
     """A write that is still open, or whose result nobody has delivered yet."""
     untold = exists().where(
         Message.outbox_id == Outbox.id,
         Message.kind == "outcome",
         Message.delivery_state == "queued",
     )
-    return await connection.scalar(
-        select(Outbox.id)
-        .where(
-            Outbox.conversation_id == conversation_id,
-            or_(Outbox.state.in_(UNSETTLED_STATES), untold),
+    return (
+        await connection.execute(
+            select(Outbox)
+            .where(
+                Outbox.conversation_id == conversation_id,
+                or_(Outbox.state.in_(UNSETTLED_STATES), untold),
+            )
+            .order_by(Outbox.created_at.desc())
+            .limit(1)
         )
-        .order_by(Outbox.created_at.desc())
-        .limit(1)
-    )
+    ).one_or_none()
 
 
 async def _same_event(

@@ -133,7 +133,7 @@ class JudgeClient:
             assert reply.body["conversation_id"]
         else:
             assert awb not in raw
-        assert key not in raw
+        assert len(key.strip()) < 4 or key not in raw
         return reply
 
     async def say(self, conversation_id: str, text: str) -> Reply:
@@ -398,13 +398,16 @@ class JudgeWorld:
         for _ in range(8):
             if await condition():
                 return
-            self.clock.advance(61)
-            worker = self.app.state.worker
-            await worker.tick()
-            leader = worker.leadership
-            if leader is not None:
-                await self.app.state.services.reconciler.run_due(leader)
+            await self.work()
         assert await condition(), what
+
+    async def work(self) -> None:
+        """One minute later the background worker looks for unfinished writes."""
+        self.clock.advance(61)
+        worker = self.app.state.worker
+        await worker.tick()
+        if worker.leadership is not None:
+            await self.app.state.services.reconciler.run_due(worker.leadership)
 
     # --- Our rows
 

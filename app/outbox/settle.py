@@ -77,7 +77,7 @@ async def settle(
     payload: Payload,
     *,
     reason: str | None,
-    text: OutcomeText,
+    text: OutcomeText | None,  # None: the caller answers the customer itself
     http_status: int | None = None,
     receipt: dict[str, Any] | None = None,
 ) -> None:
@@ -161,7 +161,7 @@ async def _close_chat(
     ending: Ending,
     payload: Payload,
     reason: str | None,
-    text: OutcomeText,
+    text: OutcomeText | None,
     *,
     suppressed: bool,
 ) -> None:
@@ -183,7 +183,7 @@ async def _close_chat(
         .where(Conversation.id == conversation.id)
         .values(**changes, version=Conversation.version + 1, updated_at=now)
     )
-    if suppressed or current_actor(conversation) != locked.write.actor:
+    if text is None or suppressed or current_actor(conversation) != locked.write.actor:
         return
     template, words = text(action, payload, ending, conversation.language)
     await add_message(

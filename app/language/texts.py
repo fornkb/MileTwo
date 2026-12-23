@@ -163,6 +163,12 @@ _TEXTS: Mapping[str, Mapping[Language, str]] = {
         "यहाँ छूट या रिफंड नहीं दिया जा सकता। डिलीवरी के लिए कौन सा दिन और समय ठीक रहेगा?",
         "இங்கே தள்ளுபடி அல்லது பணத்தைத் திரும்ப வழங்க முடியாது. டெலிவரிக்கு எந்த நாள், எந்த நேரம் வசதி?",
     ),
+    "no_promise_offer": _in(
+        "I can't offer a discount or refund. Shall we still come on {date}, {slot}?",
+        "Yahan discount ya refund nahi diya ja sakta. Kya hum {date}, {slot} ko aayein?",
+        "यहाँ छूट या रिफंड नहीं दिया जा सकता। क्या हम {date}, {slot} को आएँ?",
+        "இங்கே தள்ளுபடி அல்லது பணத்தைத் திரும்ப வழங்க முடியாது. {date}, {slot} வரலாமா?",
+    ),
     "opted_out": _in(
         "Understood. We won't message you again.",
         "Theek hai. Ab hum aapko message nahi karenge.",
