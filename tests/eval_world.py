@@ -43,7 +43,7 @@ from tests.conftest import FakeClock
 from tests.world import secret_settings
 
 ROOT = Path(__file__).resolve().parents[1]
-KEY = "judge-key-SENTINEL-1"
+KEY = "SENTINEL_KEY"
 BUDGET = 15.0
 _MONTH = re.compile(r"dec|दिस|டிச", re.IGNORECASE)
 _SLOTS = {

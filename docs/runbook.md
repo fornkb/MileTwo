@@ -52,9 +52,31 @@ Reading starts by itself when `TMS_API_KEY` and the storage secrets are set. Wit
 
 **Key change.** Changing `TMS_API_KEY` creates a new tenant. STOP records of the old one do not carry over, so finish that move with the owner first.
 
+## Judge test hooks
+
+`EVAL_HOOKS_ENABLED=true` opens two routes. Anything else answers 404. They need `DATABASE_URL` and the storage secrets, not `TMS_API_KEY`: every caller brings an own sandbox key.
+
+| Answer | Meaning |
+|---|---|
+| 200 with `messages: []` | On purpose silent: after STOP, or while a person has the chat |
+| 401 | The TMS refused the key, or it is one of our own keys |
+| 404 | The TMS has no failed delivery for this AWB, or the conversation ID is unknown or older than 14 days |
+| 422 | The body does not fit, for example more than 1,000 characters |
+| 503 with `Retry-After` | Not known yet. The booking may still complete. The same message again joins it and never books twice. A "no" takes it back if it has not left yet |
+
+Look at many 503 answers in this order: `/readyz`, then the longest wait in `recovery.tms_call_counts`, then `UNCERTAIN` rows in `recovery.outbox`. One key can finish about eight bookings a minute.
+
+Check the whole path on the sandbox. It creates its own tenant and parcels, books, and opts out:
+
+```powershell
+python -m tools.tasks smoke-eval --allow-sandbox-writes
+```
+
+Without `--url` it starts the app from this folder on a throwaway database. With `--url https://YOUR-SERVICE.onrender.com` it tests the deployed one. Never use it with a judge key. It prints states, counts and seconds only.
+
 ## Deploy (Render Free and Supabase Free)
 
-Not done yet. The owner creates both accounts and enters every secret. Do not enable billing.
+Not done yet. The owner creates both accounts and enters every secret. Do not enable billing. Turn the judge hooks on last, after `smoke-eval` passed on the deployed address.
 
 1. Supabase: copy the **session pooler** string, port 5432. Confirm that `recovery` is not among the exposed API schemas.
 2. Render: create a Blueprint from `render.yaml`. Health check path `/healthz`, plan Free, one instance.

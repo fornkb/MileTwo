@@ -5,23 +5,25 @@
 ```mermaid
 flowchart LR
   customer[Customer or desk browser] -->|HTTPS| api
-  judge[Evaluation hooks] -.->|phase 3| api
+  judge[Judge test hooks] -->|own TMS key per chat| api
   hook[TMS webhook] -->|a hint, never data| api
   subgraph service[One container, one process]
     api[FastAPI: health, webhook, web page]
     worker[Leader worker: scan, jobs, unfinished writes]
     outbox[Outbox: store, send, verify]
-    engine[Conversation engine]:::planned
-    api -.-> engine
-    engine -.->|confirmed proposal| outbox
+    engine[Conversation engine: rules decide, templates speak]
+    api --> engine
+    engine -->|confirmed offer| outbox
     worker --> outbox
   end
   api --> db[(Postgres)]
   worker --> db
+  engine --> db
   outbox --> db
   outbox -->|28 calls a minute per key| tms[TMS API]
   worker --> tms
-  engine -.->|phase 4, sanitized text only| ai[Free AI providers]
+  engine -->|first read of a parcel| tms
+  engine -.->|phase 4, sanitized text only| ai[Free AI providers]:::planned
   classDef planned stroke-dasharray: 5 5
 ```
 
@@ -32,7 +34,9 @@ Solid lines are built. Dotted lines are designed.
 | Part | Status | Purpose |
 |---|---|---|
 | `app/config.py`, `app/crypto.py` | Built | Typed settings. Field encryption and keyed digests, one derived key per purpose |
-| `app/api/` | Built | Health, metadata, webhook, error format, request logging, page delivery. The judge contract still answers 503 only |
+| `app/api/` | Built | Health, metadata, webhook, error format, request logging, page delivery, and the two judge routes |
+| `app/language/` | Built | What a message means, by local rules, and every text we send, in four languages |
+| `app/agent/` | Built for booking and STOP | States, fixed decisions, chat transactions, and the turn from message to reply |
 | `app/db/` | Built | Small pool, migrations, readiness, fenced leader lease |
 | `app/core/` | Built | Tenants, business rules, lock order, messages, proposals, masked events |
 | `app/safety/` | Built | The one STOP resolver, and masking of courier remarks |
@@ -40,7 +44,7 @@ Solid lines are built. Dotted lines are designed.
 | `app/outbox/` | Built | Store a confirmed write, send it, find out what happened |
 | `app/ingest/` | Built | Read open NDRs, webhook hints, proof of a newer failure |
 | `app/jobs/` | Built | Durable timers: reminder, handover, re-reads |
-| `app/{agent,language,ai,channels}/` | Designed | Empty packages with their planned purpose |
+| `app/{ai,channels}/` | Designed | Empty packages with their planned purpose |
 | `web/` | Built | One plain status page. Product UI waits for design approval |
 | `fake_tms/`, `tests/`, `tools/` | Built | Development only. Never in the image |
 
@@ -58,6 +62,36 @@ One private schema, `recovery`, revision 0003. Every table that belongs to a ten
 | `jobs`, `tms_scans`, `tms_calls` | Timers, reading progress, used call slots | One job per purpose |
 | `events` | Masked history | Append only |
 
+## One customer message
+
+1. **Understand.** Rules turn the text into fields: day, slot, yes, no, a wish, STOP. A word they cannot place is marked, and then the message is never a plain yes.
+2. **STOP leaves the line here.** It is stored, the opt-out is queued and the one acknowledgement is reserved, all in one transaction. Then we call the TMS.
+3. **Wait for the turn.** One message at a time per chat, in order. The message is stored before anything slow happens.
+4. **Look.** If a write of this chat is unfinished, this message joins it and never starts another one. A change of mind takes back a write that has not been sent. One that may have been sent is only read back from then on.
+5. **Decide.** A pure function gets the stored chat, the fields and the time, and returns one step: a reply, a new offer, "book this offer", the known outcome, or silence.
+6. **Apply.** The step counts only if the chat still has the version it was decided on, nobody opted out and no newer message came. Otherwise go back to 4.
+7. **Answer.** A booking is reported only with proof. If 15 seconds are over, the caller gets a 503 and may ask again.
+
+```mermaid
+stateDiagram-v2
+  [*] --> OPENED: first message
+  OPENED --> COLLECTING: a question is open
+  OPENED --> AWAITING_CONFIRMATION: exact offer shown
+  COLLECTING --> AWAITING_CONFIRMATION: exact offer shown
+  AWAITING_CONFIRMATION --> COLLECTING: no, or the time is over
+  AWAITING_CONFIRMATION --> WRITING: plain yes to this offer
+  WRITING --> RESOLVED: verified
+  WRITING --> COLLECTING: not booked for certain
+  WRITING --> NEEDS_HUMAN: nobody can tell, or booked after a no
+  RESOLVED --> NEEDS_HUMAN: a change after the booking
+  COLLECTING --> NEEDS_HUMAN: unclear twice, or a wish we cannot serve yet
+  NEEDS_HUMAN --> AWAITING_CONFIRMATION: a clear new time, if we were only unsure
+  COLLECTING --> CLOSED: abuse
+  CLOSED --> AWAITING_CONFIRMATION: a real request
+```
+
+STOP leads from every state to `OPTED_OUT`, and nothing leads out of it.
+
 ## Safe writes
 
 ```mermaid
@@ -69,9 +103,9 @@ stateDiagram-v2
   UNCERTAIN --> SUCCEEDED: a fresh read shows this exact change
   UNCERTAIN --> IN_FLIGHT: a fresh read shows no change, same key and body
   IN_FLIGHT --> FAILED: definite refusal, never uncertain before
-  UNCERTAIN --> REVIEW: 10 passes or 30 minutes
+  UNCERTAIN --> REVIEW: 10 worker passes or 30 minutes
   PENDING --> REVIEW: the same limits, or a parcel that cannot take the change
-  PENDING --> CANCELLED: STOP, takeover or expiry before sending
+  PENDING --> CANCELLED: STOP, change of mind, takeover, expiry or 30 minutes without a send
 ```
 
 - Nothing waits for the network inside a transaction. A lease with a fence number says who works on a write.

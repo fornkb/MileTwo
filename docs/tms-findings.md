@@ -89,6 +89,25 @@ Repeated at 10:42 IST after the review fixes, with four more synthetic NDRs: the
 
 The NDR row was identical in two reads, `attempted_at` included. That matters because a changed row counts as an update.
 
+## Phase 3 judge check
+
+Observed on 23 Dec 2026, 13:07 IST, with `python -m tools.tasks smoke-eval --allow-sandbox-writes`. The tool made a new key, new synthetic parcels, and talked to our own process on this computer only through the two judge routes. AI was off. Then it read the parcels back from the TMS itself. 7 of 7 scenarios passed with 20 calls of the tool and at most 66 of our service. No 429, no 503.
+
+| Scenario | Answers | What the TMS shows afterwards |
+|---|---|---|
+| "kal", then "parso", then yes | 200 | Fri 25 Dec, morning. One `REATTEMPT_SCHEDULED` |
+| Start the same parcel again | 200, same conversation, the receipt | Still one booking |
+| STOP before a booking | One acknowledgement, then `{"messages": []}` | `opted_out` is true, no booking |
+| STOP after a booking | One acknowledgement, then `{"messages": []}` | `opted_out` is true. The booking stays |
+| Made-up key, unknown parcel, unknown conversation | 401, 404, 404 | Nothing |
+| Our process restarted between the offer and the yes | 200 | Thu 24 Dec, evening. One `REATTEMPT_SCHEDULED` |
+
+Seconds per request, median and longest: start 0.16 and 0.36, a message 0.07 and 0.23, a yes that books 0.27 and 0.39, STOP 0.17 and 0.19. After the restart `/healthz` answered in 2.4 s and the first judge request in 3.0 s. This is a small sample from one computer and not a promise for the deployed service.
+
+Two earlier runs, at 12:21 and 12:34 IST, before fixes from two code reviews, had the same results in the TMS. Their longest yes took 1.8 s.
+
+New here: the TMS refuses a made-up key when we read a shipment with it. Until now `fake_tms/` only guessed that. Our service treats 401 and 403 alike, and we did not record which one it was.
+
 ## Unresolved
 
 - A Sunday inside the three-day window (from 24 Dec: `probe E5 --allow-sandbox-writes`).
@@ -98,4 +117,4 @@ The NDR row was identical in two reads, `attempted_at` included. That matters be
 - Webhook payload and delay (E13).
 - What `payment_mode` becomes once a customer pays.
 
-`fake_tms/` reproduces these observations. The parts it had to guess are marked `Provisional` in the code: 401, the 429 body, and a Sunday inside the window.
+`fake_tms/` reproduces these observations. The parts it had to guess are marked `Provisional` in the code: the status and body for a wrong key, the 429 body, and a Sunday inside the window.

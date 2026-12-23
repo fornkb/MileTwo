@@ -113,3 +113,51 @@ Our own fault test T1 broke this limit twice and left 2 to 21 of its 1,000 booki
 ### 27. Retries rise one lane, not two (phase 2)
 
 A waiting call moves up one lane a minute, but a retry pass lasts only 20 seconds and then forgets its wait. So a write older than a minute now starts in the lane of new chats. We first let it rise into the lane of live customers. In a simulated outage, a few old writes then took the calls of 6 to 12 of 27 live bookings. With this limit it is 1 of 27, and none without the rise. If live customers alone fill a key for 30 minutes, an older write goes to a person.
+
+### 28. Rules read the message, not a model (phase 3)
+
+Clear phrases in English, Hinglish, Hindi and Tamil are recognised by local rules. They return only fields such as a day, a slot, yes, no or a wish. Any word the rules cannot place is marked, and a message with such a word is never a plain yes. Phase 4 may let a model fill the same fields for unclear messages. It will not be able to write a reply or start an action.
+
+### 29. What counts as a yes (phase 3)
+
+Only a plain yes to the exact offer shown last, received after it was shown. "Haan, kal shaam" counts if it repeats the offer. A yes with any change is a new offer. A no withdraws the offer, so a later bare yes books nothing. The details stay as a draft, so "subah" after a no keeps the day.
+
+"After it was shown" is strict. A review showed why: a double "haan" on an expired offer made us show a new time, and the second "haan", sent before anyone had seen that time, booked it. Comparing times was not enough, because an offer has its time before it is stored. Now every message counts how many others of its chat were still unanswered when it arrived, and it cannot confirm what those answers say. A yes that is sent while our reply is on its way through the network still counts. We cannot see that from here.
+
+### 30. A day we cannot serve gets one concrete alternative (phase 3)
+
+We name the reason and offer the nearest day and slot that can really be booked: Sunday becomes Monday, or Saturday if Monday is outside the three days. If the customer insists on a day too far ahead, the desk takes over. Dates count from the moment the message arrived, not from when we got to it.
+
+### 31. One queue per chat, and STOP does not stand in it (phase 3)
+
+Messages of one chat are handled in order of arrival, in memory, because one process serves all traffic. Two processes can overlap during a deploy. So every decision also carries the chat version it was made on and is dropped if the chat moved on. If a newer message was stored first, the older turn stays silent.
+
+STOP skips the queue. It is stored first, then sent to the TMS. The customer gets 200 and one acknowledgement even when the TMS is down, because silence on our side is already certain. The acknowledgement is stored together with the STOP and handed out once, also after a crash in between.
+
+### 32. An honest 503 (phase 3)
+
+Queueing, the wait for a call slot, calls, checks and retries share one limit of 15 seconds from the arrival of the message. If the truth is unknown then, the reply is a 503 with `Retry-After`: the time the TMS asked for, or 5 seconds. It never says that the booking failed. A later yes, question or repeat joins the same write. The contest contract does not define this case, so the status code is our assumption.
+
+### 33. A change of mind takes back a booking that has not left (phase 3)
+
+After a 503 the write may still be waiting, for example because the TMS asked us to slow down. At first every later message joined it, so "nahi" sent the booking that the customer had just refused. Now a no, another time or another wish cancels the write under the same lock that every send needs. If the request may have left already, only the TMS can tell what is true. Then the write is marked: we read it back but never send it again. If nothing was booked, the chat goes on. If it was booked after all, we say so and the desk gets the change.
+
+In doubt a message counts as a change. "Don't cancel" or "no reply?" shows the same offer again, and the customer confirms once more. That is better than a booking that was refused.
+
+Only the worker's passes count towards the limit of 10. Otherwise a customer who asks every five seconds would use up in under three minutes the tries that are meant for half an hour, and a person would have to sort out a booking that was fine. A write that could not be sent even once in 30 minutes ends as not booked. Nobody has to look into it, and the customer can choose again.
+
+### 34. Starting the same parcel again (phase 3)
+
+It returns the same conversation ID with the first message and any offer still waiting for a yes. After a booking it returns the outcome and can never book again. After STOP it returns no messages. If the TMS says that somebody else already closed the case, we open a closed chat that says so.
+
+### 35. Changes after a booking go to the desk (phase 3, from E4)
+
+The TMS would accept a second booking, so we never send one. The customer hears what is booked and that the desk has the wish. Until phase 4 the desk also gets every request for a new address, online payment, a return or a person. The reply says so and does not pretend that it is done. A discount gets a fixed refusal together with the offer that is still open, so an "ok" after it confirms that offer.
+
+### 36. A judge key is kept encrypted, a refused key is not kept (phase 3)
+
+The chat needs the key for every later message, so it is stored encrypted for 14 days of access. If the TMS answers 401 at the start, we delete the key unless parcels already depend on it. Our own keys are refused at this door with 401.
+
+### 37. One known gap in STOP (phase 3)
+
+An opt-out that only the TMS knows, for example from a phone call to the courier, is not visible in the NDR list. We learn it when we read the parcel right before a booking. So the first message and an offer may still go out, but no booking. Reading the parcel at every start would close this gap for one more call out of 28 a minute.
