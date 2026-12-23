@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.tenants import Source, TenantContext
 from app.db.lease import LeaseLost, LeaseToken
-from app.db.models import Case, TmsScan
+from app.db.models import Case, Event, TmsScan
 from app.ingest.scan import ScanRefused
 from fake_tms.faults import Fault
 from tests.conftest import FakeClock
@@ -218,3 +218,47 @@ async def test_a_judge_or_demo_tenant_is_never_read_in_bulk(world: World) -> Non
         with pytest.raises(ScanRefused):
             await world.services.scanner.ensure(tenant)
     assert world.tms.calls_log == []
+
+
+async def test_one_unreadable_row_does_not_hide_the_others(
+    world: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await world.tenant(), await world.lead()
+    for index in range(120):
+        world.new_ndr(tenant, phone=f"8{index:09d}")
+    parcels = list(world.tms.tenants["fake-key"].shipments.values())
+    parcels[60].ndr["brand"] = None
+    parcels[61].ndr["attempt_no"] = 10**12
+    parcels[62].ndr["courier_remark"] = "Postgres cannot store \x00 in text"
+    parcels[63].ndr["attempted_at"] = "0001-01-01T00:00:00Z"  # how some systems write "no time"
+    parcels[64].ndr["cod_amount"] = 9_999_999_999.996  # rounds up to one digit too many
+    await world.services.scanner.ensure(tenant)
+    await scan_until(world, tenant, leader, 1)
+    assert await world.count(Case) == 116
+    async with world.engine.connect() as connection:
+        skipped = await connection.scalars(
+            select(Event.data).where(Event.type == "ndr_rows_unreadable")
+        )
+        assert list(skipped) == [{"count": 4}]
+
+
+async def test_a_tail_that_cannot_be_read_does_not_stop_the_walk(
+    engine: AsyncEngine, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world, tenant = await start(engine, fake_clock, 120)
+    leader, scanner = await world.lead(), world.services.scanner
+    await scan_until(world, tenant, leader, 1)
+
+    async def broken(*_args: object) -> None:
+        raise RuntimeError("the last page is broken")
+
+    monkeypatch.setattr(scanner, "_import_tail", broken)
+    failures = 0
+    while (await progress(world)).completed_passes < 3:
+        try:
+            await fake_clock.sleep(await scanner.step(tenant, leader))
+        except RuntimeError:
+            failures += 1
+            fake_clock.advance(1)
+        assert failures < 60
+    assert failures > 1, "the tail is still tried"

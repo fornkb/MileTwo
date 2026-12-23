@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -14,6 +15,7 @@ from app.db.models import Case, Job, TmsScan
 from app.ingest.hints import MAX_WAITING_HINTS, REREAD, find_awb
 from app.logs import SafeJsonFormatter
 from app.main import create_app
+from app.tms.types import NdrRow
 from fake_tms.faults import Fault
 from tests.conftest import FakeClock
 from tests.world import World, secret_settings
@@ -108,6 +110,61 @@ async def test_a_flood_of_hints_is_bounded(pilot: World) -> None:
         batch = [accept(tenant.id, f"AWB-{start + index}") for index in range(20)]
         assert all(await asyncio.gather(*batch))
     assert not await accept(tenant.id, "AWB-ONE-MORE")
+
+
+async def test_a_hint_that_arrives_during_the_read_is_read_too(
+    pilot: World, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tenant, leader = await pilot.tenant(), await pilot.lead()
+    awb, hints = pilot.new_ndr(tenant), pilot.services.hints
+    await hints.accept(tenant.id, awb)
+    ask = hints._client.ndrs_for_awb
+    later: list[Any] = []
+
+    async def slow(*args: Any, **options: Any) -> list[NdrRow]:
+        rows = await ask(*args, **options)
+        if not later:  # this answer is already out of date
+            later.append(await pilot.tms.fail_again(awb, at=fake_clock.now()))
+            await hints.accept(tenant.id, awb)
+        return rows
+
+    monkeypatch.setattr(hints._client, "ndrs_for_awb", slow)
+    while await pilot.services.jobs.run_due(leader):
+        pass
+    assert await pilot.count(Case) == 2
+
+
+async def test_hints_in_an_outage_keep_one_open_job_per_parcel(
+    pilot: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await pilot.tenant(), await pilot.lead()
+    awb = pilot.new_ndr(tenant)
+    pilot.tms.faults.outage = Fault.ERROR_BEFORE
+    for _ in range(12):
+        await pilot.services.hints.accept(tenant.id, awb)
+        await pilot.services.jobs.run_due(leader)
+        assert await pilot.count(Job, Job.done_at.is_(None)) == 1
+        fake_clock.advance(20)
+    pilot.tms.faults.outage = None
+    fake_clock.advance(3600)
+    await pilot.services.jobs.run_due(leader)
+    assert await pilot.count(Case) == 1
+
+
+async def test_a_reread_that_gave_up_does_not_swallow_later_hints(
+    pilot: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await pilot.tenant(), await pilot.lead()
+    awb = pilot.new_ndr(tenant)
+    await pilot.services.hints.accept(tenant.id, awb)
+    pilot.tms.faults.outage = Fault.ERROR_BEFORE
+    while await pilot.count(Job, Job.done_at.is_(None)):
+        await pilot.services.jobs.run_due(leader)
+        fake_clock.advance(3600)
+    pilot.tms.faults.outage = None
+    await pilot.services.hints.accept(tenant.id, awb)
+    await pilot.services.jobs.run_due(leader)
+    assert await pilot.count(Case) == 1
 
 
 async def test_wrong_secret_large_body_and_missing_parts(

@@ -103,6 +103,7 @@ class Services:
                     REMINDER: silence.remind,
                     HANDOVER: silence.hand_over,
                 },
+                repeatable={REREAD},
             ),
         )
 

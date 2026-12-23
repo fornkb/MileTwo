@@ -127,7 +127,7 @@ def faults(extra: list[str]) -> None:
     t1 = "tests/faults/test_t1_bookings.py::test_t1_bookings_with_random_faults"
     others = ("test_t2_kill", "test_t4_call_limit", "test_real_time")
     run_together(
-        *((ROOT, (*pytest, f"{t1}[part{part}]")) for part in range(1, 6)),
+        *((ROOT, (*pytest, f"{t1}[part{part}]")) for part in range(1, 5)),
         *((ROOT, (*pytest, f"tests/faults/{name}.py")) for name in others),
         env=env,
     )

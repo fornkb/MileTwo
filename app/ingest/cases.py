@@ -6,6 +6,7 @@ newer failed attempt (see evidence.py). Otherwise a late or repeated row could r
 parcel that is already booked.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -31,9 +32,12 @@ from app.db.models import (
     Shipment,
 )
 from app.jobs.store import add_job
+from app.logs import log_event
 from app.safety.masking import mask_remark
 from app.safety.suppression import Identity, identify, suppressed_among
 from app.tms.types import Action, NdrRow
+
+logger = logging.getLogger(__name__)
 
 FIRST_CONTACT_TARGET = timedelta(minutes=30)
 
@@ -44,6 +48,7 @@ class Imported:
     known: int = 0
     worst_lag_seconds: int = 0  # from the failed attempt until we saw it
     late: int = 0  # seen after the first-contact target had already passed
+    elsewhere: int = 0  # parcels that another tenant with the same TMS key already handles
 
 
 async def import_rows(
@@ -74,7 +79,11 @@ async def import_rows(
         for row in fresh
     }
     await _store_contacts(connection, tenant.id, identities.values(), now)
-    shipments, created = await _store_shipments(connection, tenant.id, fresh, identities, now)
+    shipments, created = await _store_shipments(connection, tenant, fresh, identities, now)
+    elsewhere = sum(row.awb not in shipments for row in fresh)
+    if elsewhere:
+        log_event(logger, logging.INFO, "parcels_of_another_tenant", count=elsewhere)
+    fresh = [row for row in fresh if row.awb in shipments]
 
     first_seen = [row for row in fresh if shipments[row.awb] in created]
     added = await _open_first_cases(
@@ -95,9 +104,10 @@ async def import_rows(
     lags = [max(0, int((now - row.attempted_at).total_seconds())) for row in added]
     return Imported(
         new=len(added),
-        known=len(ordered) - len(added),
+        known=len(ordered) - len(added) - elsewhere,
         worst_lag_seconds=max(lags, default=0),
         late=sum(lag > FIRST_CONTACT_TARGET.total_seconds() for lag in lags),
+        elsewhere=elsewhere,
     )
 
 
@@ -184,12 +194,12 @@ async def _store_contacts(
 
 async def _store_shipments(
     connection: AsyncConnection,
-    tenant_id: UUID,
+    tenant: TenantContext,
     rows: list[NdrRow],
     identities: dict[str, Identity],
     now: datetime,
 ) -> tuple[dict[str, UUID], set[UUID]]:
-    """Returns every shipment id by AWB, and which of them we just created."""
+    """Returns this tenant's shipment ids by AWB, and which of them we just created."""
     newest = {row.awb: row for row in rows}  # rows are sorted by attempt time
     created = (
         await connection.execute(
@@ -198,7 +208,8 @@ async def _store_shipments(
                 [
                     {
                         "id": uuid4(),
-                        "tenant_id": tenant_id,
+                        "tenant_id": tenant.id,
+                        "credential_id": tenant.credential.id,
                         "awb": awb,
                         "version": 1,
                         "customer_subject": identities[row.ndr_id].customer,
@@ -216,7 +227,7 @@ async def _store_shipments(
     created_ids = set(created)
     found = await connection.execute(
         select(Shipment.awb, Shipment.id).where(
-            Shipment.tenant_id == tenant_id, Shipment.awb.in_(list(newest))
+            Shipment.tenant_id == tenant.id, Shipment.awb.in_(list(newest))
         )
     )
     return {row.awb: row.id for row in found}, created_ids

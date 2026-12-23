@@ -2,12 +2,13 @@
 
 import base64
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy import func, insert, select, text, update
+from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.clock import Clock, ist_date
@@ -20,7 +21,7 @@ from app.core.tenants import Source, TenantContext
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.lease import LeaseToken
-from app.db.models import Conversation, Event, Message, Outbox, Shipment
+from app.db.models import Conversation, Event, Message, Outbox, Shipment, TmsCall
 from app.outbox.dispatch import Settlement
 from app.outbox.enqueue import Confirmation, Enqueued, GateFacts, Refused, enqueue_confirmed
 from app.outbox.settle import take_outcome
@@ -157,6 +158,19 @@ class World:
         return Chat(tenant, shipment_id, conversation_id, awb)
 
     # --- Steps
+
+    async def use_up_calls(self, tenant: TenantContext, calls: int, *, seconds_ago: float) -> None:
+        """Pretend that this key made exactly these calls lately."""
+        moment = self.clock.now() - timedelta(seconds=seconds_ago)
+        async with self.engine.begin() as connection:
+            await connection.execute(delete(TmsCall))
+            await connection.execute(
+                insert(TmsCall),
+                [
+                    {"credential_id": tenant.credential.id, "lane": 1, "reserved_at": moment}
+                    for _ in range(calls)
+                ],
+            )
 
     def slot(self, days: int = 1, slot: Slot = Slot.EVENING) -> Reattempt:
         day = ist_date(self.clock.now()).toordinal() + days

@@ -51,23 +51,33 @@ async def add_job(
     return added is not None
 
 
-async def finish_job(
-    connection: AsyncConnection,
-    job: Any,
-    result: str,
-    now: datetime,
-    *,
-    may_repeat: bool = False,
-) -> None:
-    """`may_repeat` frees the dedupe key, for work such as re-reading a parcel."""
-    values: dict[str, Any] = {"done_at": now, "result": result, "lease_expires_at": None}
-    if may_repeat:
-        values["dedupe_key"] = None
+async def finish_job(connection: AsyncConnection, job: Any, result: str, now: datetime) -> None:
+    values = {"done_at": now, "result": result, "lease_expires_at": None}
     await _update_owned(connection, job, values)
 
 
-async def postpone_job(connection: AsyncConnection, job: Any, due_at: datetime) -> None:
-    await _update_owned(connection, job, {"due_at": due_at, "lease_expires_at": None})
+async def postpone_job(
+    connection: AsyncConnection,
+    job: Any,
+    due_at: datetime,
+    *,
+    payload: dict[str, Any] | None = None,
+) -> None:
+    """It is too early. The handler did its work, so earlier failures no longer count."""
+    values: dict[str, Any] = {"due_at": due_at, "lease_expires_at": None, "attempts": 0}
+    if payload is not None:
+        values["payload"] = payload
+    await _update_owned(connection, job, values)
+
+
+async def retry_job(connection: AsyncConnection, job: Any, due_at: datetime) -> None:
+    """The handler failed. `attempts` keeps counting.
+
+    The job takes back the key it had when it was claimed. IntegrityError means that the
+    same work was requested again meanwhile.
+    """
+    values = {"due_at": due_at, "lease_expires_at": None, "dedupe_key": job.claimed_key}
+    await _update_owned(connection, job, values)
 
 
 async def _update_owned(connection: AsyncConnection, job: Any, values: dict[str, Any]) -> None:

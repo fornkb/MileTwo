@@ -2,7 +2,7 @@
 
 Reopening needs all of this:
 - the TMS shows the parcel as waiting again,
-- the last delivery event is a failure, newer than the case we have,
+- the last delivery event is a failure, newer than the case we have and than our booking,
 - we have no unsettled write, and no confirmed return.
 
 Only then does the old booking stop blocking a new one.
@@ -37,7 +37,7 @@ from app.ingest.cases import activate_case, case_context
 from app.jobs.store import finish_job, postpone_job
 from app.safety.suppression import identify
 from app.tms.client import TmsClient
-from app.tms.types import Action, Customer, Lane, ShipmentView
+from app.tms.types import Action, Customer, Failure, Lane, ShipmentView, TmsReadFailed
 
 _DELIVERY_EVENTS = frozenset({"DELIVERY_FAILED", "REATTEMPT_SCHEDULED", "RTO_CONFIRMED"})
 _RETRY = timedelta(minutes=10)
@@ -69,7 +69,15 @@ class EvidenceCheck:
                 .where(Case.id == case_id)
             )
         assert awb is not None  # noqa: S101 - the job was stored together with its case
-        view = await self._client.shipment(tenant.credential, awb, lane=Lane.START)
+        if tenant.expired(self._clock.now()):  # its key may be gone, so no answer would come
+            await self._give_up(job, case_id, leader)
+            return
+        view = None
+        try:
+            view = await self._client.shipment(tenant.credential, awb, lane=Lane.START)
+        except TmsReadFailed as exc:
+            if exc.failure is not Failure.REJECTED:
+                raise  # trouble on the way proves nothing, so it does not use up a try
 
         async with short_transaction(self._engine) as connection:
             await assert_fence(connection, leader)
@@ -80,12 +88,17 @@ class EvidenceCheck:
                 await connection.execute(select(Case).where(Case.id == shipment.active_case_id))
             ).one()
             if current.attempted_at >= case.attempted_at:
+                await connection.execute(
+                    update(Case)
+                    .where(Case.id == case_id, Case.status == "awaiting_evidence")
+                    .values(status="superseded", updated_at=now)
+                )
                 await finish_job(connection, job, "outdated", now)
                 return
             refusal = await _why_not(connection, shipment, current, view)
             if refusal is not None:
-                done = job.attempts >= _MAX_TRIES or refusal == "returned"
-                if done:
+                tries = job.payload.get("tries", 0) + 1
+                if tries >= _MAX_TRIES or refusal == "returned":
                     await connection.execute(
                         update(Case)
                         .where(Case.id == case_id)
@@ -93,7 +106,9 @@ class EvidenceCheck:
                     )
                     await finish_job(connection, job, refusal, now)
                 else:
-                    await postpone_job(connection, job, now + _RETRY)
+                    await postpone_job(
+                        connection, job, now + _RETRY, payload={**job.payload, "tries": tries}
+                    )
                 await _note(connection, "reopen_refused", case, now, reason=refusal)
                 return
             await _close_previous(connection, shipment, now)
@@ -108,13 +123,24 @@ class EvidenceCheck:
             await finish_job(connection, job, "reopened", now)
             await _note(connection, "case_reopened", case, now)
 
+    async def _give_up(self, job: Row[Any], case_id: UUID, leader: LeaseToken) -> None:
+        now = self._clock.now()
+        async with short_transaction(self._engine) as connection:
+            await assert_fence(connection, leader)
+            await connection.execute(
+                update(Case)
+                .where(Case.id == case_id, Case.status == "awaiting_evidence")
+                .values(status="review", updated_at=now)
+            )
+            await finish_job(connection, job, "tenant_expired", now)
+
 
 async def _why_not(
-    connection: AsyncConnection, shipment: Row[Any], current: Row[Any], view: ShipmentView
+    connection: AsyncConnection, shipment: Row[Any], current: Row[Any], view: ShipmentView | None
 ) -> str | None:
     writes = (
         await connection.execute(
-            select(Outbox.action, Outbox.state).where(
+            select(Outbox.action, Outbox.state, Outbox.last_dispatched_at).where(
                 Outbox.shipment_id == shipment.id,
                 Outbox.action != Action.OPT_OUT,
                 Outbox.state.in_(BLOCKING_STATES),
@@ -126,6 +152,18 @@ async def _why_not(
         return "returned"
     if any(write.state != "SUCCEEDED" for write in writes):
         return "unsettled_write"
+    if view is None:
+        return "read_refused"
+    # The customer may have booked while the TMS was answering us. That answer still shows
+    # the older failure, which the new booking has already dealt with.
+    since = max(
+        [current.attempted_at]
+        + [
+            write.last_dispatched_at
+            for write in writes
+            if write.action == Action.REATTEMPT and write.last_dispatched_at is not None
+        ]
+    )
     history = sorted(
         (event for event in view.timeline if event.event in _DELIVERY_EVENTS),
         key=lambda event: event.at,
@@ -134,7 +172,7 @@ async def _why_not(
         view.status == "NDR"
         and bool(history)
         and history[-1].event == "DELIVERY_FAILED"
-        and history[-1].at > current.attempted_at
+        and history[-1].at > since
     )
     return None if proven else "no_newer_failure"
 

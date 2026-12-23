@@ -19,12 +19,15 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from functools import partial
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Protocol
 from urllib.parse import quote
 from uuid import UUID
 
 import httpx
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.clock import Clock
 from app.logs import log_event
@@ -66,9 +69,20 @@ _ERROR_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 class Limiter(Protocol):
     async def acquire(
         self, credential_id: UUID, lane: Lane, *, deadline: float | None = None
-    ) -> None: ...
+    ) -> int: ...
+
+    async def renew(self, connection: AsyncConnection, call: int) -> bool: ...
 
     async def cool_down(self, credential_id: UUID, seconds: float) -> None: ...
+
+
+@dataclass(eq=False, slots=True)
+class Slot:
+    """One call, already counted for this key. It pays for exactly one write."""
+
+    cred: Credential
+    call: int
+    spent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +131,22 @@ def parse_retry_after(value: str | None, now: datetime) -> float:
     return min(max(seconds, RETRY_AFTER_MIN), RETRY_AFTER_MAX)
 
 
+def _model[M: BaseModel](model: type[M], body: bytes) -> M:
+    """Read a reply. Raises ValueError when it makes no sense."""
+    try:
+        return model.model_validate_json(body)
+    except ValidationError:
+        pass
+    # One broken character, such as half an emoji where a remark was cut off, makes the strict
+    # parser refuse the whole page. Replace such characters and try once more.
+    try:
+        reply = json.loads(body.decode("utf-8", "replace"))
+    except RecursionError:
+        raise ValueError("nested too deeply") from None
+    text = json.dumps(reply, ensure_ascii=False)
+    return model.model_validate_json(text.encode("utf-8", "replace"))
+
+
 class TmsClient:
     def __init__(
         self,
@@ -140,7 +170,7 @@ class TmsClient:
         return await self._read(
             cred,
             "/v1/ndr",
-            NdrPage.model_validate_json,
+            partial(_model, NdrPage),
             params=params,
             lane=lane,
             deadline=deadline,
@@ -152,10 +182,12 @@ class TmsClient:
         """Every NDR of one shipment, open and closed."""
 
         def parse(body: bytes) -> list[NdrRow]:
-            rows = NdrPage.model_validate_json(body).data
-            if any(row.awb != awb for row in rows):
+            page = _model(NdrPage, body)
+            if page.unreadable:  # leaving it out would look like "no failed delivery"
+                raise ValueError("unreadable row")
+            if any(row.awb != awb for row in page.data):
                 raise ValueError("another shipment")
-            return rows
+            return page.data
 
         return await self._read(
             cred, "/v1/ndr", parse, params={"awb": awb}, lane=lane, deadline=deadline
@@ -172,7 +204,7 @@ class TmsClient:
         attempts: int = READ_ATTEMPTS,
     ) -> ShipmentView:
         def parse(body: bytes) -> ShipmentView:
-            view = ShipmentView.model_validate_json(body)
+            view = _model(ShipmentView, body)
             if view.awb != awb:
                 raise ValueError("another shipment")
             return view
@@ -200,7 +232,7 @@ class TmsClient:
         return await self._read(
             cred,
             f"/v1/pincodes/{_part(pincode)}",
-            PincodeView.model_validate_json,
+            partial(_model, PincodeView),
             lane=lane,
             deadline=deadline,
             timeout=timeout,
@@ -209,34 +241,58 @@ class TmsClient:
 
     # --- Writes
 
+    async def reserve(
+        self, cred: Credential, lane: Lane, *, deadline: float | None = None
+    ) -> Slot | None:
+        """Wait for a call slot. None means that there is none before the deadline.
+
+        This is separate from write(), so that a caller can do its last checks after the
+        wait. The wait can take many seconds, and a customer may say STOP in that time.
+        """
+        try:
+            return Slot(cred, await self._limiter.acquire(cred.id, lane, deadline=deadline))
+        except BudgetExhausted:
+            return None
+
+    async def renew(self, connection: AsyncConnection, slot: Slot) -> bool:
+        """Count the slot from now on, in the transaction of the last checks.
+
+        False means: do not send. The key was paused, or the checks took too long.
+        """
+        return await self._limiter.renew(connection, slot.call)
+
     async def write(
         self,
-        cred: Credential,
+        slot: Slot,
         awb: str,
         action: Action,
         body: bytes,
         idempotency_key: str,
         *,
-        lane: Lane,
         deadline: float | None = None,
         timeout: float = WRITE_TIMEOUT_SECONDS,
     ) -> WriteResult:
-        """One attempt. Remote trouble is returned, never raised. Our own database errors raise."""
+        """One attempt, sent at once. Remote trouble is returned, never raised.
+
+        Our own database errors raise.
+        """
+        if slot.spent:
+            raise RuntimeError("every request needs its own call slot")
+        slot.spent = True
 
         def parse(reply: bytes) -> ShipmentState:
-            state = ShipmentState.model_validate_json(reply)
+            state = _model(ShipmentState, reply)
             if state.awb != awb:
                 raise ValueError("another shipment")
             return state
 
-        reply = await self._attempt(
-            cred,
+        reply = await self._send(
+            slot.cred,
             "POST",
             f"/v1/shipments/{_part(awb)}/{action.path}",
             parse,
             content=body,
             headers={"Content-Type": "application/json", "Idempotency-Key": idempotency_key},
-            lane=lane,
             deadline=deadline,
             timeout=timeout,
         )
@@ -301,17 +357,31 @@ class TmsClient:
         parse: Callable[[bytes], T],
         *,
         params: Mapping[str, str] | None = None,
-        content: bytes | None = None,
-        headers: Mapping[str, str] | None = None,
         lane: Lane,
         deadline: float | None,
         timeout: float,
     ) -> _Answer[T] | _Failed:
-        """Take a slot, send once, classify. Raises only for our own database or a cancel."""
-        try:
-            await self._limiter.acquire(cred.id, lane, deadline=deadline)
-        except BudgetExhausted:
+        """Take a slot and send once."""
+        if await self.reserve(cred, lane, deadline=deadline) is None:
             return _Failed(Failure.BUDGET)
+        return await self._send(
+            cred, method, path, parse, params=params, deadline=deadline, timeout=timeout
+        )
+
+    async def _send[T](
+        self,
+        cred: Credential,
+        method: str,
+        path: str,
+        parse: Callable[[bytes], T],
+        *,
+        params: Mapping[str, str] | None = None,
+        content: bytes | None = None,
+        headers: Mapping[str, str] | None = None,
+        deadline: float | None,
+        timeout: float,
+    ) -> _Answer[T] | _Failed:
+        """Send once and classify. The caller has a slot. Raises only for our own database."""
         started = self._clock.monotonic()
         if deadline is not None:
             timeout = min(timeout, deadline - started)

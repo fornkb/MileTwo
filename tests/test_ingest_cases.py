@@ -2,14 +2,17 @@
 
 import asyncio
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import select, update
 
-from app.core.tenants import TenantContext
-from app.db.models import Case, Event, Shipment
+from app.core.tenants import Source, TenantContext
+from app.db.models import Case, Event, Job, Shipment
 from app.ingest.cases import Imported, import_rows
-from app.tms.types import NdrRow
+from app.tms.types import Lane, NdrRow, ShipmentView
+from fake_tms.faults import Fault
 from tests.conftest import FakeClock
 from tests.world import World
 
@@ -161,3 +164,114 @@ async def test_an_old_ndr_that_arrives_late_changes_nothing(
         status = await connection.scalar(select(Case.status).where(Case.ndr_id == late["ndr_id"]))
     assert status == "superseded"
     assert (await world.chat_row(chat)).state == "OPENED"
+
+
+async def test_a_booking_made_while_the_tms_answers_is_not_reopened(
+    world: World, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tenant, leader = await world.tenant(), await world.lead()
+    chat = await world.open_chat(tenant)
+    fake_clock.advance(3600)
+    await world.tms.fail_again(chat.awb, at=fake_clock.now())
+    await world.read(tenant, chat.awb)
+    client = world.services.client
+    ask, writes = client.shipment, list[UUID]()
+
+    async def slow(*args: Any, **options: Any) -> ShipmentView:
+        view = await ask(*args, **options)
+        if options["lane"] is Lane.START and not writes:
+            fake_clock.advance(1)
+            writes.append(await world.enqueue(chat, world.slot()))
+            assert (await world.dispatch(writes[0])).state == "SUCCEEDED"
+        return view
+
+    monkeypatch.setattr(client, "shipment", slow)
+    for _ in range(8):
+        await world.services.jobs.run_due(leader)
+        fake_clock.advance(601)
+    assert (await world.write_row(writes[0])).guard_released_at is None
+    assert await active_case(world, chat.shipment_id) == ("resolved", 1)
+    assert await statuses(world) == ["resolved", "review"], "a person decides about the rest"
+
+
+async def test_a_long_tms_outage_does_not_leave_a_case_undecided(
+    world: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await world.tenant(), await world.lead()
+    chat = await world.open_chat(tenant)
+    await world.dispatch(await world.enqueue(chat, world.slot()))
+    fake_clock.advance(86400)
+    await world.tms.fail_again(chat.awb, at=fake_clock.now())
+    await world.read(tenant, chat.awb)
+    world.tms.faults.outage = Fault.ERROR_BEFORE
+    for _ in range(20):
+        await world.services.jobs.run_due(leader)
+        fake_clock.advance(3601)
+    assert await statuses(world) == ["resolved", "awaiting_evidence"]
+    world.tms.faults.outage = None
+    await world.services.jobs.run_due(leader)
+    assert await active_case(world, chat.shipment_id) == ("open", 2)
+
+
+async def test_an_expired_judge_tenant_leaves_no_endless_check(
+    world: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await world.tenant(Source.EVAL), await world.lead()
+    chat = await world.open_chat(tenant)
+    await world.dispatch(await world.enqueue(chat, world.slot()))
+    fake_clock.advance(3600)
+    await world.tms.fail_again(chat.awb, at=fake_clock.now())
+    await world.read(tenant, chat.awb)
+    world.tms.calls_log.clear()
+    del world.tms.tenants["fake-key"]  # the judge's key no longer works
+    fake_clock.advance(60 * 86400)
+    while await world.services.jobs.run_due(leader):
+        pass
+    assert await world.count(Job, Job.done_at.is_(None)) == 0
+    assert await statuses(world) == ["resolved", "review"]
+    assert world.tms.calls_log == []
+
+
+async def test_an_older_waiting_case_ends_when_a_newer_one_takes_over(
+    world: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await world.tenant(), await world.lead()
+    chat = await world.open_chat(tenant)
+    await world.dispatch(await world.enqueue(chat, world.slot()))
+    for _ in range(2):
+        fake_clock.advance(3600)
+        await world.tms.fail_again(chat.awb, at=fake_clock.now())
+        await world.read(tenant, chat.awb)
+    async with world.engine.begin() as connection:  # the older job is tried later
+        first = await connection.scalar(select(Case.id).where(Case.attempt_no == 2))
+        await connection.execute(
+            update(Job)
+            .where(Job.payload["case_id"].astext == str(first))
+            .values(due_at=fake_clock.now() + timedelta(minutes=1))
+        )
+    await world.services.jobs.run_due(leader)
+    fake_clock.advance(61)
+    await world.services.jobs.run_due(leader)
+    assert await statuses(world) == ["resolved", "superseded", "open"]
+
+
+async def statuses(world: World) -> list[str]:
+    async with world.engine.connect() as connection:
+        return list(await connection.scalars(select(Case.status).order_by(Case.attempt_no)))
+
+
+async def test_two_tenants_with_one_key_never_handle_the_same_parcel(world: World) -> None:
+    pilot, demo = await world.tenant(Source.PILOT), await world.tenant(Source.DEMO)
+    assert pilot.credential.id == demo.credential.id
+    awb = world.new_ndr(demo)
+    done = await asyncio.gather(
+        store(world, pilot, rows_of(world), "scan"), store(world, demo, rows_of(world), "direct")
+    )
+    assert sorted((result.new, result.elsewhere, result.known) for result in done) == [
+        (0, 1, 0),
+        (1, 0, 0),
+    ]
+    assert await world.count(Shipment, Shipment.awb == awb) == 1
+    again = await store(world, pilot, rows_of(world), "scan")
+    assert again.new == 0
+    assert await world.count(Case) == 1

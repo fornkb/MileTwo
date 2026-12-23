@@ -27,6 +27,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.clock import Clock
+from app.core.events import record_event
 from app.core.tenants import Source, TenantContext
 from app.crypto import Keyring
 from app.db.engine import short_transaction
@@ -137,6 +138,14 @@ class Scanner:
         overdue = scan.completed_at is None or now - scan.completed_at >= self._full_sweep_every
         # Before the first full walk everything is new, so the tail tells us nothing.
         if scan.completed_passes and scan.tail_due_at <= now:
+            # Plan the next try first. A tail that cannot be read must not stop the walk.
+            async with short_transaction(self._engine) as connection:
+                await assert_fence(connection, leader)
+                await connection.execute(
+                    update(TmsScan)
+                    .where(TmsScan.tenant_id == tenant.id)
+                    .values(tail_due_at=now + _RETRY)
+                )
             await self._check_tail(tenant, leader, scan)
             return 0
         if scan.page_due_at <= now:
@@ -157,6 +166,7 @@ class Scanner:
             imported = await import_rows(
                 connection, self._keyring, tenant, page.data, now=now, discovered_by="scan"
             )
+            await _note_unreadable(connection, tenant, page, now)
             if current.next_page != scan.next_page or current.pages_read != scan.pages_read:
                 return 0  # the cursor moved while we were reading. The rows are still useful
             values = _advance(current, page, now, urgent=urgent)
@@ -213,6 +223,22 @@ class Scanner:
                 .values(**_statistics(current, imported))
             )
         return page, imported
+
+
+async def _note_unreadable(
+    connection: AsyncConnection, tenant: TenantContext, page: NdrPage, now: datetime
+) -> None:
+    """Only the walk stores this. The tail check reads the last pages far more often."""
+    if page.unreadable:
+        log_event(logger, logging.WARNING, "ndr_rows_unreadable", count=page.unreadable)
+        await record_event(
+            connection,
+            "ndr_rows_unreadable",
+            tenant_id=tenant.id,
+            actor="tms",
+            at=now,
+            count=page.unreadable,
+        )
 
 
 async def _locked(connection: AsyncConnection, tenant_id: UUID) -> Row[Any]:

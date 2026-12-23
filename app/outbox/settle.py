@@ -101,7 +101,7 @@ async def settle(
         await _record_sync(connection, now, write, synced=ending is Ending.SUCCEEDED)
     else:
         await _close_case(connection, now, write, action, ending)
-        await _tell_customer(
+        await _close_chat(
             connection, keyring, now, locked, ending, payload, reason, text, suppressed=suppressed
         )
     await connection.execute(
@@ -153,7 +153,7 @@ async def _close_case(
     )
 
 
-async def _tell_customer(
+async def _close_chat(
     connection: AsyncConnection,
     keyring: Keyring,
     now: datetime,
@@ -165,20 +165,25 @@ async def _tell_customer(
     *,
     suppressed: bool,
 ) -> None:
+    """Move the chat on and queue the one message about this write."""
     conversation, action = locked.conversation, Action(locked.write.action)
-    if conversation is None or conversation.state != "WRITING" or suppressed:
+    if conversation is None or conversation.state != "WRITING":
         return
+    final = ending is Ending.SUCCEEDED and action in FINAL_ACTIONS
     changes: dict[str, Any] = {"state": "COLLECTING"}
-    if ending is Ending.REVIEW:
+    if suppressed:
+        # The STOP came from another parcel of this customer and did not touch this chat.
+        changes = {"state": "OPTED_OUT", "outcome": action.value if final else "opted_out"}
+    elif ending is Ending.REVIEW:
         changes = {"state": "NEEDS_HUMAN", "unresolved_reason": reason}
-    elif ending is Ending.SUCCEEDED and action in FINAL_ACTIONS:
+    elif final:
         changes = {"state": "RESOLVED", "outcome": action.value, "resolved_at": now}
     await connection.execute(
         update(Conversation)
         .where(Conversation.id == conversation.id)
         .values(**changes, version=Conversation.version + 1, updated_at=now)
     )
-    if current_actor(conversation) != locked.write.actor:
+    if suppressed or current_actor(conversation) != locked.write.actor:
         return
     template, words = text(action, payload, ending, conversation.language)
     await add_message(

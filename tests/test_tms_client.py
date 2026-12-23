@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.logs import SafeJsonFormatter
 from app.tms.client import MAX_REPLY_BYTES, TmsClient, build_http, parse_retry_after
@@ -56,11 +57,15 @@ class StubLimiter:
         self.lanes: list[Lane] = []
         self.cooldowns: list[float] = []
 
-    async def acquire(self, _id: UUID, lane: Lane, *, deadline: float | None = None) -> None:
+    async def acquire(self, _id: UUID, lane: Lane, *, deadline: float | None = None) -> int:
         if self.slots == 0:
             raise BudgetExhausted
         self.slots -= 1
         self.lanes.append(lane)
+        return len(self.lanes)
+
+    async def renew(self, _connection: AsyncConnection, _call: int) -> bool:
+        return True
 
     async def cool_down(self, credential_id: UUID, seconds: float) -> None:
         assert credential_id == CRED.id
@@ -92,9 +97,9 @@ def connect(
 
 
 async def book(client: TmsClient, **options: Any) -> WriteResult:
-    return await client.write(
-        CRED, AWB, Action.PAYMENT_MODE, BODY, "stable-key", lane=Lane.INTERACTIVE, **options
-    )
+    slot = await client.reserve(CRED, Lane.INTERACTIVE)
+    assert slot is not None
+    return await client.write(slot, AWB, Action.PAYMENT_MODE, BODY, "stable-key", **options)
 
 
 def error(status: int, code: str = "BAD_SLOT", **headers: str) -> httpx.Response:
@@ -195,9 +200,8 @@ async def test_accepted_write_sends_the_exact_body_and_key(
     assert_no_secrets(repr(result), log.getvalue())
 
 
-async def test_write_without_budget_or_time_is_never_sent(fake_clock: FakeClock) -> None:
+async def test_write_without_time_is_never_sent(fake_clock: FakeClock) -> None:
     remote = Remote(ok(STATE))
-    assert (await book(connect(remote, fake_clock, StubLimiter(0)))).failure is Failure.BUDGET
     late = await book(connect(remote, fake_clock), deadline=fake_clock.monotonic())
     assert late.failure is Failure.BUDGET
     assert not late.ambiguous
@@ -320,6 +324,26 @@ async def test_ndr_reads(fake_clock: FakeClock) -> None:
     assert first == {"status": "open", "page": "2", "per_page": "50"}
     assert second == {"awb": AWB}
     assert_no_secrets(repr(page), repr(rows))
+
+
+@pytest.mark.parametrize("broken", [rb"\ud83d", b"\xe9"], ids=["half an emoji", "not UTF-8"])
+async def test_a_broken_character_does_not_hide_the_page(
+    broken: bytes, fake_clock: FakeClock
+) -> None:
+    text = json.dumps({**PAGE, "data": [{**ROW, "courier_remark": "gate @@ closed"}]})
+    body = text.encode().replace(b"@@", broken)
+    client = connect(Remote(httpx.Response(200, content=body)), fake_clock)
+    (row,) = (await client.open_ndrs(CRED, 1, lane=Lane.POLL)).data
+    assert row.ndr_id == "N1"
+    assert row.courier_remark is not None
+    row.courier_remark.encode()  # Postgres can store it
+
+
+async def test_a_reply_nested_without_end_is_malformed(fake_clock: FakeClock) -> None:
+    client = connect(Remote(httpx.Response(200, content=b"[" * 100_000)), fake_clock)
+    with pytest.raises(TmsReadFailed) as failed:
+        await client.open_ndrs(CRED, 1, lane=Lane.POLL)
+    assert failed.value.failure is Failure.MALFORMED
 
 
 async def test_shipment_read(fake_clock: FakeClock) -> None:
@@ -451,3 +475,15 @@ async def test_refused_retry_reports_the_failure_that_was_seen(fake_clock: FakeC
 )
 def test_retry_after(value: str | None, seconds: float) -> None:
     assert parse_retry_after(value, datetime(2026, 12, 22, 12, tzinfo=UTC)) == seconds
+
+
+async def test_a_call_slot_pays_for_one_request(fake_clock: FakeClock) -> None:
+    remote = Remote(httpx.Response(500))
+    client = connect(remote, fake_clock, StubLimiter(slots=1))
+    slot = await client.reserve(CRED, Lane.INTERACTIVE)
+    assert slot is not None
+    await client.write(slot, AWB, Action.PAYMENT_MODE, BODY, "stable-key")
+    with pytest.raises(RuntimeError, match="slot"):
+        await client.write(slot, AWB, Action.PAYMENT_MODE, BODY, "stable-key")
+    assert len(remote.requests) == 1
+    assert await client.reserve(CRED, Lane.INTERACTIVE) is None

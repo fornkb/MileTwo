@@ -183,6 +183,39 @@ async def test_restart_in_mid_window_keeps_the_count(
     assert waits == pytest.approx([30] * 8 + [WINDOW_SECONDS] * 2, abs=0.01)
 
 
+async def test_a_call_that_leaves_late_counts_from_then_on(
+    engine: AsyncEngine, clock: VirtualClock
+) -> None:
+    """Otherwise the late calls and those of the next window pass the limit together."""
+    key, calls = await add_credential(engine), Calls(clock)
+    limiter = TmsLimiter(engine, clock)
+    early = [await limiter.acquire(key, Lane.OPT_OUT) for _ in range(4)]
+    await fill(limiter, key, CALLS_PER_WINDOW - 4)
+    clock.advance(2.5)
+    async with engine.begin() as connection:
+        assert all([await limiter.renew(connection, call) for call in early])
+    await clock.run(calls.start(limiter, key, Lane.OPT_OUT, CALLS_PER_WINDOW))
+    waits = sorted(at - 1000 for at in calls.at)
+    assert waits == pytest.approx(
+        [WINDOW_SECONDS] * (CALLS_PER_WINDOW - 4) + [WINDOW_SECONDS + 2.5] * 4, abs=0.01
+    )
+
+
+async def test_a_call_is_not_renewed_when_the_key_is_paused_or_the_call_too_old(
+    engine: AsyncEngine, clock: VirtualClock
+) -> None:
+    key, limiter = await add_credential(engine), TmsLimiter(engine, clock)
+    old = await limiter.acquire(key, Lane.OPT_OUT)
+    clock.advance(WINDOW_SECONDS + 1)
+    new = await limiter.acquire(key, Lane.OPT_OUT)
+    async with engine.begin() as connection:
+        assert not await limiter.renew(connection, old)
+        assert await limiter.renew(connection, new)
+    await limiter.cool_down(key, 5)
+    async with engine.begin() as connection:
+        assert not await limiter.renew(connection, new)
+
+
 async def test_real_time_window(engine: AsyncEngine) -> None:
     key = await add_credential(engine)
     limiter = TmsLimiter(engine, SystemClock(), limit=5, window=1.0)

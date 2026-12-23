@@ -113,6 +113,7 @@ class Tenant(Base):
         ),
         UniqueConstraint("credential_id", "source"),
         UniqueConstraint("id", "source"),
+        UniqueConstraint("id", "credential_id"),
         _one_of("source", "pilot", "demo", "eval"),
         _one_of("mode", "autonomous", "paused"),
         CheckConstraint(
@@ -178,6 +179,13 @@ class Shipment(Base):
 
     __tablename__ = "shipments"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "credential_id"],
+            [f"{SCHEMA}.tenants.id", f"{SCHEMA}.tenants.credential_id"],
+        ),
+        # Pilot and demo can share one TMS key. A parcel still has one owner, because the
+        # duplicate guards below work per shipment row.
+        UniqueConstraint("credential_id", "awb"),
         UniqueConstraint("tenant_id", "awb"),
         UniqueConstraint("tenant_id", "id"),
         ForeignKeyConstraint(
@@ -189,7 +197,8 @@ class Shipment(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    tenant_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.tenants.id"))
+    tenant_id: Mapped[UUID]
+    credential_id: Mapped[UUID]
     awb: Mapped[str] = mapped_column(String(64))
     version: Mapped[int] = mapped_column(Integer)
     active_case_id: Mapped[UUID | None]
@@ -543,7 +552,7 @@ class Outbox(Base):
     dispatches: Mapped[int] = mapped_column(Integer)
     ever_uncertain: Mapped[bool] = mapped_column(Boolean)
     http_status: Mapped[int | None] = mapped_column(Integer)
-    failure: Mapped[str | None] = mapped_column(String(32))
+    failure: Mapped[str | None] = mapped_column(String(64))
     rejected_code: Mapped[str | None] = mapped_column(String(64))
     baseline: Mapped[dict[str, Any] | None]
     receipt: Mapped[dict[str, Any] | None]

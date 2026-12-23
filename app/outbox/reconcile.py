@@ -2,13 +2,18 @@
 
 Runs on the leader about once a minute. Opt-outs go first. Tenants are worked on side by
 side, so one key that is out of budget does not hold up the others.
+
+After a minute a write moves up into the lane of new chats, or a rush of openers could keep
+it waiting until we gave up. The limiter ages a waiting call too, but it forgets the wait
+when a pass ends. A retry never enters the lane of live customers: during an outage a few of
+them would use up the calls kept for people who are waiting for an answer.
 """
 
 import asyncio
 import logging
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +32,7 @@ from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
 from app.outbox.effects import fields_match
 from app.tms.client import TmsClient
+from app.tms.limiter import AGING_SECONDS
 from app.tms.types import Action, Lane
 
 logger = logging.getLogger(__name__)
@@ -56,15 +62,15 @@ class Reconciler:
     async def run_due(self, leader: LeaseToken, *, limit: int = 20) -> int:
         """Returns how many writes were due. A full batch means there may be more."""
         due = await self._due(limit)
-        by_tenant: dict[UUID, list[UUID]] = defaultdict(list)
+        by_tenant: dict[UUID, list[Any]] = defaultdict(list)
         for row in due:
-            by_tenant[row.tenant_id].append(row.id)
+            by_tenant[row.tenant_id].append(row)
         gate = asyncio.Semaphore(_TENANTS_AT_ONCE)
 
-        async def work(ids: list[UUID]) -> None:
+        async def work(rows: list[Any]) -> None:
             async with gate:
-                for outbox_id in ids:
-                    await self._run_one(outbox_id, leader)
+                for row in rows:
+                    await self._run_one(row, leader)
 
         results = await asyncio.gather(*map(work, by_tenant.values()), return_exceptions=True)
         for result in results:
@@ -72,11 +78,10 @@ class Reconciler:
                 raise result
         return len(due)
 
-    async def _run_one(self, outbox_id: UUID, leader: LeaseToken) -> None:
+    async def _run_one(self, row: Any, leader: LeaseToken) -> None:
+        lane = _lane(row.created_at, self._clock.now())
         try:
-            await self._dispatcher.run(
-                outbox_id, lane=Lane.RECONCILE, seconds=PASS_SECONDS, leader=leader
-            )
+            await self._dispatcher.run(row.id, lane=lane, seconds=PASS_SECONDS, leader=leader)
         except LeaseLost:
             raise
         except Exception as exc:
@@ -87,7 +92,7 @@ class Reconciler:
         now = self._clock.now()
         async with short_transaction(self._engine) as connection:
             rows = await connection.execute(
-                select(Outbox.id, Outbox.tenant_id)
+                select(Outbox.id, Outbox.tenant_id, Outbox.created_at)
                 .where(
                     Outbox.state.in_(UNSETTLED_STATES),
                     Outbox.next_attempt_at <= now,
@@ -144,3 +149,8 @@ class Reconciler:
                     action=row.action,
                 )
         return verdict
+
+
+def _lane(created_at: datetime, now: datetime) -> Lane:
+    waited = (now - created_at).total_seconds()
+    return Lane.START if waited >= AGING_SECONDS else Lane.RECONCILE

@@ -46,7 +46,7 @@ from app.outbox.effects import (
 )
 from app.outbox.settle import Ending, OpenWrite, OutcomeText, lock_write, plain_outcome, settle
 from app.safety.suppression import is_suppressed, record_stop
-from app.tms.client import TmsClient
+from app.tms.client import Slot, TmsClient
 from app.tms.types import Action, Failure, Lane, ShipmentView, TmsReadFailed, WriteResult
 
 _RECEIPT_MISMATCH = "RECEIPT_MISMATCH"
@@ -257,22 +257,33 @@ class Dispatcher:
             if not isinstance(read, ShipmentView):
                 return read
             view = read
+            if view.opted_out and work.action is not Action.OPT_OUT:
+                stopped = await self._stopped_elsewhere(work)
+                if stopped is not None:
+                    return stopped
         if work.ever_uncertain and view is not None:
             settled = await self._judge(work, view)
             if settled is not None:
                 return settled
-        if self._time_left(work) < self._timing.read_reserve_seconds + 0.5:
+            if not await self._may_repeat(work):
+                return _Again()  # keep checking, but do not use up a call slot
+        # The wait for a slot comes before the last checks. The request then leaves right
+        # after them, so a STOP that arrives during the wait still prevents it.
+        latest = work.deadline - self._timing.read_reserve_seconds - 0.5
+        if self._clock.monotonic() > latest:
             return _Again()
-        refusal = await self._authorize(work, view)
+        slot = await self._client.reserve(work.tenant.credential, work.lane, deadline=latest)
+        if slot is None:
+            return _Again()
+        refusal = await self._authorize(work, view, slot)
         if refusal is not None:
             return refusal
         result = await self._client.write(
-            work.tenant.credential,
+            slot,
             work.awb,
             work.action,
             work.raw,
             work.idempotency_key,
-            lane=work.lane,
             deadline=work.deadline - self._timing.read_reserve_seconds,
             timeout=min(
                 self._timing.request_seconds,
@@ -327,7 +338,7 @@ class Dispatcher:
     # --- Before a request
 
     async def _authorize(
-        self, work: _Work, view: ShipmentView | None
+        self, work: _Work, view: ShipmentView | None, slot: Slot
     ) -> Settlement | _Again | None:
         """The last checks, then IN_FLIGHT. None means: send now."""
         now = self._clock.now()
@@ -344,14 +355,14 @@ class Dispatcher:
                     return Settlement(Ending.CANCELLED, reason)
                 if not work.ever_uncertain and view is not None:
                     blocked = why_not_eligible(work.action, view)
-                    if blocked == "opted_out":
-                        return await self._stopped_elsewhere(connection, locked, work, now)
                     if blocked is not None:
                         await self._settle(
                             connection, locked, Ending.REVIEW, work.payload, reason=blocked
                         )
                         return Settlement(Ending.REVIEW, blocked)
                     work.baseline = snapshot(view, self._digest(work))
+            if not await self._client.renew(connection, slot):
+                return _Again()
             await connection.execute(
                 update(Outbox)
                 .where(Outbox.id == work.id)
@@ -367,6 +378,13 @@ class Dispatcher:
         work.last_dispatched_at = now
         work.may_resend = False
         return None
+
+    async def _may_repeat(self, work: _Work) -> bool:
+        async with short_transaction(self._engine) as connection:
+            locked = await self._reopen(connection, work)
+            if work.action is Action.OPT_OUT:
+                return True
+            return await self._why_not(connection, locked, work, self._clock.now()) is None
 
     async def _why_not(
         self, connection: AsyncConnection, locked: OpenWrite, work: _Work, now: datetime
@@ -392,12 +410,20 @@ class Dispatcher:
             return "digest_mismatch"
         return why_not_now(work.payload, now)
 
-    async def _stopped_elsewhere(
-        self, connection: AsyncConnection, locked: OpenWrite, work: _Work, now: datetime
-    ) -> Settlement:
-        """The TMS says this customer opted out, so we must be silent too."""
-        await record_stop(connection, self._keyring, now, locked.shipment, origin="tms")
-        await self._settle(connection, locked, Ending.CANCELLED, work.payload, reason="opted_out")
+    async def _stopped_elsewhere(self, work: _Work) -> Settlement | None:
+        """The TMS says this customer opted out, so we must be silent too.
+
+        An unsent write ends here. One that may have happened is still checked, silently.
+        """
+        async with short_transaction(self._engine) as connection:
+            locked = await self._reopen(connection, work)
+            now = self._clock.now()
+            await record_stop(connection, self._keyring, now, locked.shipment, origin="tms")
+            if work.ever_uncertain:
+                return None
+            await self._settle(
+                connection, locked, Ending.CANCELLED, work.payload, reason="opted_out"
+            )
         return Settlement(Ending.CANCELLED, "opted_out")
 
     # --- After a request
@@ -422,15 +448,15 @@ class Dispatcher:
             return _Again(retry_after=result.retry_after)
         code = _code(result.code) or (result.failure or Failure.REJECTED).value
         if result.failure is Failure.REJECTED:
+            if code == "OPTED_OUT" and work.action is Action.OPT_OUT:
+                return await self._doubt(work, result)  # probably done. The next read tells
+            if code == "OPTED_OUT":
+                stopped = await self._stopped_elsewhere(work)
+                if stopped is not None:
+                    return stopped
             if work.ever_uncertain:
                 # A refusal now does not prove that the earlier request failed.
                 return await self._doubt(work, result, rejected_code=code)
-            if code == "OPTED_OUT":
-                async with short_transaction(self._engine) as connection:
-                    locked = await self._reopen(connection, work)
-                    return await self._stopped_elsewhere(
-                        connection, locked, work, self._clock.now()
-                    )
             if result.status in _CORRECTABLE and work.action is not Action.OPT_OUT:
                 return await self._finish(
                     work, Ending.FAILED, reason=code, http_status=result.status

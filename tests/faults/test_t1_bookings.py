@@ -1,8 +1,13 @@
 """T1: 1,000 confirmed bookings, a TMS that fails at random, and simulated time.
 
-Five parts of 200 bookings, so that they can run side by side. Each part has its own
+The background worker runs beside the customers, once per simulated minute. The app runs it
+at least that often.
+
+Four parts of 250 bookings, so that they can run side by side. Each part has its own
 database, fake TMS and random seed. The real call limiter is on, and the fake refuses a
-31st call per minute like the sandbox. FAULT_PARCELS_PER_KEY=250 makes one part do all 1,000.
+31st call per minute like the sandbox. One line of customers keeps one key busy for about
+an hour of simulated time. Shorter parts missed a real defect: older bookings got no calls.
+FAULT_KEYS=4 makes one part do all 1,000 in one database, with four keys. That takes minutes.
 """
 
 import asyncio
@@ -14,15 +19,15 @@ import pytest
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.db.models import Conversation, Message, Outbox, Shipment
+from app.db.models import UNSETTLED_STATES, Conversation, Message, Outbox, Shipment
 from app.outbox.enqueue import Enqueued
 from fake_tms.faults import Fault
 from tests.conftest import FakeClock
 from tests.faults.report import save
 from tests.world import Chat, World
 
-PARTS = 5
-KEYS, PARCELS_PER_KEY = 4, int(os.environ.get("FAULT_PARCELS_PER_KEY", "50"))
+PARTS = 4
+KEYS, PARCELS_PER_KEY = int(os.environ.get("FAULT_KEYS", "1")), 250
 BOOKINGS = KEYS * PARCELS_PER_KEY
 SEED = int(os.environ.get("FAULT_SEED", "20261223"))
 
@@ -51,16 +56,26 @@ async def test_t1_bookings_with_random_faults(
             if done.resolved:
                 await asyncio.gather(world.outcome(write), world.outcome(write))
 
+    leader, passes, customers_left = await world.lead(), 0, True
+
+    async def worker() -> None:
+        nonlocal passes
+        while customers_left or await world.count(Outbox, Outbox.state.in_(UNSETTLED_STATES)):
+            passes += 1
+            due = fake_clock.monotonic() + 60
+            while await world.services.reconciler.run_due(leader):
+                pass
+            while customers_left and fake_clock.monotonic() < due:
+                await asyncio.sleep(0.005)
+            # Alone now, so nobody else moves the clock. It must never run while the database
+            # works, or a pass is over before its first call.
+            fake_clock.advance(max(0.0, due - fake_clock.monotonic()))
+
+    working = asyncio.create_task(worker())
     # The chats alternate between keys, so this is one line of customers for each key.
     await asyncio.gather(*(customers(chats[line::KEYS]) for line in range(KEYS)))
-
-    leader, passes = await world.lead(), 0
-    while await world.count(Outbox, Outbox.state.not_in(("SUCCEEDED", "REVIEW"))):
-        fake_clock.advance(60)
-        while await world.services.reconciler.run_due(leader):
-            pass
-        passes += 1
-        assert passes < 60, "the background worker does not finish"
+    customers_left = False
+    await working  # ends by itself: after 30 minutes every write is settled or with a person
 
     # On the TMS side, which is what matters: one booking each.
     bookings = Counter(world.tms.bookings(chat.awb) for chat in chats)
@@ -96,7 +111,7 @@ async def test_t1_bookings_with_random_faults(
         Fault.RATE_LIMIT,
     }
     save(
-        f"t1_part{part}",
+        f"t1_part{part}" if KEYS == 1 else "t1_one_database",
         seed=seed,
         bookings=sum(count * parcels for count, parcels in bookings.items()),
         parcels=len(chats),

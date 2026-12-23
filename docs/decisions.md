@@ -56,7 +56,7 @@ After 10 passes or 30 minutes the write goes to review. It still blocks a second
 
 ### 14. A second NDR needs proof (phase 2)
 
-If a parcel has an open chat or a write, a newer NDR row alone does not reopen it. The TMS timeline must end in a failed delivery that is newer than ours. Otherwise a late or repeated row could allow a second booking. Assumption: the real TMS reports it this way. We have not seen a second failure on the sandbox.
+If a parcel has an open chat or a write, a newer NDR row alone does not reopen it. The TMS timeline must end in a failed delivery that is newer than ours and newer than our last booking request. Otherwise a late or repeated row could allow a second booking. Assumption: the real TMS reports it this way. We have not seen a second failure on the sandbox.
 
 ### 15. A constant slow walk instead of an hourly sweep (phase 2, from E12)
 
@@ -77,3 +77,39 @@ A due timer only means "look again". STOP, the latest message, the owner, the ca
 ### 19. A pincode answer is kept for a day, an error never (phase 2)
 
 Only a real yes or no from the TMS is stored, per tenant and as a digest. A failed lookup is raised as a failure, not reported as "not served".
+
+### 20. STOP wins until the request leaves (phase 2)
+
+A wait for a call slot can take many seconds. We used to check first and wait afterwards, so a STOP during the wait did not prevent the booking. Now we take the slot, check under the locks, and send at once. A slot pays for exactly one write. The call counts from the moment the checks end, not from when the slot was given, because slow checks once let 31 calls into one minute. If the key was paused meanwhile, the write waits for a new slot. Cost: a refused check wastes a slot. A STOP that arrives after the checks cannot recall the request. That write is checked silently.
+
+When a read or a refusal shows that the customer opted out at the TMS, we record STOP in the same pass, even if our write is in doubt. An unsent write is cancelled. One in doubt is only verified, silently, and never sent again. A chat that was silenced through another parcel of the same customer ends as `OPTED_OUT` when its write settles.
+
+### 21. Row locks that let events through (phase 2)
+
+The parcel, chat and contact locks are `FOR NO KEY UPDATE`. They still exclude each other, but storing a row that points to the parcel, such as an event, no longer waits for them. With `FOR UPDATE`, STOP and the job runner could deadlock after a sleep. Open for phase 3: the inbound handler that calls `record_stop` must retry when Postgres reports a deadlock or a lock timeout. The limit in `short_transaction` is 3 seconds.
+
+### 22. One parcel has one owner per TMS key (phase 2)
+
+Pilot and demo tenants may share a key, and our guards against double booking work per tenant. Both could have booked the same parcel. The database now allows a parcel once per key. The first tenant that imports it owns it, and the other skips it. Cost: the demo flow must import its parcel right after creating it, or the pilot walk may take it first.
+
+### 23. A slow read cannot reopen a booked parcel (phase 2)
+
+A read that began before a booking still shows the older failure. The failure in the timeline must therefore also be newer than our last booking request. Six real answers without proof end the check. A read that fails on the way uses up no try. An older case that is still waiting becomes `superseded` when a newer one is active.
+
+### 24. Work that matters is never dropped (phase 2)
+
+Only failures in a row count against a job, and a planned postponement resets the count. Reminders, handovers and evidence checks never end by failing. They are tried once an hour, and one `job_stuck` event is stored when the 12th try starts. It is stored together with the count, so a crash cannot skip it. The exception is an evidence check of an expired judge tenant. It ends, because the key may be gone. Re-reads end after 12 failures, because a newer hint or the next walk replaces them. A re-read gives up its dedupe key when it starts, so a later hint queues a new one. If it fails, it takes the key back, or ends when a newer one is waiting. So an outage cannot pile up re-reads of one parcel.
+
+### 25. One bad row does not hide a page (phase 2)
+
+An NDR row that we cannot read used to block its page and every later page. Now it is skipped and counted in `ndr_rows_unreadable`, and the rest is stored. So is a row with an impossible time such as `0001-01-01`, which would count as a delay of 2,000 years. NUL characters are removed, because Postgres cannot store them. Broken characters, such as half an emoji where a remark was cut off, are replaced. If the end of the list still cannot be read, the walk goes on without it. A direct read of one parcel still fails on such a row, because leaving it out would look like "no failed delivery".
+
+### 26. The 30 minute limit also holds after a sleep (phase 2)
+
+A write in doubt goes to a person after 10 passes or 30 minutes, also when the host slept through that time. The first pass on wake still reads and may resend with the same key. If that pass fails too, a person decides.
+
+Our own fault test T1 broke this limit twice and left a few of its 1,000 bookings with a person. None was booked twice. First it started the simulated worker too late. Then its clock ran on while the database worked, so a 20 second pass was over before its first call. We first blamed retries that wait behind live customers. That was wrong: with a correct clock, T1 passes with or without a change to the lanes. The test now moves time only when nobody is working.
+
+### 27. Retries rise one lane, not two (phase 2)
+
+A waiting call moves up one lane a minute, but a retry pass lasts only 20 seconds and then forgets its wait. So a write older than a minute now starts in the lane of new chats. We first let it rise into the lane of live customers. In a simulated outage, a few old writes then took the calls of 6 to 12 of 27 live bookings. With this limit it is 1 of 27, and none without the rise. If live customers alone fill a key for 30 minutes, an older write goes to a person.

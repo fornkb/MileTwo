@@ -1,14 +1,15 @@
 """One confirmed write against a TMS that fails in every way we know."""
 
+import asyncio
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.core.rules import AddressChange, PaymentChange, Return, Slot
-from app.db.models import Case, Conversation, Message, Outbox
+from app.db.models import Case, Conversation, Message, Outbox, TmsCall
 from app.outbox.enqueue import Enqueued, Refused
 from app.tms.types import Action, Lane
 from fake_tms.app import Shipment as FakeShipment
@@ -347,3 +348,80 @@ async def test_background_work_uses_its_own_lane(world: World, fake_clock: FakeC
     write = await world.enqueue(chat, world.slot())
     fake_clock.advance(60)
     assert (await world.dispatch(write, lane=Lane.RECONCILE)).state == "SUCCEEDED"
+
+
+async def test_a_long_error_code_still_ends_the_write(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = "DELIVERY_WINDOW_NOT_AVAILABLE_FOR_THIS_PINCODE_ON_A_HOLIDAY_AAAA"
+    assert len(code) == 64, "the longest code that the client accepts"
+
+    def refuse(*_args: Any) -> None:
+        raise TmsError(422, code, "no")
+
+    chat = await world.open_chat(await world.tenant())
+    write = await world.enqueue(chat, world.slot())
+    monkeypatch.setattr(world.tms, "_reattempt", refuse)
+    done = await world.dispatch(write)
+    assert (done.state, done.reason) == ("FAILED", code)
+    assert (await world.chat_row(chat)).state == "COLLECTING"
+
+
+async def test_a_rush_of_new_chats_does_not_starve_an_older_booking(
+    world: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await world.tenant(), await world.lead()
+    chat, busy = await world.open_chat(tenant), world.new_ndr(tenant)
+    write = await world.enqueue(chat, world.slot())
+
+    async def opener() -> None:
+        while True:
+            await world.services.client.shipment(tenant.credential, busy, lane=Lane.START)
+
+    crowd = [asyncio.create_task(opener()) for _ in range(3)]
+    minutes = 0
+    while (await world.write_row(write)).state == "PENDING" and minutes < 10:
+        due, minutes = fake_clock.monotonic() + 60, minutes + 1
+        await world.services.reconciler.run_due(leader)
+        while fake_clock.monotonic() < due:
+            await asyncio.sleep(0.001)
+    assert not any(task.done() for task in crowd), "the key was busy all the time"
+    for task in crowd:
+        task.cancel()
+    assert (await world.write_row(write)).state == "SUCCEEDED"
+    assert world.tms.bookings(chat.awb) == 1
+
+
+async def test_retries_in_an_outage_leave_live_customers_their_calls(
+    world: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await world.tenant(), await world.lead()
+    for _ in range(3):
+        await world.enqueue(await world.open_chat(tenant), world.slot())
+    fake_clock.advance(600)
+    world.tms.faults.next("write", *[Fault.ERROR_BEFORE] * 100)
+    await world.services.reconciler.run_due(leader)
+    async with world.engine.connect() as connection:
+        lanes = set(await connection.scalars(select(TmsCall.lane)))
+    assert lanes == {Lane.START}
+
+
+async def test_a_pause_of_the_key_during_the_last_checks_holds_the_booking_back(
+    world: World, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat = await world.open_chat(await world.tenant())
+    write, client = await world.enqueue(chat, world.slot()), world.services.client
+    reserve, slots, paused_at = client.reserve, 0, fake_clock.monotonic()
+
+    async def then_pause(*args: Any, **options: Any) -> Any:
+        nonlocal slots
+        slot, slots = await reserve(*args, **options), slots + 1
+        if slots == 2:  # the read had the first one. A 429 of another call pauses the key now
+            await client._limiter.cool_down(chat.tenant.credential.id, 5)
+        return slot
+
+    monkeypatch.setattr(client, "reserve", then_pause)
+    assert (await world.dispatch(write)).state == "SUCCEEDED"
+    sent = [call.at for call in world.tms.calls_log if call.method == "POST"]
+    assert len(sent) == 1
+    assert sent[0] >= paused_at + 5

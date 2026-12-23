@@ -22,7 +22,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.clock import Clock
 from app.db.engine import short_transaction
@@ -64,13 +64,27 @@ _RESERVE = text(f"""
     WITH call AS (
         INSERT INTO {SCHEMA}.tms_calls (credential_id, lane, reserved_at)
         VALUES (:credential, :lane, :now)
+        RETURNING id
+    ), counted AS (
+        INSERT INTO {SCHEMA}.tms_call_counts AS counts
+            (credential_id, hour, lane, calls, longest_wait_ms)
+        VALUES (:credential, :hour, :lane, 1, :waited_ms)
+        ON CONFLICT (credential_id, hour, lane) DO UPDATE SET
+            calls = counts.calls + 1,
+            longest_wait_ms = greatest(counts.longest_wait_ms, excluded.longest_wait_ms)
     )
-    INSERT INTO {SCHEMA}.tms_call_counts AS counts
-        (credential_id, hour, lane, calls, longest_wait_ms)
-    VALUES (:credential, :hour, :lane, 1, :waited_ms)
-    ON CONFLICT (credential_id, hour, lane) DO UPDATE SET
-        calls = counts.calls + 1,
-        longest_wait_ms = greatest(counts.longest_wait_ms, excluded.longest_wait_ms)
+    SELECT id FROM call
+""")  # noqa: S608
+
+# The caller did other work after the wait. Count the call from now, unless the key was
+# paused meanwhile or the call is too old to be in the window.
+_RENEW = text(f"""
+    UPDATE {SCHEMA}.tms_calls AS call SET reserved_at = greatest(reserved_at, :now)
+    WHERE id = :call AND NOT EXISTS (
+        SELECT FROM {SCHEMA}.tms_credentials AS key
+        WHERE key.id = call.credential_id AND key.cooldown_until > :now
+    )
+    RETURNING id
 """)  # noqa: S608
 
 _COOL_DOWN = text(f"""
@@ -93,7 +107,7 @@ class _Waiter:
     lane: Lane
     since: float
     deadline: float | None
-    granted: asyncio.Future[None]
+    granted: asyncio.Future[int]
 
     def reaches(self, lane: int) -> float:
         """When aging has moved this waiter up to that lane."""
@@ -147,8 +161,10 @@ class TmsLimiter:
 
     async def acquire(
         self, credential_id: UUID, lane: Lane, *, deadline: float | None = None
-    ) -> None:
+    ) -> int:
         """Wait for a slot and count the call. Every attempt needs its own slot.
+
+        Returns the id of the counted call, for renew().
 
         The deadline is a clock.monotonic() value. Database errors reach the caller.
         """
@@ -156,16 +172,24 @@ class TmsLimiter:
         if queue is None:
             queue = self._queues[credential_id] = _Queue()
             queue.server = asyncio.create_task(self._serve(credential_id, queue))
-        granted = asyncio.get_running_loop().create_future()
+        granted: asyncio.Future[int] = asyncio.get_running_loop().create_future()
         waiter = _Waiter(lane, self._clock.monotonic(), deadline, granted)
         queue.waiters.append(waiter)
         queue.changed.set()
         try:
-            await granted
+            return await granted
         finally:
             with suppress(ValueError):  # already gone, unless this task was cancelled
                 queue.waiters.remove(waiter)
                 queue.changed.set()
+
+    async def renew(self, connection: AsyncConnection, call: int) -> bool:
+        """The call leaves only now. False: it must not leave, so wait for a new slot.
+
+        Without this, calls that were counted early and sent late could meet the next
+        window's calls and pass the limit of the TMS.
+        """
+        return await connection.scalar(_RENEW, {"call": call, "now": self._clock.now()}) is not None
 
     async def cool_down(self, credential_id: UUID, seconds: float) -> None:
         """Honour Retry-After for every caller of this key, in every lane and process."""
@@ -186,9 +210,9 @@ class TmsLimiter:
                 queue.changed.clear()
                 now = self._clock.monotonic()
                 best = min(queue.waiters, key=lambda waiter: waiter.lane_at(now))
-                granted, window = await self._reserve(credential_id, best)
-                if granted:
-                    self._settle(queue, best)
+                call, window = await self._reserve(credential_id, best)
+                if call is not None:
+                    self._settle(queue, best, call)
                 now = self._clock.monotonic()
                 for waiter in list(queue.waiters):
                     if waiter.missed(max(now, self._ready_at(waiter, window, now))):
@@ -203,15 +227,15 @@ class TmsLimiter:
             del self._queues[credential_id]
 
     @staticmethod
-    def _settle(queue: _Queue, waiter: _Waiter, error: Exception | None = None) -> None:
+    def _settle(queue: _Queue, waiter: _Waiter, result: int | Exception) -> None:
         if waiter in queue.waiters:
             queue.waiters.remove(waiter)
         if waiter.granted.done():  # cancelled meanwhile. A slot taken for it stays counted.
             return
-        if error is None:
-            waiter.granted.set_result(None)
+        if isinstance(result, Exception):
+            waiter.granted.set_exception(result)
         else:
-            waiter.granted.set_exception(error)
+            waiter.granted.set_result(result)
 
     def _ready_at(self, waiter: _Waiter, window: _Window, now: float) -> float:
         """The earliest time this waiter could reserve, in its lane now or in a better one."""
@@ -236,7 +260,7 @@ class TmsLimiter:
             for task in tasks:
                 task.cancel()
 
-    async def _reserve(self, credential_id: UUID, waiter: _Waiter) -> tuple[bool, _Window]:
+    async def _reserve(self, credential_id: UUID, waiter: _Waiter) -> tuple[int | None, _Window]:
         """Take a slot if the window allows it now. Returns the window as it then stands."""
         key = {"credential": credential_id}
         async with short_transaction(self._engine) as connection:
@@ -257,8 +281,8 @@ class TmsLimiter:
             paused = 0.0 if cooldown is None else max(0.0, (cooldown - now).total_seconds())
             window = _Window(expiries, moment + paused)
             if waiter.missed(moment) or self._ready_at(waiter, window, moment) > moment:
-                return False, window
-            await connection.execute(
+                return None, window
+            call = await connection.scalar(
                 _RESERVE,
                 {
                     **key,
@@ -268,4 +292,4 @@ class TmsLimiter:
                     "waited_ms": round((moment - waiter.since) * 1000),
                 },
             )
-        return True, _Window([*expiries, moment + self._window.total_seconds()], moment + paused)
+        return call, _Window([*expiries, moment + self._window.total_seconds()], moment + paused)

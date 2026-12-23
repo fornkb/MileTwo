@@ -2,6 +2,10 @@
 
 Everything that decides about a parcel starts here. STOP for a person locks that person,
 so it cannot race with a booking on another of their parcels.
+
+The locks are FOR NO KEY UPDATE. They exclude each other just the same, but they let other
+transactions store rows that point to the parcel, such as events. With plain FOR UPDATE,
+such a row waited for a STOP while the STOP waited for it, and Postgres killed one of them.
 """
 
 from typing import Any
@@ -19,7 +23,7 @@ async def lock_shipment(
     wanted = select(Shipment).where(Shipment.tenant_id == tenant_id, Shipment.id == shipment_id)
     before = (await connection.execute(wanted)).one()
     await _lock_contacts(connection, before)
-    locked = (await connection.execute(wanted.with_for_update())).one()
+    locked = (await connection.execute(wanted.with_for_update(key_share=True))).one()
     if _subjects(locked) != _subjects(before):
         # A newer failed delivery changed the contact while we waited. Rare, and Postgres
         # breaks the possible deadlock, after which the caller's work is simply retried.
@@ -35,7 +39,7 @@ async def lock_conversation(
         await connection.execute(
             select(Conversation)
             .where(Conversation.tenant_id == tenant_id, Conversation.id == conversation_id)
-            .with_for_update()
+            .with_for_update(key_share=True)
         )
     ).one()
 
@@ -64,5 +68,5 @@ async def _lock_contacts(connection: AsyncConnection, shipment: Row[Any]) -> Non
             ),
         )
         .order_by(Contact.scope, Contact.subject)
-        .with_for_update()
+        .with_for_update(key_share=True)
     )

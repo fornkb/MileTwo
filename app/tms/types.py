@@ -4,12 +4,23 @@ Rows hold customer data, so these models never print their contents.
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from enum import IntEnum, StrEnum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, SecretStr
+from pydantic import (
+    AliasChoices,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+    field_validator,
+)
 
 
 class Lane(IntEnum):
@@ -48,6 +59,12 @@ class Credential:
 class Wire(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True, hide_input_in_errors=True)
 
+    @field_validator("*", mode="before")
+    @classmethod
+    def _without_nul(cls, value: Any) -> Any:
+        """Valid in JSON, but Postgres cannot store it."""
+        return value.replace("\x00", "") if isinstance(value, str) else value
+
     def __repr__(self) -> str:
         return f"<{type(self).__name__}>"
 
@@ -75,22 +92,50 @@ class NdrRow(Wire):
     brand: str = Field(max_length=120)
     reason_code: str = Field(max_length=64)
     courier_remark: str | None = None
-    attempt_no: int
+    attempt_no: int = Field(ge=0, le=10_000)
     attempted_at: AwareDatetime
     payment_mode: str = Field(max_length=32)
-    cod_amount: float | None = None
+    cod_amount: float | None = Field(None, ge=0, le=9_999_999_999.99, allow_inf_nan=False)
     customer: Customer
     address: Address
     items: list[dict[str, Any]] = []
     status: str | None = None
 
+    @field_validator("attempted_at")
+    @classmethod
+    def _real_time(cls, value: datetime) -> datetime:
+        """0001-01-01 is how some systems write "no time". It would count as a huge delay."""
+        if not 2000 <= value.year < 2100:
+            raise ValueError("not a real time")
+        return value
+
+
+def _row_or_none(raw: Any, parse: ValidatorFunctionWrapHandler) -> NdrRow | None:
+    try:
+        row: NdrRow = parse(raw)
+    except ValidationError:
+        return None
+    return row
+
 
 class NdrPage(Wire):
-    data: list[NdrRow]
+    """One row that we cannot read must not hide the other parcels on its page."""
+
+    rows: list[Annotated[NdrRow | None, WrapValidator(_row_or_none)]] = Field(
+        validation_alias="data"
+    )
     page: int
     per_page: int
     total: int
     next_page: int | None
+
+    @property
+    def data(self) -> list[NdrRow]:
+        return [row for row in self.rows if row is not None]
+
+    @property
+    def unreadable(self) -> int:
+        return self.rows.count(None)
 
 
 class NextAttempt(Wire):

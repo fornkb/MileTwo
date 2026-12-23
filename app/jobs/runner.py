@@ -2,15 +2,20 @@
 
 After a long sleep many jobs are overdue. Each handler checks its conditions again before
 it acts, because a timer that fired proves nothing about the customer's situation now.
+
+A job that keeps failing is never dropped, because its case or chat would then wait for
+ever. It is tried once an hour, and an event says that it is stuck. Repeatable work is
+different: a newer request for the same work or the next scan replaces it.
 """
 
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import Row, or_, select, update
+from sqlalchemy import Row, case, null, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.clock import Clock
@@ -18,7 +23,7 @@ from app.core.events import record_event
 from app.db.engine import short_transaction
 from app.db.lease import LeaseLost, LeaseToken, assert_fence
 from app.db.models import Job
-from app.jobs.store import JobTaken, finish_job, postpone_job
+from app.jobs.store import JobTaken, finish_job, retry_job
 from app.logs import log_event
 
 logger = logging.getLogger(__name__)
@@ -32,10 +37,18 @@ Handler = Callable[[Row[Any], LeaseToken], Awaitable[None]]
 
 
 class JobRunner:
-    def __init__(self, engine: AsyncEngine, clock: Clock, handlers: Mapping[str, Handler]) -> None:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        clock: Clock,
+        handlers: Mapping[str, Handler],
+        *,
+        repeatable: Collection[str] = (),
+    ) -> None:
         self._engine = engine
         self._clock = clock
         self._handlers = dict(handlers)
+        self._repeatable = frozenset(repeatable)
 
     async def run_due(self, leader: LeaseToken, *, limit: int = 20) -> int:
         """Returns how many jobs were taken. A full batch means there may be more."""
@@ -64,7 +77,7 @@ class JobRunner:
         async with short_transaction(self._engine) as connection:
             await assert_fence(connection, leader)
             due = (
-                select(Job.id)
+                select(Job.id, Job.dedupe_key)
                 .where(
                     Job.done_at.is_(None),
                     Job.due_at <= now,
@@ -79,11 +92,18 @@ class JobRunner:
             rows = (
                 await connection.execute(
                     update(Job)
-                    .where(Job.id.in_(select(due.c.id)))
+                    .where(Job.id == due.c.id)
                     .values(
-                        lease_owner=owner, lease_expires_at=now + LEASE, attempts=Job.attempts + 1
+                        lease_owner=owner,
+                        lease_expires_at=now + LEASE,
+                        attempts=Job.attempts + 1,
+                        # From here on a new request needs its own job, because this one
+                        # may already have read the old state.
+                        dedupe_key=case(
+                            (Job.kind.in_(self._repeatable), null()), else_=Job.dedupe_key
+                        ),
                     )
-                    .returning(Job)
+                    .returning(Job, due.c.dedupe_key.label("claimed_key"))
                 )
             ).all()
             for job in rows:
@@ -100,13 +120,29 @@ class JobRunner:
                         kind=job.kind,
                         late_seconds=int(late.total_seconds()),
                     )
+                # Stored with the count itself, so a crash during this try cannot skip it.
+                if job.attempts == MAX_ATTEMPTS and job.kind not in self._repeatable:
+                    await record_event(
+                        connection,
+                        "job_stuck",
+                        tenant_id=job.tenant_id,
+                        shipment_id=job.shipment_id,
+                        conversation_id=job.conversation_id,
+                        actor="worker",
+                        at=now,
+                        kind=job.kind,
+                    )
         return sorted(rows, key=lambda job: job.due_at)
 
     async def _retry_later(self, job: Row[Any]) -> None:
-        now = self._clock.now()
+        now, result = self._clock.now(), "failed"
+        if job.attempts < MAX_ATTEMPTS or job.kind not in self._repeatable:
+            wait = timedelta(seconds=min(3600, 30 * 2 ** min(job.attempts - 1, 10)))
+            try:
+                async with short_transaction(self._engine) as connection:
+                    await retry_job(connection, job, now + wait)
+                return
+            except IntegrityError:
+                result = "replaced"  # one open job for the same work is enough
         async with short_transaction(self._engine) as connection:
-            if job.attempts >= MAX_ATTEMPTS:
-                await finish_job(connection, job, "failed", now)
-            else:
-                wait = timedelta(seconds=min(3600, 30 * 2 ** (job.attempts - 1)))
-                await postpone_job(connection, job, now + wait)
+            await finish_job(connection, job, result, now)

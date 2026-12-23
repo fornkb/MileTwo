@@ -50,7 +50,7 @@ class Hints:
         self._clock = clock
 
     async def accept(self, tenant_id: UUID, awb: str) -> bool:
-        """Queue one re-read per parcel, however often the hint arrives.
+        """Queue one re-read per parcel, however often the hint arrives before it starts.
 
         False when too many are waiting. The caller then asks for a tail check instead.
         """
@@ -77,7 +77,7 @@ class Hints:
     async def reread(self, job: Row[Any], leader: LeaseToken) -> None:
         async def finish(connection: Any, now: datetime) -> None:
             await assert_fence(connection, leader)
-            await finish_job(connection, job, "read", now, may_repeat=True)
+            await finish_job(connection, job, "read", now)
 
         await self.read_parcel(
             job.tenant_id, job.payload["awb"], lane=Lane.START, by="webhook", then=finish

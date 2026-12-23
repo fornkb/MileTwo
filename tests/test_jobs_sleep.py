@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from contextlib import suppress
 from datetime import timedelta
 from typing import Any
 
@@ -9,6 +10,7 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+import app.jobs.silence as silence
 from app.core.locks import lock_conversation, lock_shipment
 from app.core.messages import add_message
 from app.core.tenants import Source
@@ -241,7 +243,8 @@ async def test_a_failing_job_backs_off_and_hides_details(
         async with short_transaction(world.engine) as connection:
             await finish_job(connection, job, "ok", fake_clock.now())
 
-    runner = JobRunner(world.engine, fake_clock, {"broken": broken, "fine": fine})
+    handlers = {"broken": broken, "fine": fine}
+    runner = JobRunner(world.engine, fake_clock, handlers, repeatable={"broken"})
     async with short_transaction(world.engine) as connection:
         for kind in ("broken", "fine"):
             now = fake_clock.now()
@@ -257,6 +260,62 @@ async def test_a_failing_job_backs_off_and_hides_details(
     assert await results(world) == {"broken": "failed", "fine": "ok"}
     assert "Synthetic" not in caplog.text
     assert "9000000001" not in caplog.text
+
+
+async def test_a_job_that_must_not_be_lost_is_tried_until_it_works(
+    world: World, fake_clock: FakeClock
+) -> None:
+    tenant, leader = await world.tenant(), await world.lead()
+    tries: list[int] = []
+
+    async def works_on_day_two(job: Any, _leader: LeaseToken) -> None:
+        tries.append(job.attempts)
+        if len(tries) == 12:
+            raise asyncio.CancelledError  # the host stops during this try
+        if len(tries) <= 30:
+            raise RuntimeError
+        async with short_transaction(world.engine) as connection:
+            await finish_job(connection, job, "ok", fake_clock.now())
+
+    runner = JobRunner(world.engine, fake_clock, {"needed": works_on_day_two})
+    async with short_transaction(world.engine) as connection:
+        now = fake_clock.now()
+        await add_job(
+            connection, "needed", tenant_id=tenant.id, dedupe_key="one", due_at=now, now=now
+        )
+    hours = 0
+    while await results(world) != {"needed": "ok"}:
+        with suppress(asyncio.CancelledError):
+            await runner.run_due(leader)
+        fake_clock.advance(3600)
+        hours += 1
+        assert hours < 40
+    assert await world.count(Event, Event.type == "job_stuck") == 1, "somebody can see it"
+
+
+async def test_a_long_pause_does_not_use_up_the_tries(
+    world: World, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat, leader = await opened(world), await world.lead()
+    fake_clock.advance(HOUR)
+    async with world.engine.begin() as connection:
+        await connection.execute(update(Tenant).values(mode="paused"))
+    for _ in range(14):
+        await wake(world, leader)
+        fake_clock.advance(901)
+    async with world.engine.begin() as connection:
+        await connection.execute(update(Tenant).values(mode="autonomous"))
+
+    async def broken(*_args: Any, **_values: Any) -> None:
+        raise OSError("one dropped connection")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(silence, "add_message", broken)
+        await wake(world, leader)
+    assert await world.messages(chat) == []
+    fake_clock.advance(60)
+    await wake(world, leader)
+    assert await world.messages(chat) == [("reminder", "delivered")]
 
 
 async def test_one_reminder_per_chat_is_a_database_rule(world: World) -> None:

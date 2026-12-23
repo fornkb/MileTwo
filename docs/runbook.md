@@ -39,6 +39,12 @@ Nothing here needs customer data. Run the queries against `DATABASE_URL`.
 | Who uses the call budget? | `recovery.tms_call_counts`, per hour and lane, with the longest wait |
 | Did a finished booking change later? | The event `drift_found`. We report it and do not repair it |
 | Was the host asleep? | The event `job_late` with `late_seconds` |
+| Is a timer stuck? | The event `job_stuck`, stored when the 12th try in a row starts, with the job `kind`. See below |
+| Does the TMS send rows we cannot read? | The event `ndr_rows_unreadable` with a `count` for one page of the walk. See below |
+
+**`job_stuck`.** A reminder, handover or evidence check keeps failing. It is not lost: it is tried again every hour. Find the cause in the logs under `job_failed`, which gives the kind and `error_type`, and fix that. The job then finishes by itself, so do not delete or change its row. Until then, look after that parcel by hand.
+
+**`ndr_rows_unreadable`.** The other rows of the page were stored, but the parcels in the skipped rows are not, so nobody contacts those customers. The event gives only a count. Compare the open NDRs in the TMS with our parcels, handle the missing ones by hand, and report the rows to the TMS team. The same row is counted again on every walk while it is open, about every 20 minutes, so do not add the counts up.
 
 Reading starts by itself when `TMS_API_KEY` and the storage secrets are set. Without them the service stores no customer data.
 
