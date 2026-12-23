@@ -61,7 +61,7 @@ class VirtualClock(FakeClock):
     async def run(self, *groups: Sequence[asyncio.Task[None]]) -> None:
         """Let time pass until all tasks end. Each group waits behind one sleeper."""
         await asyncio.sleep(0.05)
-        async with asyncio.timeout(90):
+        async with asyncio.timeout(25):
             while busy := sum(any(not task.done() for task in group) for group in groups):
                 if self.sleeping >= busy:
                     self.advance(max(0.0, min(at for at, _ in self._sleepers) - self.seconds))
