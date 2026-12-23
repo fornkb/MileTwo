@@ -13,6 +13,15 @@ from app.db.models import Conversation, Proposal
 from app.tms.types import Action
 
 
+async def withdraw_offer(connection: AsyncConnection, now: datetime, conversation_id: UUID) -> None:
+    """No later yes can confirm it. Callers hold shipment and conversation locks."""
+    await connection.execute(
+        update(Proposal)
+        .where(Proposal.conversation_id == conversation_id, Proposal.status == "PENDING")
+        .values(status="REVOKED", decided_at=now)
+    )
+
+
 async def put_proposal(
     connection: AsyncConnection,
     keyring: Keyring,

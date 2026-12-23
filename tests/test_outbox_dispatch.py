@@ -48,7 +48,7 @@ async def test_a_confirmed_slot_is_booked_once_and_told_once(world: World) -> No
     assert row.receipt["next_attempt"] == {"date": "2026-12-23", "slot": "evening"}
     assert (await world.chat_row(chat)).state == "RESOLVED"
     told = await world.outcome(write)
-    assert told == "Confirmed: delivery on Wed 23 Dec, evening."
+    assert told == "Done. Your delivery is scheduled for Wed 23 Dec, evening."
     assert await world.outcome(write) == told, "a lost response can be collected again"
     assert (await world.dispatch(write)).state == "SUCCEEDED"
     assert await world.count(Message, Message.kind == "outcome") == 1
@@ -232,7 +232,7 @@ async def test_an_outage_ends_with_a_person_and_keeps_the_guard(
 
     assert fake_clock.now() - started >= timedelta(minutes=15)
     assert (await world.chat_row(chat)).unresolved_reason == "unresolved"
-    assert await world.outcome(write) == "We could not confirm this. Our team is checking it."
+    assert await world.outcome(write) == "We could not confirm this yet. Our team is checking it."
     world.tms.faults.outage = None
     later = await world.confirm(await world.propose(chat, world.slot(2)))
     assert isinstance(later, Refused)

@@ -19,7 +19,7 @@ from app.clock import Clock
 from app.core.events import record_event
 from app.core.locks import current_actor, lock_conversation, lock_shipment
 from app.core.messages import add_message, message_context
-from app.core.rules import Payload, Reattempt
+from app.core.rules import Payload
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.models import Case, Conversation, Message, OptOut, Outbox, Shipment
@@ -36,7 +36,7 @@ class Ending(StrEnum):
 
 
 OutcomeText = Callable[[Action, Payload, Ending, str | None], tuple[str, str]]
-"""(action, payload, ending, language) -> (template name, text). Phase 3 localizes it."""
+"""(action, payload, ending, language) -> (template name, text). See app/agent/wording.py."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,21 +244,3 @@ async def take_outcome(
                 code=message.template,
             )
         return keyring.open(message.body, message_context(message.id)).decode()
-
-
-def plain_outcome(
-    action: Action, payload: Payload, ending: Ending, _language: str | None
-) -> tuple[str, str]:
-    """Neutral English until phase 3 adds the four languages."""
-    if ending is Ending.REVIEW:
-        return "needs_human", "We could not confirm this. Our team is checking it."
-    if ending is not Ending.SUCCEEDED:
-        return "choose_again", "The courier could not accept this. Please choose another option."
-    if isinstance(payload, Reattempt):
-        day = f"{payload.date:%a} {payload.date.day} {payload.date:%b}"
-        return "booking_confirmed", f"Confirmed: delivery on {day}, {payload.slot.value}."
-    return {
-        Action.RTO: ("return_confirmed", "Confirmed: the parcel goes back to the seller."),
-        Action.ADDRESS: ("address_updated", "The delivery address is updated."),
-        Action.PAYMENT_MODE: ("prepaid_requested", "The courier will send a payment link."),
-    }[action]

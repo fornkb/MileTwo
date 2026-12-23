@@ -87,7 +87,17 @@ async def test_eval_hooks_do_not_exist_when_disabled(
     assert reply.json() == unknown.json()
 
 
-async def test_enabled_stubs_say_unavailable_and_never_fake_success(
+async def test_a_huge_body_is_refused_before_it_is_parsed(hooks: httpx.AsyncClient) -> None:
+    async def chunks() -> AsyncIterator[bytes]:
+        for _ in range(100):  # without a Content-Length that would give it away
+            yield b"x" * 10_000
+
+    for path in ("/api/eval/conversations", "/api/eval/conversations/abc/messages"):
+        reply = await hooks.post(path, content=chunks())
+        assert (reply.status_code, reply.json()["error"]["code"]) == (413, "too_large")
+
+
+async def test_hooks_without_storage_say_unavailable_and_never_fake_success(
     hooks: httpx.AsyncClient,
 ) -> None:
     replies = [
@@ -96,7 +106,8 @@ async def test_enabled_stubs_say_unavailable_and_never_fake_success(
     ]
     for reply in replies:
         assert reply.status_code == 503
-        assert reply.json()["error"]["code"] == "not_implemented"
+        assert int(reply.headers["retry-after"]) >= 1
+        assert reply.json()["error"]["code"] == "try_again"
         assert "messages" not in reply.json()
 
 

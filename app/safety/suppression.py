@@ -186,7 +186,11 @@ async def _cancel_unstarted(
     mine = select(Conversation.id).where(Conversation.shipment_id == shipment.id)
     await connection.execute(
         update(Message)
-        .where(Message.conversation_id.in_(mine), Message.delivery_state == "queued")
+        .where(
+            Message.conversation_id.in_(mine),
+            Message.delivery_state == "queued",
+            Message.kind != "stop_ack",  # promised by the first STOP, wherever the next is from
+        )
         .values(delivery_state="cancelled")
     )
     await connection.execute(

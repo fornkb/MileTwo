@@ -30,11 +30,6 @@ _PAUSE_RECHECK = timedelta(minutes=15)
 ReminderText = Callable[[str | None], str]
 
 
-def plain_reminder(_language: str | None) -> str:
-    """Neutral English until phase 4 adds the four languages."""
-    return "Your delivery is still waiting. Reply here to choose a new time."
-
-
 async def opener_delivered(
     connection: AsyncConnection, conversation: Row[Any], now: datetime, *, remind_after: timedelta
 ) -> None:
@@ -66,7 +61,7 @@ class SilenceJobs:
         clock: Clock,
         *,
         handover_after: timedelta,
-        text: ReminderText = plain_reminder,
+        text: ReminderText,
     ) -> None:
         self._engine = engine
         self._keyring = keyring

@@ -99,6 +99,13 @@ class BudgetExhausted(Exception):
     """No slot can be had before the deadline. No call was counted."""
 
 
+class UnknownCredential(LookupError):
+    """We do not hold this key, or no longer."""
+
+    def __init__(self) -> None:
+        super().__init__("unknown TMS credential")
+
+
 # All times below are clock.monotonic() values.
 
 
@@ -199,7 +206,7 @@ class TmsLimiter:
                 _COOL_DOWN, {"credential": credential_id, "until": until}
             )
         if found is None:
-            raise LookupError("unknown TMS credential")
+            raise UnknownCredential
         if queue := self._queues.get(credential_id):
             queue.changed.set()
 
@@ -266,7 +273,7 @@ class TmsLimiter:
         async with short_transaction(self._engine) as connection:
             credential = (await connection.execute(_LOCK, key)).one_or_none()
             if credential is None:
-                raise LookupError("unknown TMS credential")
+                raise UnknownCredential
             # Read the time after the lock wait, or the call would look older than it is.
             now, moment = self._clock.now(), self._clock.monotonic()
             rows = await connection.scalars(_USED, {**key, "cutoff": now - self._window})

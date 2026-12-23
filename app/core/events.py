@@ -29,6 +29,7 @@ _ALLOWED_DATA: Final = frozenset(
         "revision",
         "scope",
         "to_state",
+        "turn",
         "verdict",
         "via",
     }

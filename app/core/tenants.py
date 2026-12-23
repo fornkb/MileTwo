@@ -12,7 +12,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -23,7 +23,10 @@ from app.db.models import (
     ALL_ACTIONS,
     ALL_LANGUAGES,
     BrandSettings,
+    Shipment,
     Tenant,
+    TmsCall,
+    TmsCallCount,
     TmsCredential,
 )
 from app.tms.types import Credential
@@ -121,6 +124,26 @@ class Tenants:
                 .on_conflict_do_update(index_elements=["id"], set_={"expires_at": expires})
             )
             return await load_tenant(connection, self._keyring, tenant_id)
+
+    async def forget_refused(self, tenant: TenantContext) -> None:
+        """The TMS refused this key. Do not keep it, unless parcels already depend on it."""
+        credential = tenant.credential.id
+        async with short_transaction(self._engine) as connection:
+            used = await connection.scalar(
+                select(
+                    exists().where(Shipment.credential_id == credential)
+                    | exists().where(Tenant.credential_id == credential, Tenant.id != tenant.id)
+                )
+            )
+            if used:
+                return
+            for table, column in (
+                (TmsCall, TmsCall.credential_id),
+                (TmsCallCount, TmsCallCount.credential_id),
+                (Tenant, Tenant.credential_id),
+                (TmsCredential, TmsCredential.id),
+            ):
+                await connection.execute(delete(table).where(column == credential))
 
     async def load(self, tenant_id: UUID) -> TenantContext:
         async with short_transaction(self._engine) as connection:

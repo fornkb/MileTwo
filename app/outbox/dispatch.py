@@ -44,7 +44,7 @@ from app.outbox.effects import (
     snapshot,
     why_not_eligible,
 )
-from app.outbox.settle import Ending, OpenWrite, OutcomeText, lock_write, plain_outcome, settle
+from app.outbox.settle import Ending, OpenWrite, OutcomeText, lock_write, settle
 from app.safety.suppression import is_suppressed, record_stop
 from app.tms.client import Slot, TmsClient
 from app.tms.types import Action, Failure, Lane, ShipmentView, TmsReadFailed, WriteResult
@@ -75,7 +75,8 @@ class Settlement:
 
     state: str
     reason: str | None = None
-    retry_after: float | None = None
+    retry_after: float | None = None  # until our own next pass
+    tms_wait: float | None = None  # set only when the TMS asked us to wait
 
     @property
     def resolved(self) -> bool:
@@ -124,8 +125,8 @@ class Dispatcher:
         keyring: Keyring,
         clock: Clock,
         *,
+        text: OutcomeText,
         timing: Timing | None = None,
-        text: OutcomeText = plain_outcome,
     ) -> None:
         self._engine = engine
         self._client = client
@@ -537,7 +538,7 @@ class Dispatcher:
                     updated_at=now,
                 )
             )
-        return Settlement("UNRESOLVED", retry_after=wait.total_seconds())
+        return Settlement("UNRESOLVED", retry_after=wait.total_seconds(), tms_wait=retry_after)
 
     async def _alert(self, connection: AsyncConnection, locked: OpenWrite, now: datetime) -> None:
         changed = await connection.execute(

@@ -19,7 +19,6 @@ from app.services import Services
 from app.worker import LeaderWorker
 
 router = APIRouter()
-MAX_BODY_BYTES = 64 * 1024
 
 
 @router.post("/hooks/tms/{secret}", status_code=202, include_in_schema=False)
@@ -49,12 +48,7 @@ async def tms_hook(secret: str, request: Request) -> dict[str, str]:
 
 
 async def _json_body(request: Request) -> object:
-    body = b""
-    async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_BODY_BYTES:
-            raise ApiError(413, "too_large", "The request is too large.")
     try:
-        return json.loads(body)
+        return json.loads(await request.body())
     except (ValueError, RecursionError):
         return None

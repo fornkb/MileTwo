@@ -11,6 +11,9 @@ from typing import Self
 import httpx
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.agent.orchestrator import Orchestrator
+from app.agent.store import ChatStore
+from app.agent.wording import outcome_text, reminder_text
 from app.clock import Clock
 from app.config import Settings
 from app.core.tenants import Source, TenantContext, Tenants
@@ -45,6 +48,7 @@ class Services:
     hints: Hints
     pincodes: Pincodes
     jobs: JobRunner
+    agent: Orchestrator
     pilot: TenantContext | None = None
 
     @classmethod
@@ -66,13 +70,21 @@ class Services:
         client = TmsClient(http, TmsLimiter(engine, clock), clock)
         house = [settings.tms_api_key] if settings.tms_api_key is not None else []
         tenants = Tenants(engine, keyring, clock, house_keys=house)
-        dispatcher = Dispatcher(engine, client, keyring, clock)
+        dispatcher = Dispatcher(engine, client, keyring, clock, text=outcome_text)
         hints = Hints(engine, client, tenants, keyring, clock)
         silence = SilenceJobs(
             engine,
             keyring,
             clock,
             handover_after=timedelta(minutes=settings.handover_after_minutes),
+            text=reminder_text,
+        )
+        store = ChatStore(
+            engine,
+            keyring,
+            clock,
+            ops_contact=settings.ops_contact,
+            remind_after=timedelta(minutes=settings.reminder_after_minutes),
         )
         evidence = EvidenceCheck(engine, client, tenants, keyring, clock)
         return cls(
@@ -104,6 +116,16 @@ class Services:
                     HANDOVER: silence.hand_over,
                 },
                 repeatable={REREAD},
+            ),
+            agent=Orchestrator(
+                engine,
+                keyring,
+                clock,
+                client,
+                tenants,
+                dispatcher,
+                store,
+                budget_seconds=settings.write_budget_seconds,
             ),
         )
 

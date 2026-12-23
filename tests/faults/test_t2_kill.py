@@ -112,7 +112,7 @@ async def test_t2_kill_in_mid_write_then_restart(
     assert (row.ever_uncertain, row.receipt["via"]) == (True, "read")
     told = await world.outcome(write)
     assert told is not None
-    assert told.startswith("Confirmed: delivery on ")
+    assert told.startswith("Done. Your delivery is scheduled for ")
     assert await world.outcome(write) == told
     assert await world.count(Message, Message.kind == "outcome") == 1
     written = log.read_text(encoding="utf-8")
