@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.crypto import Keyring
 from app.db.models import Message
+from app.safety.promises import guard
 
 
 async def add_message(
@@ -25,8 +26,15 @@ async def add_message(
     template: str | None = None,
     outbox_id: UUID | None = None,
     client_event_id: str | None = None,
+    classifier_input: str | None = None,
+    classifier_skip_reason: str | None = None,
 ) -> UUID:
-    """`display_text` is what staff lists and logs may show. It holds no personal data."""
+    """`display_text` is what staff lists and logs may show. It holds no personal data.
+
+    Raises PromiseBlocked for an offer of money, from our templates and from people alike.
+    """
+    if sender != "customer":
+        guard(text)
     message_id = uuid4()
     last = await connection.scalar(
         select(func.max(Message.seq)).where(Message.conversation_id == conversation.id)
@@ -43,6 +51,8 @@ async def add_message(
             template=template,
             body=keyring.seal(text.encode(), message_context(message_id)),
             display_text=display_text,
+            classifier_input=classifier_input,
+            classifier_skip_reason=classifier_skip_reason,
             client_event_id=client_event_id,
             outbox_id=outbox_id,
             delivery_state=delivery_state,

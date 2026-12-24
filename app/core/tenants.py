@@ -80,9 +80,12 @@ class Tenants:
         self._house = frozenset(keyring.credential_id(key) for key in house_keys)
 
     async def register(
-        self, api_key: SecretStr, source: Source, *, openers_enabled: bool = False
+        self, api_key: SecretStr, source: Source, *, openers_enabled: bool | None = None
     ) -> TenantContext:
-        """Create the tenant or return the existing one. Safe to call at the same time."""
+        """Create the tenant or return the existing one. Safe to call at the same time.
+
+        `openers_enabled` None keeps what is stored, which is off for a new tenant.
+        """
         credential_id = self._keyring.credential_id(api_key)
         if source is Source.EVAL and credential_id in self._house:
             raise TenantRefused("reserved_key")
@@ -121,11 +124,16 @@ class Tenants:
                     source=source,
                     mode="autonomous",
                     identity_policy="customer" if source is Source.PILOT else "shipment",
-                    openers_enabled=openers_enabled,
+                    openers_enabled=bool(openers_enabled),
                     created_at=now,
                     expires_at=expires,
                 )
-                .on_conflict_do_update(index_elements=["id"], set_={"expires_at": expires})
+                .on_conflict_do_update(
+                    index_elements=["id"],
+                    set_={"expires_at": expires}
+                    if openers_enabled is None
+                    else {"expires_at": expires, "openers_enabled": openers_enabled},
+                )
             )
             return await load_tenant(connection, self._keyring, tenant_id)
 

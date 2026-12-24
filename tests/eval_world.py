@@ -30,6 +30,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import JSONResponse
 
+from app.ai.classifier import build_classifier
+from app.ai.types import Classifier
 from app.clock import IST, to_ist
 from app.config import Settings
 from app.core.rules import SLOT_ENDS, Slot
@@ -183,7 +185,7 @@ class Hold:
 
 @dataclass(slots=True)
 class _Rule:
-    call: str  # read, reattempt or opt-out
+    call: str  # read, pincode, or the last part of a write's path
     skip: int
     saves: bool
     answer: tuple[int, dict[str, Any]] | None
@@ -202,8 +204,15 @@ class Sent:
 
 class JudgeWorld:
     def __init__(
-        self, database: URL, app_database: URL, clock: FakeClock | RunningClock, **settings: Any
+        self,
+        database: URL,
+        app_database: URL,
+        clock: FakeClock | RunningClock,
+        classifier: Classifier | None = None,
+        ai_transport: httpx.AsyncBaseTransport | None = None,
+        **settings: Any,
     ) -> None:
+        """`ai_transport` stands in for the internet below the real provider code."""
         self.clock = clock
         self.fake = create_fake_tms(clock, seeded=0)
         self.tms: FakeTms = self.fake.state.tms
@@ -221,6 +230,8 @@ class JudgeWorld:
             **settings,
         }
         self.settings = Settings(_env_file=None, app_env="test", **secret_settings(**values))
+        self.classifier = classifier
+        self.ai_transport = ai_transport
         self.fake.middleware("http")(self._meddle)
 
     @classmethod
@@ -249,11 +260,16 @@ class JudgeWorld:
             await world.engine.dispose()
 
     async def _boot(self) -> None:
+        if self.ai_transport is not None:  # a new process remembers no earlier call
+            self.classifier = build_classifier(
+                self.settings, self.clock, transport=self.ai_transport
+            )
         self.app = create_app(
             self.settings,
             clock=self.clock,
             web_dist=ROOT / "no-web-build",
             tms_transport=FakeTransport(self.fake),
+            classifier=self.classifier,
         )
         await self._stack.enter_async_context(self.app.router.lifespan_context(self.app))
         http = httpx.AsyncClient(transport=httpx.ASGITransport(self.app), base_url="http://test")
@@ -291,13 +307,17 @@ class JudgeWorld:
         city: str = "Testville",
         phone: str = "9000000001",
         name: str = "Sentinel Naam",
+        brand: str = "Example Brand",
+        payment_mode: str = "COD",
     ) -> str:
         """A failed delivery. `awb` gives it the number of a parcel under another key."""
         if key not in self.tms.tenants:
             self.tms.create_tenant(key)
         self.secrets |= {key, phone}
         owner = self.tms.tenants[key]
-        own: str = self.tms.add_ndr(owner, reason, language, name, phone, city=city)["awb"]
+        ndr = self.tms.add_ndr(owner, reason, language, name, phone, city=city, brand=brand)
+        own: str = ndr["awb"]
+        ndr["payment_mode"] = owner.shipments[own].payment_mode = payment_mode
         if awb is not None:
             parcel = owner.shipments.pop(own)
             parcel.ndr["awb"] = awb
@@ -321,6 +341,10 @@ class JudgeWorld:
             for call in self.tms.calls_log
             if call.awb == awb and "/shipments/" in call.path
         ]
+
+    def events(self, awb: str, key: str = KEY) -> list[str]:
+        """What the TMS did with this parcel after the failed delivery."""
+        return [entry["event"] for entry in self.parcel(awb, key).timeline[1:]]
 
     def keys(self, awb: str) -> list[str | None]:
         """The idempotency key of every booking request, in order."""
@@ -346,10 +370,12 @@ class JudgeWorld:
 
     async def _meddle(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         parts = request.url.path.strip("/").split("/")
-        if parts[:2] != ["v1", "shipments"]:
+        if parts[:2] not in (["v1", "shipments"], ["v1", "pincodes"]):
             return await call_next(request)
         action = parts[3] if request.method == "POST" else "read"
-        if action != "read":
+        if parts[1] == "pincodes":
+            action = "pincode"
+        if request.method == "POST":
             body = json.loads(await request.body())
             self.sent.append(Sent(parts[2], action, body, to_ist(self.clock.now())))
         rule = self._rule_for(action)

@@ -16,7 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.clock import Clock
 from app.core.events import record_event
 from app.core.locks import current_actor, lock_conversation, lock_shipment
-from app.core.rules import PayloadRefused, canonical_payload, parse_payload, why_not_now
+from app.core.rules import (
+    PayloadRefused,
+    canonical_payload,
+    is_unpaid_handover,
+    parse_payload,
+    why_not_now,
+)
 from app.core.tenants import load_brand_policy, load_tenant
 from app.crypto import Keyring
 from app.db.engine import short_transaction
@@ -163,6 +169,8 @@ async def _decide(
         return Refused("payload_invalid")
     if (expired := why_not_now(payload, now)) is not None:
         return Refused(expired)
+    if is_unpaid_handover(payload, case.payment_mode):
+        return Refused("not_paid")
     if await blocking_write(connection, shipment.id, case.id, action) is not None:
         return Refused("conflicting_write")
     facts = GateFacts(connection, shipment, conversation, case, proposal)

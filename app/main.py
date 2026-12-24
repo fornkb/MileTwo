@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 
+from app.ai.types import Classifier
 from app.api import eval_hooks, health, tms_hook
 from app.api.errors import handle_http_error, handle_validation_error
 from app.api.middleware import RequestBoundary
@@ -65,8 +66,9 @@ def create_app(
     clock: Clock | None = None,
     web_dist: Path = WEB_DIST,
     tms_transport: httpx.AsyncBaseTransport | None = None,
+    classifier: Classifier | None = None,
 ) -> FastAPI:
-    """Tests inject the clock and the TMS transport. A deployment uses neither."""
+    """Tests inject the clock, the TMS transport and a classifier. A deployment uses none."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -75,7 +77,13 @@ def create_app(
         services: Services | None = None
         worker: LeaderWorker | None = None
         if engine is not None:
-            services = Services.build(settings, engine, app.state.clock, transport=tms_transport)
+            services = Services.build(
+                settings,
+                engine,
+                app.state.clock,
+                transport=tms_transport,
+                classifier=classifier,
+            )
             pending_migration = settings.migrate_on_start and not await _migrate_before_traffic(
                 settings
             )

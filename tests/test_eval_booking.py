@@ -160,8 +160,8 @@ async def test_t16_a_refused_slot_is_corrected_with_a_new_key(world: JudgeWorld)
 
 @pytest.mark.parametrize(
     "words",
-    [["haan"], ["haan", "ok", "👍"], ["kal shaam", "nahi", "haan", "haan"]],
-    ids=["no-offer", "only-yes", "withdrawn-offer"],
+    [["haan"], ["👍"], ["kal shaam", "nahi", "haan", "haan"]],
+    ids=["no-offer", "only-a-thumb", "withdrawn-offer"],
 )
 async def test_a_yes_without_a_live_offer_books_nothing(
     world: JudgeWorld, words: list[str]
@@ -172,6 +172,18 @@ async def test_a_yes_without_a_live_offer_books_nothing(
         assert (await world.judge.say(conversation_id, text)).texts, text
     assert "reattempt" not in world.traffic(awb)
     assert await world.count(Outbox) == 0
+
+
+async def test_a_second_yes_books_only_what_the_first_one_was_shown(world: JudgeWorld) -> None:
+    """A yes to nothing gets a dated offer ("propose, don't ask"). Only that can be agreed to."""
+    awb = world.new_parcel()
+    conversation_id = (await world.judge.start(awb)).conversation_id
+    shown = await world.judge.say(conversation_id, "haan")
+    offered = shown.text.split("?")[0]  # the other slots are listed after the question
+    assert names(offered, 22, "evening"), shown.text
+    assert await world.count(Outbox) == 0
+    await world.judge.say(conversation_id, "ok")
+    assert world.booked(awb) == ("2026-12-22", "evening")
 
 
 async def test_an_old_offer_is_replaced_and_not_kept_beside_the_new_one(

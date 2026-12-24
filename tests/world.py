@@ -11,6 +11,7 @@ from pydantic import SecretStr
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.ai.types import Classifier
 from app.clock import Clock, ist_date
 from app.config import Settings
 from app.core.locks import lock_conversation, lock_shipment
@@ -75,6 +76,7 @@ class World:
         *,
         seeded: int = 0,
         calls_per_minute: int | None = 30,
+        classifier: Classifier | None = None,
         **settings: Any,
     ) -> "World":
         app = create_fake_tms(clock, seeded=seeded, calls_per_minute=calls_per_minute)
@@ -83,6 +85,7 @@ class World:
             engine,
             clock,
             transport=FakeTransport(app),
+            classifier=classifier,
         )
         assert services is not None
         return cls(engine, clock, app.state.tms, app, services)
@@ -111,10 +114,18 @@ class World:
             self.tms.create_tenant(key)
         return await self.services.tenants.register(SecretStr(key), source, openers_enabled=openers)
 
-    def new_ndr(self, tenant: TenantContext, *, phone: str = PHONE, name: str = "Test One") -> str:
+    def new_ndr(
+        self,
+        tenant: TenantContext,
+        *,
+        phone: str = PHONE,
+        name: str = "Test One",
+        reason: str = "CUSTOMER_NOT_REACHABLE",
+        **more: Any,
+    ) -> str:
         """A failed delivery on the TMS. Returns its AWB."""
         owner = self.tms.tenants[tenant.credential.key.get_secret_value()]
-        awb: str = self.tms.add_ndr(owner, "CUSTOMER_NOT_REACHABLE", "en", name, phone)["awb"]
+        awb: str = self.tms.add_ndr(owner, reason, "en", name, phone, **more)["awb"]
         return awb
 
     async def read(self, tenant: TenantContext, awb: str) -> UUID:

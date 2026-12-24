@@ -40,6 +40,7 @@ from app.tms.types import Action, NdrRow
 logger = logging.getLogger(__name__)
 
 FIRST_CONTACT_TARGET = timedelta(minutes=30)
+OPENER = "opener"  # the kind of the job
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +146,7 @@ async def activate_case(
 async def queue_openers(
     connection: AsyncConnection, tenant: TenantContext, cases: dict[UUID, UUID], now: datetime
 ) -> None:
-    """One opener per case, only where the tenant opted in. Phase 4 sends them."""
+    """One opener per case, only where the tenant opted in. app/agent/opening.py sends them."""
     if not tenant.openers_enabled or not cases:
         return
     silent = await suppressed_among(connection, list(cases))
@@ -153,7 +154,7 @@ async def queue_openers(
         if shipment_id not in silent:
             await add_job(
                 connection,
-                "opener",
+                OPENER,
                 tenant_id=tenant.id,
                 dedupe_key=str(case_id),
                 shipment_id=shipment_id,

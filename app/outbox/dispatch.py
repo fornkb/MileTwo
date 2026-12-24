@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.clock import Clock
 from app.core.events import record_event
 from app.core.locks import current_actor
-from app.core.rules import Payload, parse_payload, why_not_now
+from app.core.rules import AddressChange, Payload, parse_payload, why_not_now
 from app.core.tenants import TenantContext, load_brand_policy, load_tenant
 from app.crypto import Keyring
 from app.db.engine import short_transaction
@@ -54,9 +54,11 @@ from app.outbox.settle import (
 )
 from app.safety.suppression import is_suppressed, record_stop
 from app.tms.client import Slot, TmsClient
+from app.tms.pincodes import Pincodes
 from app.tms.types import Action, Failure, Lane, ShipmentView, TmsReadFailed, WriteResult
 
 _RECEIPT_MISMATCH = "RECEIPT_MISMATCH"
+NOT_SERVICEABLE = "NOT_SERVICEABLE"  # the TMS uses the same code
 _CORRECTABLE = frozenset({400, 422})
 
 
@@ -67,6 +69,7 @@ class Timing:
     # Kept back from every send, so an unclear reply can still be checked in time.
     read_reserve_seconds: float = 2.0
     pauses: tuple[float, ...] = (1.0, 2.0, 4.0)
+    pincode_reuse: timedelta = timedelta(minutes=5)  # older answers are asked again
     # How long after the last send a late effect is still possible.
     settle_after: timedelta = timedelta(seconds=30)
     max_passes: int = 10  # of the worker. A customer who keeps asking uses up none
@@ -134,6 +137,7 @@ class Dispatcher:
         *,
         text: OutcomeText,
         timing: Timing | None = None,
+        pincodes: Pincodes | None = None,
     ) -> None:
         self._engine = engine
         self._client = client
@@ -141,6 +145,7 @@ class Dispatcher:
         self._clock = clock
         self._timing = timing or Timing()
         self._text = text
+        self._pincodes = pincodes
 
     async def run(
         self, outbox_id: UUID, *, lane: Lane, seconds: float, leader: LeaseToken | None = None
@@ -278,6 +283,10 @@ class Dispatcher:
                 return await self._finish(work, Ending.FAILED, reason=reason)
             if reason is not None:
                 return _Again()  # keep checking, but do not use up a call slot
+        if isinstance(work.payload, AddressChange) and not work.ever_uncertain:
+            unserved = await self._check_pincode(work, work.payload.pincode)
+            if unserved is not None:
+                return unserved
         # The wait for a slot comes before the last checks. The request then leaves right
         # after them, so a STOP that arrives during the wait still prevents it.
         latest = work.deadline - self._timing.read_reserve_seconds - 0.5
@@ -323,6 +332,22 @@ class Dispatcher:
                 )
             return _Again(retry_after=exc.retry_after)
 
+    async def _check_pincode(self, work: _Work, pincode: str) -> Settlement | _Again | None:
+        """The offer was checked before it was shown. Hours can lie between that and the yes."""
+        if self._pincodes is None:
+            return None
+        try:
+            served = await self._pincodes.serviceable(
+                work.tenant,
+                pincode,
+                lane=work.lane,
+                deadline=work.deadline - self._timing.read_reserve_seconds,
+                within=self._timing.pincode_reuse,
+            )
+        except TmsReadFailed as exc:
+            return _Again(retry_after=exc.retry_after)
+        return None if served else await self._finish(work, Ending.FAILED, reason=NOT_SERVICEABLE)
+
     async def _judge(self, work: _Work, view: ShipmentView) -> Settlement | _Again | None:
         """An earlier request may have worked. None means: not applied, a resend is allowed."""
         verdict = compare(work.action, work.payload, work.baseline or {}, view, self._digest(work))
@@ -367,7 +392,7 @@ class Dispatcher:
                     )
                     return Settlement(Ending.CANCELLED, reason)
                 if not work.ever_uncertain and view is not None:
-                    blocked = why_not_eligible(work.action, view)
+                    blocked = why_not_eligible(work.action, work.payload, view)
                     if blocked is not None:
                         await self._settle(
                             connection, locked, Ending.REVIEW, work.payload, reason=blocked

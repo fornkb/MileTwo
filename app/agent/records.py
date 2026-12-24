@@ -1,0 +1,141 @@
+"""Small reads and writes that every part of a chat shares. Callers hold the locks."""
+
+from datetime import date, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Row, select, update
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from app.agent.steps import Draft
+from app.agent.wording import Said
+from app.core.events import record_event
+from app.core.messages import add_message, message_context
+from app.core.rules import Payload, Slot, parse_payload
+from app.crypto import Keyring
+from app.db.models import Conversation, Outbox
+from app.outbox.enqueue import FINAL_ACTIONS
+from app.tms.types import Action
+
+
+async def speak(
+    connection: AsyncConnection,
+    keyring: Keyring,
+    chat: Row[Any],
+    kind: str,
+    template: str,
+    said: Said,
+    now: datetime,
+    *,
+    delivery_state: str = "delivered",
+) -> UUID:
+    return await add_message(
+        connection,
+        keyring,
+        chat,
+        sender="ai",
+        kind=kind,
+        template=template,
+        text=said.text,
+        display_text=said.shown,
+        delivery_state=delivery_state,
+        now=now,
+    )
+
+
+async def note(
+    connection: AsyncConnection,
+    event: str,
+    chat: Row[Any],
+    now: datetime,
+    *,
+    actor: str = "ai",
+    **data: Any,
+) -> None:
+    await record_event(
+        connection,
+        event,
+        tenant_id=chat.tenant_id,
+        shipment_id=chat.shipment_id,
+        case_id=chat.case_id,
+        conversation_id=chat.id,
+        actor=actor,
+        at=now,
+        turn=chat.turns,
+        **data,
+    )
+
+
+async def remember(
+    connection: AsyncConnection, chat: Row[Any], now: datetime, **values: Any
+) -> None:
+    """What the next turn has to know. The reason and the unclear count end with each answer."""
+    cleared = {"unresolved_reason": None, "unclear_turns": 0}
+    await connection.execute(
+        update(Conversation)
+        .where(Conversation.id == chat.id)
+        .values(**{**cleared, **values}, version=Conversation.version + 1, updated_at=now)
+    )
+
+
+def read_message(keyring: Keyring, message: Row[Any]) -> str:
+    return keyring.open(message.body, message_context(message.id)).decode()
+
+
+async def proven_writes(connection: AsyncConnection, case_id: UUID) -> list[Row[Any]]:
+    """Every change of this failed delivery that the TMS confirmed."""
+    rows = await connection.execute(
+        select(Outbox).where(
+            Outbox.case_id == case_id,
+            Outbox.action != Action.OPT_OUT,
+            Outbox.state == "SUCCEEDED",
+        )
+    )
+    return list(rows)
+
+
+def final_write(proven: list[Row[Any]]) -> Row[Any] | None:
+    """The booking or the return. After it the case is finished."""
+    return next((write for write in proven if write.action in FINAL_ACTIONS), None)
+
+
+def payload_of(keyring: Keyring, write: Row[Any] | None) -> Payload | None:
+    if write is None or write.action == Action.OPT_OUT:
+        return None
+    raw = keyring.open(write.payload, f"outbox.payload:{write.id}")
+    return parse_payload(Action(write.action), raw)
+
+
+# --- The draft holds address parts, so it is stored encrypted
+
+
+def seal_draft(keyring: Keyring, conversation_id: UUID, draft: Draft) -> bytes | None:
+    if draft == Draft():
+        return None
+    value = {
+        "day": draft.day.isoformat() if draft.day else None,
+        "slot": draft.slot,
+        "note": draft.note,
+        "house": draft.house,
+        "landmark": draft.landmark,
+        "city": draft.city,
+        "pincode": draft.pincode,
+        "refused_pins": draft.refused_pins,
+    }
+    return keyring.seal_json(value, f"conversations.draft:{conversation_id}")
+
+
+def open_draft(keyring: Keyring, chat: Row[Any]) -> Draft:
+    if chat.draft is None:
+        return Draft()
+    value = keyring.open_json(chat.draft, f"conversations.draft:{chat.id}")
+    return Draft(
+        day=date.fromisoformat(value["day"]) if value["day"] else None,
+        slot=Slot(value["slot"]) if value["slot"] else None,
+        note=value["note"],
+        house=value.get("house"),
+        landmark=value.get("landmark"),
+        city=value.get("city"),
+        pincode=value.get("pincode"),
+        refused_pins=value.get("refused_pins", 0),
+    )

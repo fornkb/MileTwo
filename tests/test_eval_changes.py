@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from sqlalchemy.engine import URL
 
+from app.agent.records import speak
 from app.db.models import Message, Outbox, Tenant, TmsCredential
 from fake_tms.faults import Fault
 from tests.eval_world import JudgeWorld, names
@@ -110,6 +111,36 @@ async def test_a_message_that_changes_nothing_joins_the_unsent_booking(
     receipt = await world.say_until_known(conversation_id, words)
     assert names(receipt.text, 22, "evening"), "one receipt, not two"
     assert world.bookings(awb) == 1
+
+
+@pytest.mark.parametrize("words", ["nahi mat aana", "nahi, parso subah"])
+async def test_the_worker_cannot_send_again_between_a_no_and_our_answer(
+    world: JudgeWorld, monkeypatch: pytest.MonkeyPatch, words: str
+) -> None:
+    """The refusal is stored, the answer is not worked out yet, and the worker's turn comes."""
+    awb = world.new_parcel()
+    conversation_id = await world.offered(awb)
+    world.tms.faults.next("read", None, *[LOST] * 40)
+    world.tms.faults.next("write", LOST)
+    assert (await world.judge.say(conversation_id, "haan")).status == 503
+    world.tms.faults._queue.clear()
+
+    store, passes = world.app.state.services.agent._store, 0
+    look = store.look
+
+    async def after_the_worker(turn: Any) -> Any:
+        nonlocal passes
+        while passes < 3:
+            passes += 1
+            await world.work()
+        return await look(turn)
+
+    monkeypatch.setattr(store, "look", after_the_worker)
+    reply = await world.say_until_known(conversation_id, words)
+    assert passes == 3
+    assert len(world.keys(awb)) == 1, "only the request that got lost"
+    assert world.bookings(awb) == 0
+    assert len(reply.texts) == 1
 
 
 async def test_a_no_cannot_take_back_a_booking_that_may_have_landed(world: JudgeWorld) -> None:
@@ -256,19 +287,20 @@ async def test_a_question_about_a_discount_keeps_the_offer(world: JudgeWorld) ->
     assert world.booked(awb) == ("2026-12-22", "evening")
 
 
-async def test_a_yes_sent_while_the_offer_is_being_stored_books_nothing(database: URL) -> None:
+async def test_a_yes_sent_while_the_offer_is_being_stored_books_nothing(
+    database: URL, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async with JudgeWorld.running(database, live=True) as world:
         awb = world.new_parcel()
         conversation_id = (await world.judge.start(awb)).conversation_id
-        store = world.app.state.services.agent._store
-        speak, storing, go_on = store._speak, asyncio.Event(), asyncio.Event()
+        storing, go_on = asyncio.Event(), asyncio.Event()
 
         async def slow(*args: Any, **kwargs: Any) -> Any:
             storing.set()
             await go_on.wait()
             return await speak(*args, **kwargs)
 
-        store._speak = slow
+        monkeypatch.setattr("app.agent.store.speak", slow)
         first = asyncio.create_task(world.judge.say(conversation_id, "kal shaam"))
         await asyncio.wait_for(storing.wait(), 5)
         early = asyncio.create_task(world.judge.say(conversation_id, "haan"))

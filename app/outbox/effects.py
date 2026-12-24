@@ -11,7 +11,7 @@ from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 
-from app.core.rules import AddressChange, Payload, Reattempt
+from app.core.rules import AddressChange, Payload, Reattempt, is_unpaid_handover
 from app.crypto import canonical_json
 from app.tms.types import Action, Address, ShipmentState, ShipmentView
 
@@ -46,14 +46,16 @@ def snapshot(view: ShipmentView, digest: Digest) -> dict[str, Any]:
     }
 
 
-def why_not_eligible(action: Action, view: ShipmentView) -> str | None:
-    """A reason code when the TMS already shows this parcel as handled."""
+def why_not_eligible(action: Action, payload: Payload, view: ShipmentView) -> str | None:
+    """A reason code when the TMS shows that this action does not fit the parcel any more."""
     if view.opted_out:
         return "opted_out"
     if view.status != _WAITING:
         return "not_waiting"
     if action is Action.PAYMENT_MODE and view.payment_mode != "COD":
         return "already_prepaid"
+    if is_unpaid_handover(payload, view.payment_mode):
+        return "not_paid"
     return None
 
 

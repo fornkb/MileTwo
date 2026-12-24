@@ -4,14 +4,17 @@
                  |                                      ^                  |
                  +-> suppress, acknowledge once         +-- chat changed --+
 
+"Decide" may need one fact from outside: whether a pincode is served, or how a model reads a
+masked message that the rules could not place. Then it decides once more with that fact.
+
 Rules:
 - STOP is checked first and never waits for the queue or for a running write.
 - A decision is made outside any transaction, on a snapshot. It is applied only if the chat
   still has the version of that snapshot. Otherwise we look again.
 - A confirmed write is sent at once and answered only when the TMS proved it. Everything,
   waiting included, fits into one time budget that starts when the message arrives.
-- If the truth is still unknown then, the caller gets `NotSettled`, never a guess. Any later
-  message joins the same write.
+- If the truth is still unknown then, a judge gets `NotSettled`, never a guess, and our own
+  chats say once that we are confirming it. Any later message joins the same write.
 """
 
 import asyncio
@@ -19,36 +22,55 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.agent.buttons import BUTTONS
 from app.agent.gate import STALE, still_the_same_chat
+from app.agent.guess import from_model, worth_asking
+from app.agent.opening import Openings
 from app.agent.policy import (
+    action_of,
+    after_change,
+    after_pincode,
+    asked_by,
+    asked_for,
+    contradicts,
+    decide,
+    known_day,
+    reoffer,
+    says_more,
+)
+from app.agent.states import State
+from app.agent.steps import (
     Book,
+    CheckPincode,
     NewOffer,
     Reply,
     ShowOutcome,
     Silence,
-    contradicts,
-    decide,
-    reoffer,
+    Situation,
 )
-from app.agent.states import State
 from app.agent.store import ChatStore, Turn, View
+from app.ai.types import Classifier, SafeInput
 from app.clock import Clock
-from app.core.tenants import TenantContext, Tenants
+from app.core.rules import Payload, Reattempt
+from app.core.tenants import Source, TenantContext, Tenants
 from app.crypto import Keyring
 from app.db.engine import repeat_lost_races
+from app.language.address import Asked, find_address
 from app.language.types import Understood
 from app.language.understand import understand
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
 from app.outbox.enqueue import Confirmation, Enqueued, Refused, enqueue_confirmed
-from app.outbox.settle import take_outcome
+from app.outbox.settle import drop_outcome, take_outcome
 from app.tms.client import TmsClient
 from app.tms.limiter import UnknownCredential
+from app.tms.pincodes import Pincodes
 from app.tms.types import Failure, Lane, TmsReadFailed
 
 logger = logging.getLogger(__name__)
@@ -57,6 +79,8 @@ START_SECONDS = 25.0  # three tries of a slow read
 RETRY_SOON_SECONDS = 5.0
 # With less time than this a pass could only read nothing and count as a failed try.
 _WORTH_TRYING_SECONDS = 1.0
+# Kept back from a lookup or a model, so that there is still time to answer.
+_KEEP_SECONDS = 2.0
 _MAX_LOOKS = 6
 _TIME_IS_OVER = frozenset({"date_past", "slot_over", "date_too_far", "sunday"})
 _NOT_OURS_TO_ANSWER = frozenset({"suppressed", "not_owner", "paused", "tenant_expired"})
@@ -90,6 +114,50 @@ class NotSettled(Exception):
 class Started:
     conversation_id: UUID
     texts: list[str]
+
+
+@dataclass(slots=True)
+class _Words:
+    """What the customer sent. The same text can mean more once we know what we asked."""
+
+    text: str = field(repr=False)
+    pressed: Understood | None = None  # a button has a fixed meaning
+    offer_id: UUID | None = None  # the offer beside that button
+    guess: Understood | None = None  # a model's reading, asked for at most once
+    asked: bool = False
+
+    def read(self, view: View) -> Understood:
+        if self.pressed is not None:
+            offer = view.chat.offer
+            stale = self.offer_id is not None and (offer is None or offer.id != self.offer_id)
+            return Understood(empty=True) if self.pressed.yes and stale else self.pressed
+        chat = view.chat
+        payload = chat.offer.payload if chat.offer is not None else view.writing
+        return self._hear(asked_for(chat), payload)
+
+    def refuse(self, writing: Payload, question: str | None, received: datetime) -> bool:
+        """Do they speak against a write that is still open? Asked while they are stored."""
+        heard = self.pressed or self._hear(asked_by(question), writing)
+        return contradicts(writing, heard, received)
+
+    def _hear(self, asked: Asked | None, payload: Payload | None) -> Understood:
+        found = find_address(self.text, asked=asked)
+        offered = action_of(payload) if payload is not None else None
+        whole = understand(self.text, offered=offered)
+        if found.parts is None:
+            return whole
+        rest = understand(found.rest, offered=offered)
+        # A clear STOP was handled before this. A doubtful one must not get lost in an address.
+        doubtful = whole.maybe_stop or rest.maybe_stop or rest.stop
+        return replace(rest, address=found.parts, empty=False, stop=False, maybe_stop=doubtful)
+
+
+@dataclass(frozen=True, slots=True)
+class _Told:
+    """What a write came to. `open` means that our own chat has to wait for the result."""
+
+    texts: list[str]
+    open: bool = False
 
 
 @dataclass(eq=False, slots=True)
@@ -140,6 +208,9 @@ class Orchestrator:
         tenants: Tenants,
         dispatcher: Dispatcher,
         store: ChatStore,
+        openings: Openings,
+        pincodes: Pincodes,
+        classifier: Classifier | None,
         *,
         budget_seconds: float,
     ) -> None:
@@ -150,6 +221,9 @@ class Orchestrator:
         self._tenants = tenants
         self._dispatcher = dispatcher
         self._store = store
+        self._openings = openings
+        self._pincodes = pincodes
+        self._classifier = classifier
         self._budget = budget_seconds
         self._queue = TurnQueue()
 
@@ -173,7 +247,7 @@ class Orchestrator:
             raise TmsUnavailable(error.retry_after) from None
         if not rows:
             raise UnknownParcel
-        opened = await self._store.open_chat(tenant, awb, rows, deadline=deadline)
+        opened = await self._openings.open_chat(tenant, awb, rows, deadline=deadline)
         texts = opened.texts
         if opened.outcome is not None:
             told = await take_outcome(self._engine, self._keyring, self._clock, opened.outcome)
@@ -197,27 +271,60 @@ class Orchestrator:
         `client_event_id` marks a delivery that may be a repeat. Without it, the same text
         again is a new message, because customers do say yes twice.
         """
+        return await self._take(
+            conversation_id, _Words(text), understand(text), source, client_event_id, by="rules"
+        )
+
+    async def press(
+        self,
+        conversation_id: UUID,
+        button: str,
+        *,
+        source: str,
+        offer_id: UUID | None = None,
+        client_event_id: str | None = None,
+    ) -> list[str]:
+        """A tap goes the same way as a message. `offer_id` is the offer beside a yes button."""
+        chosen = BUTTONS[button]
+        words = _Words(chosen.label, pressed=chosen.means, offer_id=offer_id)
+        return await self._take(
+            conversation_id, words, chosen.means, source, client_event_id, by="buttons"
+        )
+
+    async def _take(
+        self,
+        conversation_id: UUID,
+        words: _Words,
+        heard: Understood,
+        source: str,
+        client_event_id: str | None,
+        *,
+        by: str,
+    ) -> list[str]:
         received = self._clock.now()
         deadline = self._clock.monotonic() + self._budget
-        heard = understand(text)
         if heard.stop:
-            return await self._stop(conversation_id, text, heard, source, client_event_id, deadline)
+            return await self._stop(
+                conversation_id, words.text, heard, source, client_event_id, deadline, by
+            )
         async with self._queue.place(conversation_id, self._budget) as ahead:
             turn = await self._store.accept(
                 conversation_id,
                 source,
-                text,
+                words.text,
                 heard,
                 client_event_id=client_event_id,
                 ahead=ahead,
                 received=received,
                 deadline=deadline,
+                by=by,
+                refuses=words.refuse,
             )
             if turn.silent:
                 return []
             if turn.repeats is not None:
-                return await self._answer_again(turn, heard)
-            return await self._answer(turn, heard)
+                return await self._answer_again(turn, words)
+            return await self._answer(turn, words)
 
     async def _stop(
         self,
@@ -227,6 +334,7 @@ class Orchestrator:
         source: str,
         client_event_id: str | None,
         deadline: float,
+        by: str,
     ) -> list[str]:
         """Silence is already stored when we call the TMS, so its trouble changes nothing here."""
         taken = await self._store.take_stop(
@@ -236,6 +344,7 @@ class Orchestrator:
             heard,
             client_event_id=client_event_id,
             deadline=deadline,
+            by=by,
         )
         if taken.opt_out_id is not None and self._time_left(deadline) > 0:
             try:
@@ -250,41 +359,49 @@ class Orchestrator:
         acknowledgement = await self._store.take_acknowledgement(taken.turn)
         return [acknowledgement] if acknowledgement else []
 
-    async def _answer(self, turn: Turn, heard: Understood) -> list[str]:
+    async def _answer(self, turn: Turn, words: _Words) -> list[str]:
         told: list[str] = []
         taken_back = False
         for _ in range(_MAX_LOOKS):
             view = await self._store.look(turn)
             if view is None:
                 return []
-            if view.write is not None:
+            heard = words.read(view)
+            if view.write is not None and view.writing is not None:
                 # A write is running, or it ended while nobody was listening.
-                if (
-                    view.writing is not None
-                    and contradicts(view.writing, heard, turn.received)
-                    and await self._store.take_back(turn, view.write)
+                if contradicts(view.writing, heard, turn.received) and await self._store.take_back(
+                    turn, view.write
                 ):
                     taken_back = True
                     continue
-                outcome = await self._finish(turn, view.write)
-                if outcome is None:
-                    continue  # no news: we must be silent, or the customer had refused it
-                told = [outcome]
-                if not _says_something_new(heard):
-                    return told
+                news = await self._finish(turn, view.write)
+                if news is None:
+                    continue  # we must be silent, or the customer had refused it
+                if news.open:
+                    return news.texts
+                told = news.texts
+                if not says_more(view.writing, heard, turn.received):
+                    return told + await self._next_question(turn, view.writing, news)
                 continue
             view = replace(view, chat=replace(view.chat, taken_back=taken_back))
-            replies = await self._act(turn, view, heard, told)
+            replies = await self._act(turn, view, words, heard, told)
             if replies is not None:
                 return replies
         raise NotSettled
 
     async def _act(
-        self, turn: Turn, view: View, heard: Understood, told: list[str]
+        self, turn: Turn, view: View, words: _Words, heard: Understood, told: list[str]
     ) -> list[str] | None:
         """All replies of this turn. None: the chat changed under us, so look again."""
-        now = self._clock.now()
-        step = decide(view.chat, heard, saw=turn.saw, received=turn.received, now=now)
+        chat, now, via = view.chat, self._clock.now(), "rules"
+        step = decide(chat, heard, saw=turn.saw, received=turn.received, now=now)
+        if worth_asking(chat, heard, step):
+            guess = await self._ask_model(turn, chat, words, heard)
+            if guess is not None:
+                via = "ai"
+                step = decide(chat, guess, saw=turn.saw, received=turn.received, now=now)
+        if isinstance(step, CheckPincode):
+            step = await self._check_pincode(turn, chat, step)
         if isinstance(step, Silence):
             return told
         if isinstance(step, ShowOutcome):
@@ -292,8 +409,35 @@ class Orchestrator:
         if isinstance(step, Book):
             booked = await self._book(turn, view, step)
             return None if booked is None else told + booked
-        text = await self._store.apply(turn, view.chat, step)
+        text = await self._store.apply(turn, chat, step, via=via)
         return None if text is None else [*told, text]
+
+    async def _ask_model(
+        self, turn: Turn, chat: Situation, words: _Words, heard: Understood
+    ) -> Understood | None:
+        """One question to a model, with the masked copy only. None: the rules' answer stands."""
+        if words.asked or turn.outbound is None or self._classifier is None:
+            return words.guess
+        words.asked = True
+        safe = SafeInput(chat.last_question or "none", chat.state.value, turn.outbound)
+        answer = await self._classifier.classify(safe, turn.deadline - _KEEP_SECONDS)
+        await self._store.record_calls(turn, answer.calls)
+        if answer.result is not None:
+            words.guess = from_model(answer.result, heard, known_day(chat))
+        return words.guess
+
+    async def _check_pincode(
+        self, turn: Turn, chat: Situation, step: CheckPincode
+    ) -> Reply | NewOffer:
+        tenant = await self._tenants.load(turn.tenant_id)
+        served: bool | None
+        try:
+            served = await self._pincodes.serviceable(
+                tenant, step.draft.pincode or "", deadline=turn.deadline - _KEEP_SECONDS
+            )
+        except TmsReadFailed:
+            served = None
+        return after_pincode(chat, step.draft, served)
 
     async def _repeat_outcome(self, view: View) -> list[str]:
         assert view.outcome is not None  # noqa: S101 - `finished` was read together with it
@@ -317,19 +461,34 @@ class Orchestrator:
 
         answer = await repeat_lost_races(self._clock, turn.deadline, once)
         if isinstance(answer, Enqueued):
-            text = await self._finish(turn, answer.outbox_id)
-            return [text] if text else []
+            news = await self._finish(turn, answer.outbox_id)
+            if news is None:
+                return []
+            return news.texts + await self._next_question(turn, step.offer.payload, news)
         if answer.reason in _NOT_OURS_TO_ANSWER:
             return []
         if answer.reason in STALE:
             return None
         other: Reply | NewOffer = Reply("handover", State.NEEDS_HUMAN, answer.reason)
-        if answer.reason in _TIME_IS_OVER:
+        if answer.reason in _TIME_IS_OVER and isinstance(step.offer.payload, Reattempt):
             other = reoffer(view.chat, step.offer.payload, self._clock.now())
         said = await self._store.apply(turn, view.chat, other)
         return None if said is None else [said]
 
-    async def _finish(self, turn: Turn, write: UUID) -> str | None:
+    async def _next_question(self, turn: Turn, changed: Payload, news: _Told) -> list[str]:
+        """After a new address or payment mode, the delivery itself still needs a yes."""
+        if news.open or isinstance(changed, Reattempt):
+            return []
+        view = await self._store.look(turn)
+        if view is None or view.write is not None or action_of(changed) not in view.chat.done:
+            return []
+        step = after_change(view.chat, changed, self._clock.now())
+        if step is None:
+            return []
+        text = await self._store.apply(turn, view.chat, step)
+        return [text] if text else []
+
+    async def _finish(self, turn: Turn, write: UUID) -> _Told | None:
         """Work on the write until it is proven, then take its one message.
 
         None: there is nothing to tell. The time budget is the same one the message came with.
@@ -340,23 +499,34 @@ class Orchestrator:
         else:
             done = await self._dispatcher.status(write)
         if done.resolved:
-            return await take_outcome(self._engine, self._keyring, self._clock, write)
+            text = await take_outcome(self._engine, self._keyring, self._clock, write)
+            return _Told([text]) if text else None
         if not await self._store.may_speak(turn):
             return None
-        raise NotSettled(done.tms_wait)
+        if turn.source is Source.EVAL:
+            raise NotSettled(done.tms_wait)
+        text = await self._store.say_confirming(turn, write)
+        return _Told([text] if text else [], open=True)
 
-    async def _answer_again(self, turn: Turn, heard: Understood) -> list[str]:
+    async def deliver_news(self) -> int:
+        """Bring results to our own chats when the worker proved them later."""
+        waiting = await self._store.untold()
+        for item in waiting:
+            view = await self._store.look(item.turn)
+            text = await take_outcome(self._engine, self._keyring, self._clock, item.write)
+            if text is None:
+                await drop_outcome(self._engine, item.write)
+            elif view is not None and view.writing is not None:
+                await self._next_question(item.turn, view.writing, _Told([text]))
+        return len(waiting)
+
+    async def _answer_again(self, turn: Turn, words: _Words) -> list[str]:
         """The same delivery twice. Never repeat an answer that a later turn made stale."""
         assert turn.repeats is not None  # noqa: S101 - checked by the caller
         if turn.repeats != turn.number:
             return []
         said = await self._store.said_in(turn, turn.repeats)
-        return said or await self._answer(turn, heard)
+        return said or await self._answer(turn, words)
 
     def _time_left(self, deadline: float) -> float:
         return deadline - self._clock.monotonic()
-
-
-def _says_something_new(heard: Understood) -> bool:
-    """Is there more in it than a yes, a nudge or a retry of the message that started a write?"""
-    return heard.names_time or heard.no or heard.want is not None or heard.note is not None

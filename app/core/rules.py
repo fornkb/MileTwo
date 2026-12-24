@@ -30,6 +30,10 @@ class Slot(StrEnum):
 SLOT_ENDS = {Slot.MORNING: time(12), Slot.AFTERNOON: time(16), Slot.EVENING: time(20)}
 
 
+# Allowed only when the order is already paid, because nobody at the gate can pay cash.
+SECURITY_NOTE = "LEAVE WITH SECURITY"
+
+
 class PayloadRefused(ValueError):
     """The payload does not have the exact shape of its action. Carries no values."""
 
@@ -91,6 +95,12 @@ def parse_payload(action: Action, raw: bytes) -> Payload:
 def canonical_payload(payload: Payload) -> bytes:
     """The exact bytes that are shown for confirmation, digested, stored and sent."""
     return canonical_json(payload.model_dump(mode="json"))
+
+
+def is_unpaid_handover(payload: Payload, payment_mode: str) -> bool:
+    """A link that was sent is no payment, so only PREPAID counts (E7)."""
+    leaves_it = isinstance(payload, Reattempt) and payload.note == SECURITY_NOTE
+    return leaves_it and payment_mode != "PREPAID"
 
 
 def why_not_now(payload: Payload, now: datetime) -> str | None:

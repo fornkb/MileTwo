@@ -252,3 +252,17 @@ async def take_outcome(
                 code=message.template,
             )
         return keyring.open(message.body, message_context(message.id)).decode()
+
+
+async def drop_outcome(engine: AsyncEngine, outbox_id: UUID) -> None:
+    """The customer may not get this result any more, for example after a STOP elsewhere."""
+    async with short_transaction(engine) as connection:
+        await connection.execute(
+            update(Message)
+            .where(
+                Message.outbox_id == outbox_id,
+                Message.kind == "outcome",
+                Message.delivery_state == "queued",
+            )
+            .values(delivery_state="cancelled")
+        )

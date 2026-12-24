@@ -5,23 +5,32 @@ checks, and stores no customer data at all.
 """
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Self
 
 import httpx
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.agent.desk import Desk
+from app.agent.opening import Openings
 from app.agent.orchestrator import Orchestrator
 from app.agent.store import ChatStore
 from app.agent.wording import outcome_text, reminder_text
+from app.ai.classifier import FreeClassifier, build_classifier
+from app.ai.types import Classifier
 from app.clock import Clock
 from app.config import Settings
 from app.core.tenants import Source, TenantContext, Tenants
 from app.crypto import Keyring
+from app.db.engine import short_transaction
 from app.db.lease import LeaseToken
+from app.db.models import TurnUsage
+from app.ingest.cases import OPENER
 from app.ingest.evidence import EvidenceCheck
 from app.ingest.hints import REREAD, Hints
 from app.ingest.scan import Scanner
+from app.jobs.quiet import QuietHours
 from app.jobs.runner import JobRunner
 from app.jobs.silence import HANDOVER, REMINDER, SilenceJobs
 from app.outbox.dispatch import Dispatcher
@@ -47,9 +56,13 @@ class Services:
     scanner: Scanner
     hints: Hints
     pincodes: Pincodes
+    classifier: Classifier | None
     jobs: JobRunner
     agent: Orchestrator
+    desk: Desk
+    started_at: datetime
     pilot: TenantContext | None = None
+    ai_use_known: bool = False
 
     @classmethod
     def build(
@@ -59,7 +72,9 @@ class Services:
         clock: Clock,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        classifier: Classifier | None = None,
     ) -> Self | None:
+        """`transport` and `classifier` are replaced in tests, so no test calls the outside."""
         keyring = Keyring.from_settings(settings)
         if keyring is None:
             return None
@@ -70,21 +85,34 @@ class Services:
         client = TmsClient(http, TmsLimiter(engine, clock), clock)
         house = [settings.tms_api_key] if settings.tms_api_key is not None else []
         tenants = Tenants(engine, keyring, clock, house_keys=house)
-        dispatcher = Dispatcher(engine, client, keyring, clock, text=outcome_text)
+        pincodes = Pincodes(engine, client, keyring, clock)
+        dispatcher = Dispatcher(
+            engine, client, keyring, clock, text=outcome_text, pincodes=pincodes
+        )
         hints = Hints(engine, client, tenants, keyring, clock)
+        quiet = QuietHours.parse(settings.quiet_hours)
         silence = SilenceJobs(
             engine,
             keyring,
             clock,
             handover_after=timedelta(minutes=settings.handover_after_minutes),
             text=reminder_text,
+            quiet=quiet,
         )
+        openings = Openings(
+            engine,
+            keyring,
+            clock,
+            remind_after=timedelta(minutes=settings.reminder_after_minutes),
+            quiet=quiet,
+        )
+        model = (classifier or build_classifier(settings, clock)) if settings.ai_enabled else None
         store = ChatStore(
             engine,
             keyring,
             clock,
             ops_contact=settings.ops_contact,
-            remind_after=timedelta(minutes=settings.reminder_after_minutes),
+            ai_enabled=model is not None,
         )
         evidence = EvidenceCheck(engine, client, tenants, keyring, clock)
         return cls(
@@ -92,6 +120,7 @@ class Services:
             engine=engine,
             keyring=keyring,
             clock=clock,
+            started_at=clock.now(),
             http=http,
             client=client,
             tenants=tenants,
@@ -105,11 +134,13 @@ class Services:
                 full_sweep_every=timedelta(minutes=settings.tms_full_sweep_minutes),
             ),
             hints=hints,
-            pincodes=Pincodes(engine, client, keyring, clock),
+            pincodes=pincodes,
+            classifier=model,
             jobs=JobRunner(
                 engine,
                 clock,
                 {
+                    OPENER: openings.send,
                     REREAD: hints.reread,
                     "verify_failure": evidence.verify,
                     REMINDER: silence.remind,
@@ -125,14 +156,22 @@ class Services:
                 tenants,
                 dispatcher,
                 store,
+                openings,
+                pincodes,
+                model,
                 budget_seconds=settings.write_budget_seconds,
             ),
+            desk=Desk(engine, keyring, clock),
         )
 
     async def pilot_tenant(self) -> TenantContext | None:
         """Our own tenant, or None when TMS_API_KEY is not set."""
         if self.pilot is None and self.settings.tms_api_key is not None:
-            self.pilot = await self.tenants.register(self.settings.tms_api_key, Source.PILOT)
+            self.pilot = await self.tenants.register(
+                self.settings.tms_api_key,
+                Source.PILOT,
+                openers_enabled=self.settings.openers_enabled,
+            )
         return self.pilot
 
     def duties(self) -> list[Duty]:
@@ -144,14 +183,42 @@ class Services:
 
     async def close(self) -> None:
         await self.http.aclose()
+        if isinstance(self.classifier, FreeClassifier):
+            await self.classifier.aclose()
 
     async def _writes(self, leader: LeaseToken) -> float:
-        if await self.reconciler.run_due(leader):
+        busy = await self.reconciler.run_due(leader)
+        busy += await self.agent.deliver_news()
+        if busy:
             return 5
         await self.reconciler.sample_drift(leader)
         return 60
 
+    async def _recall_ai_use(self) -> None:
+        """The daily caps of the free providers hold across restarts.
+
+        This runs while messages already come in. Our own calls are counted as they happen, so
+        only those from before our start are missing.
+        """
+        if isinstance(self.classifier, FreeClassifier):
+            since = self.clock.now() - timedelta(days=1)
+            async with short_transaction(self.engine) as connection:
+                rows = await connection.execute(
+                    select(TurnUsage.provider, func.count())
+                    .where(
+                        TurnUsage.provider.is_not(None),
+                        TurnUsage.at > since,
+                        TurnUsage.at < self.started_at,
+                    )
+                    .group_by(TurnUsage.provider)
+                )
+                for provider, used in rows:
+                    self.classifier.seed(str(provider), used)
+        self.ai_use_known = True
+
     async def _jobs(self, leader: LeaseToken) -> float:
+        if not self.ai_use_known:
+            await self._recall_ai_use()
         return 0 if await self.jobs.run_due(leader) else 15
 
     async def _scan(self, leader: LeaseToken) -> float:

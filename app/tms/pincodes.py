@@ -39,8 +39,9 @@ class Pincodes:
         *,
         lane: Lane = Lane.INTERACTIVE,
         deadline: float | None = None,
+        within: timedelta = KEEP,
     ) -> bool:
-        """Raises TmsReadFailed when we could not find out."""
+        """Raises TmsReadFailed when we could not find out. `within`: how old an answer may be."""
         if not _PINCODE.fullmatch(pincode):
             return False
         digest = self._keyring.payload_digest(tenant.id, "pincode", pincode.encode())
@@ -49,7 +50,7 @@ class Pincodes:
                 select(PincodeCheck.serviceable).where(
                     PincodeCheck.tenant_id == tenant.id,
                     PincodeCheck.pin_digest == digest,
-                    PincodeCheck.checked_at > self._clock.now() - KEEP,
+                    PincodeCheck.checked_at > self._clock.now() - within,
                 )
             )
         if known is not None:

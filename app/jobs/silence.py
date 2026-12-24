@@ -16,18 +16,21 @@ from app.clock import Clock
 from app.core.events import record_event
 from app.core.locks import lock_conversation, lock_shipment
 from app.core.messages import add_message
-from app.core.tenants import load_tenant
+from app.core.tenants import Source, load_brand_policy, load_tenant
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.lease import LeaseToken, assert_fence
 from app.db.models import Case, Conversation, Job, Message
+from app.jobs.quiet import QuietHours
 from app.jobs.store import add_job, finish_job, postpone_job
+from app.language.types import Language
 from app.safety.suppression import is_suppressed
 
 REMINDER, HANDOVER = "reminder", "handover"
-_PAUSE_RECHECK = timedelta(minutes=15)
+PAUSE_RECHECK = timedelta(minutes=15)
 
-ReminderText = Callable[[str | None], str]
+ReminderText = Callable[[str, Language, str], str]
+"""(brand, language, tone) -> text. See app/agent/wording.py."""
 
 
 async def opener_delivered(
@@ -53,6 +56,29 @@ async def cancel_silence_jobs(
     )
 
 
+async def fast_forward(engine: AsyncEngine, clock: Clock, conversation_id: UUID) -> bool:
+    """For the public demo: this one synthetic chat waits no longer for its next silence job.
+
+    The job then runs like any other, with every check. False when nothing was waiting.
+    """
+    now = clock.now()
+    async with short_transaction(engine) as connection:
+        moved = await connection.execute(
+            update(Job)
+            .where(
+                Job.conversation_id == conversation_id,
+                Job.conversation_id.in_(
+                    select(Conversation.id).where(Conversation.source == Source.DEMO)
+                ),
+                Job.kind.in_((REMINDER, HANDOVER)),
+                Job.done_at.is_(None),
+                Job.due_at > now,
+            )
+            .values(due_at=now)
+        )
+        return moved.rowcount > 0
+
+
 class SilenceJobs:
     def __init__(
         self,
@@ -62,12 +88,14 @@ class SilenceJobs:
         *,
         handover_after: timedelta,
         text: ReminderText,
+        quiet: QuietHours | None = None,
     ) -> None:
         self._engine = engine
         self._keyring = keyring
         self._clock = clock
         self._handover_after = handover_after
         self._text = text
+        self._quiet = quiet
 
     async def remind(self, job: Row[Any], leader: LeaseToken) -> None:
         async with short_transaction(self._engine) as connection:
@@ -75,7 +103,17 @@ class SilenceJobs:
             if conversation is None:
                 return
             now = self._clock.now()
-            text = self._text(conversation.language)
+            if self._quiet is not None and conversation.source == Source.PILOT:
+                ends = self._quiet.ends_after(now)
+                if ends is not None:
+                    await postpone_job(connection, job, ends)
+                    return
+            brand = (
+                await connection.execute(select(Case.brand).where(Case.id == conversation.case_id))
+            ).scalar_one()
+            tone = (await load_brand_policy(connection, conversation.tenant_id, brand)).tone
+            language = Language(conversation.language or Language.ENGLISH)
+            text = self._text(brand, language, tone)
             await add_message(
                 connection,
                 self._keyring,
@@ -150,7 +188,7 @@ class SilenceJobs:
             await finish_job(connection, job, reason, now)
             return None
         if tenant.mode == "paused":
-            await postpone_job(connection, job, now + _PAUSE_RECHECK)
+            await postpone_job(connection, job, now + PAUSE_RECHECK)
             return None
         return conversation
 
