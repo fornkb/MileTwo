@@ -703,6 +703,13 @@ def test_no_detail_shows_in_a_repr() -> None:
         assert secret not in shown
 
 
+@pytest.mark.parametrize("name", ["Naam Kumar", "Name", "Asha Mera"])
+@pytest.mark.parametrize("message", ["zubin mera naam hai", "zubin is my name, come tomorrow"])
+def test_a_known_name_like_the_phrase_does_not_switch_the_rule_off(name: str, message: str) -> None:
+    masked = project(message, Known(name=name))
+    assert "zubin" not in (masked.text or "")
+
+
 @pytest.mark.parametrize(
     "known", [Known(), Known(name="", phone="", awb="", brand="", places=("",))]
 )

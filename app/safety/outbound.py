@@ -1669,7 +1669,7 @@ def _mark_names(line: _Line) -> None:
         for _, end in line.find(cue):
             line.mark(after(line.after_linkers(end)), "NAME")
     for first, end in line.find(_OWN_NAME_CUE):
-        if not after(line.after_linkers(end)) and line.labels[end - 1] is None:
+        if not after(line.after_linkers(end)):
             at = first - 1
             while line.word(at) in _BEFORE_NAME_CUE:
                 at -= 1
