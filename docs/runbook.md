@@ -74,6 +74,28 @@ python -m tools.tasks smoke-eval --allow-sandbox-writes
 
 Without `--url` it starts the app from this folder on a throwaway database. With `--url https://YOUR-SERVICE.onrender.com` it tests the deployed one. Never use it with a judge key. It prints states, counts and seconds only.
 
+## AI, first messages and the desk
+
+| Question | Where to look |
+|---|---|
+| Is AI on? | `AI_ENABLED`, plus `GEMINI_API_KEY` or `GROQ_API_KEY`. Without a key the rules work alone. `AI_ENABLED=false` switches both off at once |
+| How often was a model asked, and did it help? | `select understood_by, provider, count(*) from recovery.turn_usage group by 1, 2` |
+| A provider reports 429 | We pause it for the time it names, or 60 seconds. The other one or the rules take over. Do not enable billing |
+| When do we write first? | Only for tenants that opted in, once per failed delivery. `QUIET_HOURS` holds first messages and reminders back, never answers |
+| How do I change a text? | `app/templates.yaml`, in all four languages, then `python -m tools.tasks test`. A wrong or missing field stops the start |
+
+Check a build with the private sample files, which never leave this machine. Both print counts and codes only:
+
+```powershell
+python -m tools.tasks eval
+```
+
+```powershell
+python -m tools.tasks leak-test
+```
+
+Without the sample files `eval` says NOT RUN and ends with exit code 2, and `leak-test` uses made-up people only.
+
 ## Deploy (Render Free and Supabase Free)
 
 Not done yet. The owner creates both accounts and enters every secret. Do not enable billing. Turn the judge hooks on last, after `smoke-eval` passed on the deployed address.

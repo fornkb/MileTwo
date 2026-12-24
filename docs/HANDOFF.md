@@ -3,6 +3,21 @@
 Newest first.
 
 ```text
+Phase 4 | 24 Dec 2026 IST | PARTIAL: local gate passes, no live deployment, no real model call | a06db21 on branch phase-4-outcomes-ai, not pushed
+Scope: address, prepaid, return and desk actions, first messages, quiet hours, texts in app/templates.yaml, masked classifier (Gemini, then Groq, then rules), promise guard, doubtful STOP, sample replay, leak test. Files: app/{agent,ai,language,safety,outbox,jobs}, app/templates.yaml, tools, tests.
+Schema: still 0003. Decisions 38 to 51 in docs/decisions.md.
+Checks on a06db21: check ok | test 6,063 Python + 4 web passed | leak-test 0 leaks (788 AI requests to stand-ins) | eval 300 of 300 private samples (en 94, hi 69, hinglish 88, ta 49), 0 safety violations, slowest turn 824 ms. The rules were tuned on these samples: a development score, not accuracy.
+Faults: the full run just before a06db21 had 5 failures (4 real-time cases, 1 kill test). Cause and fix below. These 5 pass on a06db21, the other parts passed in that run. The full command was not repeated.
+Sandbox: smoke-eval 10 of 10 at 11:18 IST on 574e3be, NOT repeated on the final code. E5 observed: Sunday inside the window gives 422 SUNDAY.
+Not repeated on the final code: smoke-eval, image build with image guard and smoke (all passed on 574e3be).
+Live: none. Blocker: no Render or Supabase account. Real model comparison NOT RUN: no provider keys, so both providers were only tested against stand-ins. Not run: E11, E13. CI has not seen phases 2 to 4.
+Owner review needed: translations hi-Latn, hi and ta are pending. Three made-up test phrases equal private sample turns. They are gone from the files but still in unpushed local history, so decide before pushing.
+Open edges: "New" is lost in "Flat 12, New Shanti Nagar". Two addresses joined by "lekin" can end up in one line, shown before saving. Lower-case unknown names can reach a model (decision 51). The guard also blocks true texts such as "nothing to pay" when a person at the desk writes them.
+Next session: 5A design if not approved yet, else 5B. First: python -m tools.tasks faults, then smoke-eval --allow-sandbox-writes and build. Read app/agent/policy.py, app/agent/orchestrator.py.
+Walkthrough: rules decide, a model only fills a form, a person decides on doubt. Real failures: the promise guard read "delivery Fri 25 Dec" as "free delivery" and answered 500 to every Hinglish Friday booking. Unit tests missed it because their clock starts on a Tuesday, the real-time fault test found it. A "no" could lose a race with the worker and the booking was sent again. Two reviews found 17 defects.
+```
+
+```text
 Phase 3 | 23 Dec 2026 IST | PARTIAL: local gate, Linux run and sandbox judge check pass, no live deployment | 9d9acd5 on branch phase-3-booking-eval, on top of phase-2-durable-writes, not pushed
 Scope: rules that read messages in four languages, exact dates, chat state machine, versioned offers, confirmation gate, receipts, two judge routes, per-chat queue, take-back of a booking, smoke-eval. Files: app/{agent,language}, app/api/{eval_hooks,errors,middleware}.py, app/outbox/{dispatch,settle}.py, app/core/tenants.py, app/tms/limiter.py, tests/eval_world.py, tests/test_{agent,eval,language}_*, tools/smoke_eval.py.
 Schema: no new revision, still 0003. Config: no new names. EVAL_HOOKS_ENABLED=true opens the routes and stays off by default. OPS_CONTACT is used in one text and may be empty.

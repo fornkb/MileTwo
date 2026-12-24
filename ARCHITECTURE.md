@@ -23,11 +23,10 @@ flowchart LR
   outbox -->|28 calls a minute per key| tms[TMS API]
   worker --> tms
   engine -->|first read of a parcel| tms
-  engine -.->|phase 4, sanitized text only| ai[Free AI providers]:::planned
-  classDef planned stroke-dasharray: 5 5
+  engine -.->|masked text, only when rules cannot read it| ai[Free AI providers, optional]
 ```
 
-Solid lines are built. Dotted lines are designed.
+Everything in the picture is built. The dotted line is optional: without AI keys the rules work alone. No real AI provider has been called yet, only stubs.
 
 ## Parts
 
@@ -36,15 +35,17 @@ Solid lines are built. Dotted lines are designed.
 | `app/config.py`, `app/crypto.py` | Built | Typed settings. Field encryption and keyed digests, one derived key per purpose |
 | `app/api/` | Built | Health, metadata, webhook, error format, request logging, page delivery, and the two judge routes |
 | `app/language/` | Built | What a message means, by local rules, and every text we send, in four languages |
-| `app/agent/` | Built for booking and STOP | States, fixed decisions, chat transactions, and the turn from message to reply |
+| `app/agent/` | Built | States, fixed decisions for every outcome, chat transactions, first messages, desk actions, and the turn from message to reply |
+| `app/templates.yaml` | Built | Every text we send, in four languages. Hinglish, Hindi and Tamil still need a native speaker |
+| `app/ai/` | Built, tested with stubs only | Classifier: Gemini, then Groq, then the rules. Fixed answer form, own daily and per-minute caps |
 | `app/db/` | Built | Small pool, migrations, readiness, fenced leader lease |
 | `app/core/` | Built | Tenants, business rules, lock order, messages, proposals, masked events |
-| `app/safety/` | Built | The one STOP resolver, and masking of courier remarks |
+| `app/safety/` | Built | The one STOP resolver, masking of all text for a model, and the check for promises of money |
 | `app/tms/` | Built | Client, shared call limiter, pincode answers |
 | `app/outbox/` | Built | Store a confirmed write, send it, find out what happened |
 | `app/ingest/` | Built | Read open NDRs, webhook hints, proof of a newer failure |
-| `app/jobs/` | Built | Durable timers: reminder, handover, re-reads |
-| `app/{ai,channels}/` | Designed | Empty packages with their planned purpose |
+| `app/jobs/` | Built | Durable timers: first message, reminder, handover, re-reads, quiet hours |
+| `app/channels/` | Designed | Empty package with its planned purpose |
 | `web/` | Built | One plain status page. Product UI waits for design approval |
 | `fake_tms/`, `tests/`, `tools/` | Built | Development only. Never in the image |
 
@@ -64,11 +65,11 @@ One private schema, `recovery`, revision 0003. Every table that belongs to a ten
 
 ## One customer message
 
-1. **Understand.** Rules turn the text into fields: day, slot, yes, no, a wish, STOP. A word they cannot place is marked, and then the message is never a plain yes.
+1. **Understand.** Rules turn the text into fields: day, slot, yes, no, address parts, a wish, STOP. A word they cannot place is marked, and then the message is never a plain yes.
 2. **STOP leaves the line here.** It is stored, the opt-out is queued and the one acknowledgement is reserved, all in one transaction. Then we call the TMS.
-3. **Wait for the turn.** One message at a time per chat, in order. The message is stored before anything slow happens.
+3. **Wait for the turn.** One message at a time per chat, in order. The message is stored before anything slow happens. If it speaks against a write that is still open, the same transaction forbids sending that write again.
 4. **Look.** If a write of this chat is unfinished, this message joins it and never starts another one. A change of mind takes back a write that has not been sent. One that may have been sent is only read back from then on.
-5. **Decide.** A pure function gets the stored chat, the fields and the time, and returns one step: a reply, a new offer, "book this offer", the known outcome, or silence.
+5. **Decide.** A pure function gets the stored chat, the fields and the time, and returns one step: a reply, a new offer, "book this offer", the known outcome, or silence. Only if the rules could not place the message may a model fill in the same fields, from a masked copy. The function then decides again. A yes from a model confirms nothing.
 6. **Apply.** The step counts only if the chat still has the version it was decided on, nobody opted out and no newer message came. Otherwise go back to 4.
 7. **Answer.** A booking is reported only with proof. If 15 seconds are over, the caller gets a 503 and may ask again.
 
@@ -84,7 +85,7 @@ stateDiagram-v2
   WRITING --> COLLECTING: not booked for certain
   WRITING --> NEEDS_HUMAN: nobody can tell, or booked after a no
   RESOLVED --> NEEDS_HUMAN: a change after the booking
-  COLLECTING --> NEEDS_HUMAN: unclear twice, or a wish we cannot serve yet
+  COLLECTING --> NEEDS_HUMAN: unclear twice, a wish for a person, or a STOP we are not sure of
   NEEDS_HUMAN --> AWAITING_CONFIRMATION: a clear new time, if we were only unsure
   COLLECTING --> CLOSED: abuse
   CLOSED --> AWAITING_CONFIRMATION: a real request

@@ -161,3 +161,69 @@ The chat needs the key for every later message, so it is stored encrypted for 14
 ### 37. One known gap in STOP (phase 3)
 
 An opt-out that only the TMS knows, for example from a phone call to the courier, is not visible in the NDR list. We learn it when we read the parcel right before a booking. So the first message and an offer may still go out, but no booking. Reading the parcel at every start would close this gap for one more call out of 28 a minute.
+
+### 38. An address comes before a time (phase 4)
+
+A new address is either saved or given up. Until then no offer of a time is made, whatever the customer says in between, because a booking ends the case and the courier would go to the old door. A review found four ways around the first version of this rule, for example a switch to online payment in the middle. The rule now sits in the one function that creates time offers. "No" to "is there another address?" gives the address up.
+
+"I will pay online, come tomorrow" is asked about in the order payment, address, time. The chat can remember an address and a time, but a payment only exists as an open question.
+
+"Flat 12B, 999001, kal subah" holds an address and a time. We confirm the address first, keep the time and offer it afterwards as a separate question. Two reasons: the slot is worth nothing at the wrong door, and one yes should agree to one thing. The brief lists the new slot before the address, so this is a deliberate change of order. After an address or a switch to online payment the parcel still has no new delivery date (E6, E7), so we ask for one.
+
+### 39. We propose instead of asking (phase 4)
+
+If only the day or only the slot is missing, we fill in the next one that can be booked and show the full date. A bare "haan" with nothing open also gets such an offer. It books nothing by itself. The next yes books exactly what was shown.
+
+### 40. What a model may do (phase 4)
+
+It sees one message, and only if our rules could not place it, no address is being discussed, and the text is masked. It returns a form with fixed values. A day, a slot or a wish from it only leads to a question that the customer still has to confirm. Its "yes" confirms nothing. Its "opt out" stops the automation and calls a person, but does not record a STOP.
+
+Gemini is asked first, then Groq, once each, with at most 6 seconds for both. If one refuses the content, the other is not asked, because showing a blocked text to a second company would be wrong. Without a key, over our own caps or with AI off, the rules ask once more and then call a person. Our caps for Groq are 5 requests a minute and 90 a day, below the 10 and 100 that its page listed in December 2026. Gemini shows its free limits only in the account, so 8 and 200 are a guess to check there. Calls of the last 24 hours are counted again after a restart.
+
+### 41. Masking says no when it is unsure (phase 4)
+
+Known names, numbers and places of the parcel are replaced, then everything that looks like a phone, a code, a mail address, a link, an address or an introduced name. If a rest stays unclear, the message is not sent at all. Unfamiliar words alone are no reason to hold it back. Known gap: a name that we do not know, written in lower case or in Hindi or Tamil script without words such as "I am" around it, can still reach a provider. The free tier of Gemini may use inputs to improve Google's products.
+
+### 42. A doubtful STOP goes to a person (phase 4)
+
+A STOP is stored for good, so it needs words that leave no doubt. A review of our own rules found complaints that were stored as a STOP: "no message came from the courier", "you never message before coming", and even "call mat karo message karo", which asks for messages. Those are no STOP now. A refusal that may mean somebody else, another number or a time of day is doubtful: "guard ko message mat karna", "don't message me at night". "Message mat karo, call karo" stays a STOP, because we can only write.
+
+A doubtful STOP is handled at any time, also after a booking. If a write is still uncertain, it is not sent again.
+
+"STOP" with more behind it, such as "STOP kal shaam" or "STOP Flat 12 MG Road", was read as nothing or even as a part of the address. Now the automation ends, the open offer is withdrawn, and the reply says how to opt out for certain. "Stop delivery" is still a return, and "bus stop" is a place.
+
+### 43. A refusal counts from the moment it is stored (phase 4)
+
+Decision 33 had a hole. A "nahi" was stored in one transaction and marked as a refusal in a later one. In between, the background worker could send the lost booking again. A test found it by chance: it failed in 1 of 16 runs on the old code and in 3 of 8 once a message took a little longer to store. We did not change any timing. The words are now weighed against the open write in the same transaction that stores them. A new test runs the worker exactly in that gap. It fails on the old code every time.
+
+### 44. Leaving a parcel at the gate needs a paid order (phase 4)
+
+The courier may be asked to leave it with security only if the order was paid from the start. After a switch the TMS says `PREPAID_PENDING`, which is no proof of payment (E7). The rule holds when we offer it and again right before the write.
+
+### 45. A pincode is checked twice (phase 4)
+
+Once before we show the address, and again before the write if the answer is older than five minutes. "We do not deliver there" and "we could not check" are different answers. Only the first asks for another address. After two pincodes that are not served, we offer a person.
+
+### 46. Nobody promises money (phase 4)
+
+Every text that is not from the customer passes the same check, also what a person at the desk types. It looks for discounts, refunds, cashback, free delivery and percentages in four languages. Only our own fixed refusals may name these words. A brand name that holds an offer is replaced by neutral words. The check is a list of words and patterns, so a new phrasing can get through. It also blocks a person who types "I can't give a discount".
+
+### 47. When we write first (phase 4)
+
+One first message for each failed delivery and only for tenants that opted in. It is dropped if the chat is already open, the case is closed or the customer said STOP on any parcel. It waits while the tenant is paused. `QUIET_HOURS` holds back first messages and reminders of the pilot until the morning. Answers are never held back. The hour before a reminder and the hour before a handover count from the message that was really sent.
+
+### 48. Slow results in our own chats (phase 4)
+
+A judge gets a 503 while a write is uncertain (decision 32). In our own chats there is nobody to repeat the request, so we say once that we are confirming it. The worker brings the result later, with the next question if there is one. What the customer writes in between is kept: a new time or address is asked about afterwards. If they refused the write and it never happened, they hear that nothing is booked. Before a review found it, that chat ended with "we'll message you shortly" and nothing after it.
+
+### 49. One address change and one switch per failed delivery (phase 4)
+
+The database allows one successful write of each kind for a case. A second new address goes to the desk, because we cannot tell a correction from a mistake.
+
+### 50. When it is unclear which address counts, we ask (phase 4)
+
+"X is my old address", "not X but Y" or two addresses without a word between them have endless forms. `app/language/two_places.py` only notices such a message. Then nothing is taken and we ask for the new address. Simple corrections ("411045 nahi 411046") are still read. A larger reader that sorted them out was tried and dropped, because it added 500 lines that were hard to explain. Known limit: "mera office X me hai lekin Y" can still join two addresses in one line. The customer sees the address before it is saved.
+
+### 51. What masking cannot see (phase 4)
+
+A name or a place that is not in our lists and is written in lower case can reach a provider. Two number words without a word like "pincode" or "phone" near them also stay. Rules answer most messages, so few go to a model, and AI is off without a key.

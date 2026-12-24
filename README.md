@@ -1,10 +1,10 @@
 # Failed-delivery recovery
 
 When a cash-on-delivery parcel fails, this service talks to the customer in chat, in their language.
-Today it can agree on a new day and slot and book it in the courier's system. Address, payment and return come next.
+It can agree on a new day and slot, correct the address, switch to online payment or arrange the return, and write each of these to the courier's system.
 Desk staff will be able to see every conversation and take over at any time.
 
-**Status: phase 3 of 7.** A complete conversation works through the two judge routes: first message, a correction, one exact offer, a yes, one verified booking, and STOP at any point. There is no chat page yet, and no AI: fixed rules read the messages.
+**Status: phase 4 of 7.** Every outcome works through the two judge routes, in English, Hinglish, Hindi and Tamil. Fixed rules read the messages. An optional AI helps with unclear ones. That part was tested with stubs only: no real AI provider has been called yet. There is no chat page yet.
 
 **Live address:** none yet. No hosting account has been connected.
 
@@ -19,11 +19,13 @@ Desk staff will be able to see every conversation and take over at any time.
 | TMS sandbox behaviour | Measured, see [findings](docs/tms-findings.md) |
 | Reading NDRs: full walk, new-event check, webhook | Built |
 | Safe TMS writes: one booking, verified, resumed after a crash | Built, checked on the sandbox |
-| STOP: one acknowledgement, then silence. Blocks every later write, stored for good, sent to the TMS | Built. Clear phrases in four languages. Unclear wording comes in phase 4 |
-| Reminder and handover timers that survive a sleeping host | Built. Openers are off by default |
+| STOP: one acknowledgement, then silence. Blocks every later write, stored for good, sent to the TMS | Built. Clear phrases in four languages. A doubtful one goes to a person |
+| First message, reminder and handover, with quiet hours, on a host that may sleep | Built. Only for tenants that opted in |
 | Conversation: day and slot, corrections, exact offer, verified booking | Built, in English, Hinglish, Hindi and Tamil |
-| New address, online payment, return, a person | The chat says that the desk takes over. Phase 4 |
-| AI for messages the rules cannot read | Phase 4. Until then we ask again, then hand over |
+| New address, online payment, return | Built, each with its own exact question and a yes |
+| A person takes over, writes and gives back | Built as functions. No screen yet |
+| No discount, refund or free delivery is ever promised, also not by a person | Built. A list of words and patterns, so it is not complete |
+| AI for messages the rules cannot read (Gemini, then Groq, free tier) | Built, tested with stubs. Needs a key. Without one we ask again, then hand over |
 | Desk screens and product design | Phase 5 |
 
 ## Setup
@@ -49,12 +51,14 @@ Then open http://127.0.0.1:8000. `dev` needs no `.env` file: it starts a local P
 | `python -m tools.tasks check` | Lint, format, types and the private-file guard |
 | `python -m tools.tasks test` | All Python and web tests, with a throwaway Postgres |
 | `python -m tools.tasks faults` | 1,000 bookings with random faults, a killed process, real time limits. About five minutes |
+| `python -m tools.tasks eval` | Replay 300 private sample chats through the judge routes, rules only. Prints counts, never text |
+| `python -m tools.tasks leak-test` | Capture every AI request, log line and readable column and search them for personal data |
 | `python -m tools.tasks migrate` | Upgrade the database in `DATABASE_URL` |
 | `python -m tools.tasks smoke` | Boot the image, cut the database off, check that it recovers |
 | `python -m tools.tasks smoke --url https://...` | Read-only checks of a deployed address |
 | `python -m tools.tasks probe E1` | Repeat a TMS experiment. Writes need `--allow-sandbox-writes` |
 | `python -m tools.tasks write-check --allow-sandbox-writes` | Book, STOP and return on the sandbox, with parcels it creates |
-| `python -m tools.tasks smoke-eval --allow-sandbox-writes` | Play a judge on the sandbox: correction, booking, STOP, errors, restart |
+| `python -m tools.tasks smoke-eval --allow-sandbox-writes` | Play a judge on the sandbox: booking, address, payment, return, STOP, errors, restart |
 | `python -m tools.tasks profile` | Check the pilot data claims from local files |
 
 The commands above were run on Windows. On every push, CI runs the checks, tests, image build and smoke test on Linux. With GNU Make, `make test` and the others are shortcuts.
@@ -78,6 +82,8 @@ The commands above were run on Windows. On every push, CI runs the checks, tests
 | T2 through the judge routes: killed between the booking and the receipt | 1 booking. The same "haan" after the restart gets the receipt |
 | T4: 100 requests at once for each of two keys | At most 28 in any 60 seconds. The TMS allows 30 |
 | Time limit with a real clock | An answer or an honest "unknown" within 15.1 seconds, also through the judge routes |
+| Private sample conversations, rules only | 300 of 300 right, 0 safety violations. The rules were tuned on these samples, so this is a development score and no independent accuracy |
+| Leak test | 0 leaks in 788 AI requests to stand-ins, 2,777 log lines and 223 readable columns |
 
 Database tests need a real Postgres. If it is missing they fail, they do not skip. Current results are in [docs/HANDOFF.md](docs/HANDOFF.md).
 
@@ -87,7 +93,8 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 - A free host sleeps when idle, so the first request can be slow.
 - The TMS allows 30 calls a minute per key. We stop at 28.
 - Webhooks were tested against our fake only. The real payload has not been seen.
-- Hindi and Tamil texts and word lists were written by AI. No native speaker has checked them yet.
+- Hinglish, Hindi and Tamil texts and word lists were written by AI. No native speaker has checked them yet.
+- The masking hides what it recognises. A name or place that we do not know, written in lower case or in Hindi or Tamil script without a hint, can reach the AI provider. The free tier of Gemini may use inputs to improve Google's products. See [decision 41](docs/decisions.md). `AI_ENABLED=false` sends nothing.
 - An unclear message is asked about once, then a person takes over. The rules do not understand everything.
 - An opt-out that only the TMS knows is found when we read the parcel before a booking, not at the first message. See [decision 37](docs/decisions.md).
 - Pilot data is private and not included. Tests use synthetic data created in code.
@@ -99,8 +106,9 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 | 22 Dec 2026 | Claude Code (Opus 5.6), with one helper agent for the pilot profiler and discovery draft | Wrote the phase 1 code, tests, tooling and documents, and ran the sandbox probes | Automated tests, type checks, image smoke test and live probe output | **Pending.** The owner has not reviewed this code yet |
 | 23 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the call limiter and client, the fake TMS, documents, and two rounds of read-only code review | Wrote the phase 2 code, migration, tests, fault runs and documents, and ran the sandbox write check | Automated tests on real Postgres (Windows and Linux), fault runs, image smoke test, sandbox read-back. Each review finding was reproduced before it was fixed | **Pending.** The owner has not reviewed this code yet |
 | 23 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the language rules, the judge tests, the sandbox check and two read-only reviews | Wrote the phase 3 code, texts, tests and documents, and ran the fault runs and the sandbox check | Automated tests on real Postgres (Windows and Linux), fault runs, image smoke test, sandbox read-back. The reviews found 13 defects. Each was reproduced, then fixed with a test | **Pending.** The owner has not reviewed this code yet |
+| 24 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the templates, masking and promise guard, address reader and two read-only reviews | Wrote the phase 4 code, texts, tests and documents, and ran the fault runs and the sandbox check | Automated tests, type checks, leak test, sample replay, sandbox check | **Pending** |
 
-The running service does not use AI yet.
+The running service may use AI in one place: a masked, unclear customer message can go to Gemini or Groq, which only fills in a form with fixed choices. No key has been set so far, so no message was ever sent.
 
 ## More
 
