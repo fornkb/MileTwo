@@ -236,12 +236,56 @@ _COMES_TAMIL = (
 # "Delivery pakka karne ke liye 1 bhejein" only asks for a yes.
 _NOT_CONFIRM = r"(?! (?:kar\w*|कर\S*))"
 
+# "Your order is free". A person or a courier can be free as well, so one of our things, or a
+# word for giving it, must stand beside the word. "Fri" alone is a Friday here.
+_GRATIS = (
+    r"(?:free|fri(?= (?:hai|milega|milegi|mein|kar|de))|फ्री|"
+    r"(?:ஃப்ரீ|பிரீ|ப்ரீ)(?:யா\S*|ஆ)?)"
+)
+_ITEM = (
+    r"(?:orders?|parcels?|packages?|packets?|products?|items?|delivery|shipping|everything|"
+    r"saa?maa?n|ऑर्डर|आर्डर|पार्सल|पैकेट|सामान|प्रोडक्ट|डिलीवरी|ஆர்டர\S*|பார்சல\S*|பொருள\S*|டெலிவரி)"
+)
+_THIS = r"(?:its|yeh|ye|yah|यह|ये|idhu|ithu|இது)"
+_SO = (
+    r"(?:is|s|was|are|be|will|ll|for you|now|all|also|always|even|just|here|completely|totally|"
+    r"absolutely|fully|entirely|really|hai|bhi|ab|bilku?l|ekdum|pura|poora|puri tarah(?: se)?|"
+    r"aapke liye|भी|अब|है|बिल्कुल|बिलकुल|एकदम|पूरा|पूरी तरह(?: से)?|आपके लिए|"
+    r"romba|muzhusa|mothama|ungalukku|ungaluku|முற்றிலும்|முழுசா|மொத்தமா|உங்களுக்கு)"
+)
+_OBJECT = rf"(?:it|this|that|one|to|you|your|ur|the|{_ITEM}|{_SO})"
+_NOT_A_SLOT = r"(?! (?:time|slots?|hours?|days?|mornings?|afternoons?|evenings?)(?= |$))"
+_NOT_A_TIME = rf"{_NOT_A_SLOT}(?! (?:after|before|between|until|till|at \d+)(?= |$))"
+_GIVES = (
+    r"(?:(?:kar|karke|de|bhej|dila|कर|करके|दे|भेज|दिला) )?"
+    r"(?:denge|dunga|dungi|dega|degi|milega|milegi|bhejenge|karenge|"
+    r"देंगे|दूंगा|दूंगी|देगा|देगी|मिलेगा|मिलेगी|भेजेंगे|करेंगे)"
+)
+_GIVES_TAMIL = (
+    r"(?:(?:a|aa|ah|ஆ) )?(?:thar\w*|tar(?:uv|o)\w*|kudu\w*|kodu\w*|anupp\w*|kidai\w*|kedai\w*|"
+    r"தரு\S*|தர்\S*|தரோ\S*|கொடு\S*|குடு\S*|அனுப்பு\S*|கிடை\S*)"
+)
+# What the customer paid. "Payment link" is something else.
+_PAID = (
+    r"(?:payment|money|amount|cash|funds?|paisa|paise|bhugtan|भुगतान|पेमेंट|पैसा|पैसे|राशि|"
+    r"பேமெண்ட\S*|பணத்\S*|காசை|கட்டணத்\S*)"
+    r"(?! (?:link|mode|method|option|page|status|type|receipt|details?|request|message|लिंक|"
+    r"லிங்க்\S*)(?= |$))"
+)
+_PAID_WORDS = (
+    r"(?: (?:back|you|your|ur|the|full|whole|entire|all|of|order|online|same|this|that|any))*"
+)
+
 _PATTERNS: Final = tuple(
     (code, re.compile(rf"(?:^|(?<= ))(?:{pattern})(?= |$)"))
     for code, patterns in {
         "refund": (
             rf"{_CASH}{_GAP} {_BACK}",
             rf"{_AMOUNT} {_BACK}",
+            rf"{_PAID}(?: (?!{_ITEM})\S+){{0,3}} {_BACK}",
+            rf"(?:return|reverse|repay|credit|transfer){_PAID_WORDS} {_PAID}",
+            rf"(?:give|pay|send) back{_PAID_WORDS} {_PAID}",
+            rf"you (?:will |ll |can |shall )(?:get|receive|have){_PAID_WORDS} {_PAID}",
             rf"(?:return|give|get|send){_GAP} (?:your|full|ur) (?:money|cash|amount)",
             r"we (?:will |can |shall |ll )?(?:pay|credit) you",
             rf"{_CASH} (?:de )?(?:denge|dunga|dungi|milega|milenge|kudupom|tharuvom|tharom)",
@@ -254,6 +298,16 @@ _PATTERNS: Final = tuple(
             rf"(?:bina|without|बिना)(?: (?:any|extra|kisi|किसी))* {_CHARGE}",
             rf"(?:no|zero|nil)(?: (?:extra|additional|more))*(?: {_FEE})? {_CHARGE}",
             r"(?:not|wont|dont|never|won t|don t)(?: be)? charged? you",
+            r"(?:not|wont|won t|doesnt|doesn t|never) cost(?: you)? (?:anything|a thing)",
+            r"costs?(?: you)? nothing",
+            rf"for {_GRATIS}{_NOT_A_SLOT}",
+            rf"{_ITEM}(?: {_SO})* {_GRATIS}{_NOT_A_TIME}",
+            rf"(?:{_THIS}(?: {_SO})*|(?:it|this|that)(?: one)?(?: {_SO})+) {_GRATIS}{_NOT_A_TIME}",
+            rf"(?:a|the|your|this|ek|एक|aapka|आपका) {_GRATIS} {_ITEM}",
+            rf"(?:deliver(?:s|ed|ing)?|ship(?:s|ped|ping)?|send|sent|bring|give|given|giving)"
+            rf"(?: {_OBJECT})* {_GRATIS}{_NOT_A_SLOT}",
+            rf"(?:get|gets|got|have|keep|take|receive|make)(?: {_OBJECT})+ {_GRATIS}{_NOT_A_SLOT}",
+            rf"{_GRATIS} (?:{_GIVES}|{_GIVES_TAMIL})",
         ),
         "waiver": (
             rf"{_CHARGE}{_GAP} (?:maaf|maf|माफ|nahin? l\w+|नहीं ल\S+)",
