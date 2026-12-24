@@ -47,7 +47,9 @@ MAX_RETRIES = 3
 LONGEST_RETRY_AFTER = 20.0
 # What one judge request can cost the app at the TMS, with a retried read. The app does not
 # know about our own calls on the same key, so we reserve these in one shared budget.
-APP_CALLS = {"start": 3, "text": 2, "confirm": 5, "stop": 2, "silent": 1}
+APP_CALLS = {"start": 3, "text": 2, "address": 4, "confirm": 6, "stop": 2, "silent": 1}
+UNSERVED = "560001"  # a real pincode that the sandbox does not deliver to (E10)
+HOUSE, LANDMARK = "House 45, Synthetic Lake Road", "Synthetic City Park"  # an invented address
 HINDI_MONTHS = ("जन", "फ", "मार्च", "अप्रै", "मई", "जून", "जुला", "अग", "सित", "अक्", "नव", "दिस")
 DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
@@ -140,7 +142,12 @@ class Judge:
         self.tms = ProbeClient(tms, self.state, self.budget, allow_writes=True)
         self.waited = 0.0
         self.reserved = 0
-        self.private = [CUSTOMER]  # never in our output, nor in the app log
+        self.private = [
+            CUSTOMER,
+            HOUSE,
+            LANDMARK,
+            UNSERVED,
+        ]  # never in our output, nor in the app log
         self.conversations: list[str] = []  # never in our output
         self.answered_at = 0.0
         self.latencies: dict[str, list[float]] = {}
@@ -252,7 +259,8 @@ class Judge:
             "events": dict(events),
         }
         case.facts["tms"] = seen
-        return {**seen, "bookings": events["REATTEMPT_SCHEDULED"]}
+        more = {name: reply.body.get(name) for name in ("address", "payment_mode")}
+        return {**seen, **more, "bookings": events["REATTEMPT_SCHEDULED"]}
 
     async def opted_out(self, case: Case, awb: str) -> Json:
         """The opt-out is queued, so it may reach the TMS shortly after the reply."""
@@ -333,6 +341,52 @@ class Judge:
         await self.silence(case, conversation, awb)
         case.expect("the booking stays", (await self.shipment(case, awb))["bookings"] == 1)
 
+    async def agree(self, case: Case, conversation: str, awb: str, event: str) -> Json:
+        """Nothing is written before the yes, and exactly one thing after it."""
+        before = await self.shipment(case, awb)
+        case.expect("nothing written before the yes", list(before["events"]) == ["DELIVERY_FAILED"])
+        texts = await self.say(case, conversation, "haan", "confirm")
+        case.expect("confirmation has a reply", any(texts))
+        case.expect("the reply holds no link", not re.search(r"https?:", " ".join(texts)))
+        after = await self.shipment(case, awb)
+        case.expect(f"exactly one {event}", after["events"].get(event) == 1)
+        case.expect("nothing else written", len(after["events"]) == len(before["events"]) + 1)
+        return after
+
+    async def address(self, case: Case) -> None:
+        awb = await self.parcel()
+        own = str(((await self.shipment(case, awb))["address"] or {}).get("pincode"))
+        self.private.append(own)
+        conversation, _ = await self.start(case, awb)
+        typed = f"address galat hai. {HOUSE}, near {LANDMARK}, {UNSERVED}"
+        refused = " ".join(await self.say(case, conversation, typed, "address"))
+        case.expect("names the pincode that is not served", UNSERVED in refused)
+        shown = " ".join(await self.say(case, conversation, f"sorry, {own}", "address"))
+        whole = all(part in shown for part in (HOUSE, LANDMARK, own))
+        case.expect("shows the whole corrected address", whole and UNSERVED not in shown)
+        after = await self.agree(case, conversation, awb, "ADDRESS_UPDATED")
+        stored = after["address"] or {}
+        right = (stored.get("line1"), stored.get("landmark"), stored.get("pincode"))
+        case.expect("the TMS has the confirmed address", right == (HOUSE, LANDMARK, own))
+        case.expect("no booking came with it", after["bookings"] == 0)
+
+    async def online_payment(self, case: Case) -> None:
+        awb = await self.parcel()
+        conversation, _ = await self.start(case, awb)
+        await self.say(case, conversation, "online payment karna hai")
+        after = await self.agree(case, conversation, awb, "PAYMENT_LINK_SENT")
+        case.expect("switched to online payment", after["payment_mode"] == "PREPAID_PENDING")
+
+    async def return_order(self, case: Case) -> None:
+        awb = await self.parcel()
+        conversation, _ = await self.start(case, awb)
+        await self.say(case, conversation, "nahi chahiye, wapas le jao")
+        await self.agree(case, conversation, awb, "RTO_CONFIRMED")
+        await self.say(case, conversation, "kal shaam", "confirm")
+        await self.say(case, conversation, "haan", "confirm")
+        seen = await self.shipment(case, awb)
+        case.expect("no booking after a return", seen["bookings"] == 0)
+
     async def errors(self, case: Case) -> None:
         awb, bogus = await self.parcel(), f"bogus-{secrets.token_hex(16)}"
         self.private += [f"{awb}9", bogus]
@@ -379,8 +433,13 @@ class Judge:
         }
         if self.restart is not None:
             steps["6 restart between offer and yes"] = self.restarted
+        steps |= {
+            "7 address with a corrected pincode": self.address,
+            "8 online payment": self.online_payment,
+            "9 return": self.return_order,
+        }
         if self.app_log is not None:
-            steps["7 app log"] = self.log_is_clean
+            steps["10 app log"] = self.log_is_clean
         cases = []
         for name, step in steps.items():
             case, began, waited = Case(name), self.clock.monotonic(), self.waited

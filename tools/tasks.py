@@ -169,6 +169,16 @@ def write_check(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.write_check", *extra, env=_test_database())
 
 
+def evaluate(extra: list[str]) -> None:
+    """Replay the private sample conversations with local rules only. Prints counts, no text."""
+    run(PYTHON, "-m", "tools.replay", *extra, env=_test_database())
+
+
+def leak_test(extra: list[str]) -> None:
+    """Synthetic canaries always, and the private files too when they are on this machine."""
+    run(PYTHON, "-m", "tools.leak_test", *extra, env=_test_database())
+
+
 def smoke_eval(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.smoke_eval", *extra, env=_test_database())
 
@@ -189,6 +199,8 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "check": (check, "lint, format, types, web types and repository guard"),
     "test": (test, "Python and web tests. Extra arguments go to pytest"),
     "faults": (faults, "1,000 bookings with random faults, a killed process, real time limits"),
+    "eval": (evaluate, "replay the private sample conversations with local rules only"),
+    "leak-test": (leak_test, "search AI requests, logs and tables for personal data"),
     "build": (build, "web build, image build and image inspection"),
     "smoke": (smoke, "boot the image and check it, or --url for a deployed one"),
     "probe": (probe, "sandbox experiments E1 to E16"),

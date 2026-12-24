@@ -4,6 +4,7 @@ The stand-in follows the contract by script. Its flaws prove that the check can 
 """
 
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -22,12 +23,23 @@ from starlette.responses import JSONResponse
 
 from app.clock import ist_date
 from app.tms.budget import CALLS_PER_WINDOW
-from fake_tms.app import FakeTms, create_fake_tms
+from fake_tms.app import FakeTms, TmsError, create_fake_tms
 from fake_tms.transport import FakeTransport, serve
 from tests.conftest import FakeClock
 from tools import smoke_eval
 from tools.probe import Json, ProbeStopped, State
-from tools.smoke_eval import CUSTOMER, Case, Judge, LocalApp, has_date, main, pick_days
+from tools.smoke_eval import (
+    CUSTOMER,
+    HOUSE,
+    LANDMARK,
+    UNSERVED,
+    Case,
+    Judge,
+    LocalApp,
+    has_date,
+    main,
+    pick_days,
+)
 
 EVAL = "/api/eval/conversations"
 
@@ -67,13 +79,48 @@ class StandIn:
             return {"messages": self._say(chat, "Hello again")}
         if text in ("yes", "haan"):
             return self._confirm(chat)
+        if chat.get("over") and self.flaw != "books after a return":
+            return {"messages": self._say(chat, "Our team will help")}
+        if other := self._other_action(chat, body["text"]):
+            return {"messages": self._say(chat, other)}
         chat["offer"] = self._understand(text)
         day = date.fromisoformat(chat["offer"]["date"])
         if self.flaw == "books on offer":
             self._write(chat, "reattempt", chat["offer"])
         return {"messages": self._say(chat, f"{day:%a} {day.day} {day:%b}, theek hai?")}
 
+    def _other_action(self, chat: Json, text: str) -> str | None:
+        """An address, online payment or a return. The answer when the text is about one."""
+        pincode = text[-6:] if text[-6:].isdigit() else None
+        if pincode == UNSERVED:
+            chat["refused"] = pincode
+            return f"No delivery to {pincode}"
+        if pincode is not None:
+            if self.flaw == "keeps the refused pincode":
+                pincode = chat["refused"]
+            address = {"line1": HOUSE, "landmark": LANDMARK, "city": "X", "pincode": pincode}
+            action, details = "address", address
+            answer = f"{HOUSE}, {LANDMARK}, {pincode}?"
+        elif "online" in text:
+            action, details, answer = "payment-mode", {"mode": "PREPAID"}, "Pay online?"
+        elif "wapas" in text:
+            action, details, answer = "rto", {"reason": "customer"}, "Return it?"
+        else:
+            return None
+        chat["agreed"] = action, details
+        if self.flaw == "writes before the yes":
+            self._write(chat, action, details)
+        return answer
+
     def _confirm(self, chat: Json) -> Any:
+        if agreed := chat.pop("agreed", None):
+            with contextlib.suppress(TmsError):
+                self._write(chat, *agreed)
+            chat["over"] = agreed[0] == "rto"
+            link = " https://pay.example" if self.flaw == "shows the payment link" else ""
+            return {"messages": self._say(chat, f"Done{link}")}
+        if chat.get("over") and self.flaw != "books after a return":
+            return {"messages": self._say(chat, "Our team will help")}
         if not chat.get("booked") or self.flaw == "books twice":
             self._write(chat, "reattempt", chat["offer"])
         if self.flaw == "slow once" and not chat.get("booked"):
@@ -133,7 +180,7 @@ async def failed_checks(world: World) -> dict[str, list[str]]:
     report = await world.judge.run()
     assert report["passed"] is not any(not s["passed"] for s in report["scenarios"].values())
     return {
-        name[0]: [check for check, passed in scenario["checks"].items() if not passed]
+        name.split()[0]: [check for check, passed in scenario["checks"].items() if not passed]
         for name, scenario in report["scenarios"].items()
         if not scenario["passed"]
     }
@@ -205,13 +252,13 @@ async def test_a_correct_service_passes_and_nothing_private_leaves(
     world = World(fake_clock)
     report = await world.judge.run()
     assert report["passed"], report
-    assert len(report["scenarios"]) == 7
+    assert len(report["scenarios"]) == 10
     assert world.restarts == 1
     assert report["cold_start_seconds"]["after_restart_healthz"] == 4.0
     assert report["tool_calls"] == len(world.tms.calls_log)
 
     printed = capsys.readouterr().out
-    assert printed.count("PASS") == 7
+    assert printed.count("PASS") == 10
     text = printed + json.dumps(report, ensure_ascii=False)
     [(key, tenant)] = world.tms.tenants.items()
     private = [key, CUSTOMER, "Namaste", *tenant.shipments, *world.stand_in.chats]
@@ -224,6 +271,10 @@ async def test_a_correct_service_passes_and_nothing_private_leaves(
         ("books twice", {"1", "2"}),
         ("books on offer", {"1", "2", "4", "6"}),
         ("talks after STOP", {"3", "4"}),
+        ("keeps the refused pincode", {"7"}),
+        ("writes before the yes", {"7", "8", "9"}),
+        ("shows the payment link", {"7", "8", "9"}),
+        ("books after a return", {"9"}),
     ],
 )
 async def test_a_wrong_service_fails(fake_clock: FakeClock, flaw: str, scenarios: set[str]) -> None:
@@ -241,7 +292,7 @@ async def test_a_503_is_repeated_after_the_named_wait_and_reported(fake_clock: F
 async def test_a_private_value_in_the_app_log_fails(fake_clock: FakeClock) -> None:
     world = World(fake_clock)
     world.log = f"parcel for {CUSTOMER}"
-    assert (await failed_checks(world)).keys() == {"7"}
+    assert (await failed_checks(world)).keys() == {"10"}
 
 
 async def test_an_unavailable_service_fails_every_scenario(fake_clock: FakeClock) -> None:
@@ -254,7 +305,7 @@ async def test_an_unavailable_service_fails_every_scenario(fake_clock: FakeClock
     world.judge.app = httpx.AsyncClient(
         transport=httpx.MockTransport(unavailable), base_url="http://app.test"
     )
-    assert (await failed_checks(world)).keys() == {"1", "2", "3", "4", "5", "6"}
+    assert (await failed_checks(world)).keys() == set("123456789")
 
 
 async def test_own_calls_and_reserved_calls_share_one_budget(fake_clock: FakeClock) -> None:
