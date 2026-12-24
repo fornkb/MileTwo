@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from copy import deepcopy
 from typing import Any
 
 import pytest
@@ -141,7 +142,8 @@ async def test_the_worker_cannot_send_again_between_a_no_and_our_answer(
     assert passes == 3
     assert len(world.keys(awb)) == 1, "only the request that got lost"
     assert world.bookings(awb) == 0
-    assert len(reply.texts) == 1
+    assert len(reply.texts) == 2, "that we could not confirm it, and that a person has the rest"
+    assert await world.state(conversation_id) == "NEEDS_HUMAN"
 
 
 async def test_a_no_cannot_take_back_a_booking_that_may_have_landed(world: JudgeWorld) -> None:
@@ -169,9 +171,10 @@ async def results_told(world: JudgeWorld) -> list[str]:
 
 
 @pytest.mark.parametrize("words", ["nahi mat aana", "nahi, parso subah"])
-async def test_a_refused_booking_that_got_lost_is_not_sent_again(
+async def test_a_refused_booking_that_got_lost_goes_to_a_person(
     world: JudgeWorld, words: str
 ) -> None:
+    """It did not land here, but no read can prove that. So nothing else is booked either."""
     awb = world.new_parcel()
     conversation_id = await world.offered(awb)
     world.tms.faults.next("read", None, *[LOST] * 40)
@@ -179,16 +182,39 @@ async def test_a_refused_booking_that_got_lost_is_not_sent_again(
     assert (await world.judge.say(conversation_id, "haan")).status == 503
     world.tms.faults._queue.clear()
     reply = await world.say_until_known(conversation_id, words)
-    assert len(reply.texts) == 1
+    assert reply.texts
+    assert await results_told(world) == ["needs_human"]
+    for more in ("parso subah", "haan"):
+        assert (await world.judge.say(conversation_id, more)).texts
+    assert await world.state(conversation_id) == "NEEDS_HUMAN"
     assert len(world.keys(awb)) == 1, "only the request that got lost"
-    assert await results_told(world) == []
-    if "parso" in words:
-        assert names(reply.text, 23, "morning")
-        await world.judge.say(conversation_id, "haan")
-        assert world.booked(awb) == ("2026-12-23", "morning")
-    else:
-        assert await world.state(conversation_id) == "COLLECTING"
-        assert world.booked(awb) is None
+    assert world.booked(awb) is None
+
+
+@pytest.mark.parametrize("behind", [False, True], ids=["fresh-reads", "old-reads"])
+@pytest.mark.parametrize("wait", [5, 40, 600])
+async def test_a_booking_that_no_read_shows_yet_is_never_doubled(
+    world: JudgeWorld, wait: int, behind: bool
+) -> None:
+    """Saved, but answered with a 500. Later reads can still show the parcel as it was."""
+    awb = world.new_parcel(language="en")
+    conversation_id = await world.offered(awb, "tomorrow evening")
+    before = deepcopy(world.parcel(awb).detail())
+    world.meddle("reattempt", saves=True, answer=(500, {}))
+    world.meddle("read", skip=1, saves=False, answer=(500, {}))
+    for _ in range(16):
+        world.meddle("read", saves=False, answer=(500, {}))
+    assert (await world.judge.say(conversation_id, "yes")).status == 503
+    assert world.bookings(awb) == 1
+    world._rules.clear()
+    world.clock.advance(wait)
+    for _ in range(40 if behind else 0):
+        world.meddle("read", saves=False, answer=(200, before))
+    for words in ("no", "day after tomorrow morning", "yes", "yes"):
+        reply = await world.say_until_known(conversation_id, words)
+        assert "23 Dec" not in " ".join(reply.texts), "nothing new is offered"
+    assert await world.state(conversation_id) == "NEEDS_HUMAN"
+    assert (world.bookings(awb), len(set(world.keys(awb)))) == (1, 1)
 
 
 @pytest.mark.parametrize("saved", [True, False], ids=["saved", "not-saved"])
@@ -206,10 +232,10 @@ async def test_the_worker_respects_a_refusal_too(world: JudgeWorld, saved: bool)
 
     await world.until(settled, "the worker finds out what happened")
     assert len(world.keys(awb)) == 1
-    assert await world.state(conversation_id) == ("NEEDS_HUMAN" if saved else "COLLECTING")
+    assert await world.state(conversation_id) == "NEEDS_HUMAN"
     after = await world.judge.say(conversation_id, "nahi")
-    assert len(after.texts) == (2 if saved else 1)
-    assert await results_told(world) == (["booked"] if saved else [])
+    assert len(after.texts) == 2, "what we know, and that a person has the rest"
+    assert await results_told(world) == ["booked" if saved else "needs_human"]
     assert world.bookings(awb) == int(saved)
 
 

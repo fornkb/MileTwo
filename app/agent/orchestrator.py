@@ -68,7 +68,7 @@ from app.language.understand import understand
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
 from app.outbox.enqueue import Confirmation, Enqueued, Refused, enqueue_confirmed
-from app.outbox.settle import CUSTOMER_CHANGED, Ending, drop_outcome, take_outcome
+from app.outbox.settle import drop_outcome, take_outcome
 from app.tms.client import TmsClient
 from app.tms.limiter import UnknownCredential
 from app.tms.pincodes import Pincodes
@@ -523,10 +523,6 @@ class Orchestrator:
             done = await self._dispatcher.run(write, lane=Lane.INTERACTIVE, seconds=seconds)
         else:
             done = await self._dispatcher.status(write)
-        if done.state == Ending.FAILED and done.reason == CUSTOMER_CHANGED:
-            # They refused it and it never happened. The answer to their message says enough.
-            await drop_outcome(self._engine, write)
-            return None
         if done.resolved:
             text = await take_outcome(self._engine, self._keyring, self._clock, write)
             return _Told([text]) if text else None

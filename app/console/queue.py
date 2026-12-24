@@ -91,6 +91,7 @@ REASONS = {
 _REVIEWS = {
     "conflicting_evidence": "The TMS shows something else than what we sent.",
     "unresolved": "The TMS gave no clear answer to a change for too long.",
+    "in_doubt": "A change may have reached the TMS or not. Check the parcel there first.",
     "not_waiting": "The TMS says that this parcel no longer waits for a decision.",
     "already_prepaid": "The TMS says that this order is no longer cash on delivery.",
     "not_paid": "The order is not paid yet, so it cannot be left with security.",

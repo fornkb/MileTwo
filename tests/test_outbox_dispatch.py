@@ -161,8 +161,10 @@ async def test_a_later_4xx_does_not_erase_the_doubt(world: World, fake_clock: Fa
     posts = world.traffic(chat.awb).count("reattempt")
     fake_clock.advance(60)
     settled = await world.dispatch(write)
-    assert (settled.state, settled.reason) == ("FAILED", "BAD_DATE")
-    assert world.traffic(chat.awb).count("reattempt") == posts, "only reads can settle this"
+    assert (settled.state, settled.reason) == ("REVIEW", "in_doubt")
+    assert world.traffic(chat.awb).count("reattempt") == posts, "only reads look into this"
+    another = await world.confirm(await world.propose(chat, world.slot(2)))
+    assert isinstance(another, Refused), "time alone proves nothing, so the guard stays"
 
 
 async def test_an_old_receipt_for_another_slot_is_not_success(world: World) -> None:

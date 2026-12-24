@@ -133,6 +133,7 @@ _REFUSALS = {
     "customer_changed": "the customer took the yes back",
     "digest_mismatch": "the content was not exactly what was shown",
     "unresolved": "there was no clear answer for too long",
+    "in_doubt": "it may have reached the TMS or not, and it must not be sent again",
     "conflicting_evidence": "the TMS shows something else than what was sent",
     "NOT_SERVICEABLE": "the pincode is not served",
     "not_waiting": "the parcel no longer waits for a decision",

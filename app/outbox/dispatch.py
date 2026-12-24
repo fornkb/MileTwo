@@ -46,6 +46,7 @@ from app.outbox.effects import (
 )
 from app.outbox.settle import (
     CUSTOMER_CHANGED,
+    IN_DOUBT,
     Ending,
     OpenWrite,
     OutcomeText,
@@ -70,7 +71,7 @@ class Timing:
     read_reserve_seconds: float = 2.0
     pauses: tuple[float, ...] = (1.0, 2.0, 4.0)
     pincode_reuse: timedelta = timedelta(minutes=5)  # older answers are asked again
-    # How long after the last send a late effect is still possible.
+    # How long we look for a late effect, once we may not send again, before a person does.
     settle_after: timedelta = timedelta(seconds=30)
     max_passes: int = 10  # of the worker. A customer who keeps asking uses up none
     max_age: timedelta = timedelta(minutes=30)
@@ -279,8 +280,8 @@ class Dispatcher:
             if settled is not None:
                 return settled
             reason = await self._why_no_repeat(work)
-            if reason == CUSTOMER_CHANGED and self._nothing_can_land(work):
-                return await self._finish(work, Ending.FAILED, reason=reason)
+            if reason == CUSTOMER_CHANGED and self._has_looked_long_enough(work):
+                return await self._finish(work, Ending.REVIEW, reason=IN_DOUBT)
             if reason is not None:
                 return _Again()  # keep checking, but do not use up a call slot
         if isinstance(work.payload, AddressChange) and not work.ever_uncertain:
@@ -357,19 +358,21 @@ class Dispatcher:
             )
         if verdict is Verdict.CONFLICT or work.rejected_code == _RECEIPT_MISMATCH:
             return await self._finish(work, Ending.REVIEW, reason="conflicting_evidence")
-        settled = self._nothing_can_land(work)
-        if work.rejected_code is not None:
-            # The same key was refused and the parcel is unchanged. Once no earlier request
-            # can still land, that proves the write never happened.
-            if settled:
-                return await self._finish(work, Ending.FAILED, reason=work.rejected_code)
-            return _Again()
-        if view.opted_out and work.action is not Action.OPT_OUT and settled:
+        long_enough = self._has_looked_long_enough(work)
+        if view.opted_out and work.action is not Action.OPT_OUT and long_enough:
+            # The one read that proves a write never happened. The TMS takes nothing after an
+            # opt-out (E9), and a read that shows the opt-out would show what came before it.
             return await self._finish(work, Ending.FAILED, reason="opted_out")
+        if work.rejected_code is not None:
+            # The same key was refused later. That says nothing about the request before it.
+            if long_enough:
+                return await self._finish(work, Ending.REVIEW, reason=IN_DOUBT)
+            return _Again()
         return None if work.may_resend else _Again()
 
-    def _nothing_can_land(self, work: _Work) -> bool:
-        """The last request is so old that it cannot take effect any more."""
+    def _has_looked_long_enough(self, work: _Work) -> bool:
+        """Then a person takes over. Time and an unchanged parcel prove nothing: the read can be
+        behind, or the request late. So the write goes on blocking a second one."""
         sent = work.last_dispatched_at
         return sent is not None and self._clock.now() - sent >= self._timing.settle_after
 

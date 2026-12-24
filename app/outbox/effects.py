@@ -85,9 +85,10 @@ def compare(
     if fields_match(action, payload, view) and added[ours] == 1:
         return Verdict.APPLIED
     others = _DELIVERY_EVENTS - {ours}
-    untouched = all(
-        before[name] == after[name] for name in ("status", "payment_mode", "next_attempt")
-    )
+    fields = ["status", "payment_mode", "next_attempt"]
+    if action is Action.ADDRESS:
+        fields.append("address")  # somebody else's correction, which ours would overwrite
+    untouched = all(before[name] == after[name] for name in fields)
     if added[ours] == 0 and not any(added[name] for name in others) and untouched:
         return Verdict.NOT_APPLIED
     return Verdict.CONFLICT

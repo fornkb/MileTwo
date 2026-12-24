@@ -31,13 +31,16 @@ from app.tms.types import Action
 
 class Ending(StrEnum):
     SUCCEEDED = "SUCCEEDED"  # verified on the TMS
-    FAILED = "FAILED"  # proven not to have happened, so a new proposal is allowed
+    FAILED = "FAILED"  # proven not to have happened, so a new proposal is allowed. Never by age
     CANCELLED = "CANCELLED"  # never sent
     REVIEW = "REVIEW"  # needs a person. Keeps blocking a second write
 
 
 CUSTOMER_CHANGED = "customer_changed"
 """The customer took their yes back. On an open write it means: check it, never send it again."""
+
+IN_DOUBT = "in_doubt"
+"""It may have happened, and we may not send it again to find out. Only a person can."""
 
 DONE_AFTER_TAKEOVER = "done_after_takeover"
 """A change was proven while a person took the chat over. The customer has not heard of it."""

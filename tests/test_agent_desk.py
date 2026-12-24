@@ -186,10 +186,11 @@ async def test_a_refusal_during_an_uncertain_booking_is_answered_later(
     await lose_the_write(world, chat)
     await say(world, chat, words)
     await let_the_worker_finish(world, fake_clock)
-    assert await last_template(world, chat) == "not_booked_yet"
-    if "parso" in words:
-        offer = await say(world, chat, "haan")
-        assert "24 Dec" in offer[0], "the new time was kept"
+    assert await last_template(world, chat) == "needs_human"
+    row = await world.chat_row(chat)
+    assert (row.state, row.unresolved_reason) == ("NEEDS_HUMAN", "in_doubt")
+    await say(world, chat, "haan")
+    assert await world.count(Outbox) == 1, "nobody books again before a person has looked"
 
 
 async def test_an_address_during_an_uncertain_payment_is_asked_about_later(
