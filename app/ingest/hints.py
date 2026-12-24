@@ -94,11 +94,18 @@ class Hints:
         )
 
     async def read_parcel(
-        self, tenant_id: UUID, awb: str, *, lane: Lane, by: str, then: Any = None
+        self,
+        tenant_id: UUID,
+        awb: str,
+        *,
+        lane: Lane,
+        by: str,
+        then: Any = None,
+        deadline: float | None = None,
     ) -> Imported:
         """Import the open NDRs of one parcel. Works for every tenant, unlike a scan."""
         tenant = await self._tenants.load(tenant_id)
-        rows = await self._client.ndrs_for_awb(tenant.credential, awb, lane=lane)
+        rows = await self._client.ndrs_for_awb(tenant.credential, awb, lane=lane, deadline=deadline)
         still_open = [row for row in rows if row.status != "closed" and row.awb == awb]
         async with short_transaction(self._engine) as connection:
             now = self._clock.now()
