@@ -183,6 +183,10 @@ def smoke_eval(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.smoke_eval", *extra, env=_test_database())
 
 
+def smoke_desk(extra: list[str]) -> None:
+    run(PYTHON, "-m", "tools.smoke_desk", *extra, env=_test_database())
+
+
 def profile(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.pilot_profile", *extra)
 
@@ -206,6 +210,7 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "probe": (probe, "sandbox experiments E1 to E16"),
     "write-check": (write_check, "book, STOP and return on the sandbox, with its own parcels"),
     "smoke-eval": (smoke_eval, "play a judge on the sandbox, against a local or deployed app"),
+    "smoke-desk": (smoke_desk, "play visitors, a customer and the desk on the sandbox"),
     "profile": (profile, "aggregate the local pilot data and check its claims"),
     "guard": (guard, "ignore rules, tracked files and secret scan"),
 }
