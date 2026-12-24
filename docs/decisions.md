@@ -275,7 +275,7 @@ A second review looked at the moments when the chat changes hands and found eigh
 
 ### 61. What an outside audit changed (phase 5)
 
-An audit of phases 1 to 4, made in a separate session, showed cases that our own tests had missed. The owner chose five groups to fix now:
+An audit of phases 1 to 4, supplied by the owner, showed cases that our own tests had missed. The owner chose five groups to fix now:
 
 - **STOP.** Clear opt-outs that we missed and denied ones that we stored as a STOP. No late answer follows the acknowledgement any more.
 - **A yes with something else in it** (decision 29).

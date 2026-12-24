@@ -3,6 +3,21 @@
 Newest first.
 
 ```text
+Fixes after the audit of phases 1 to 4 | 25 Dec 2026 IST | PASS locally for the five groups the owner chose. Phase 5B stays PARTIAL: no approved design, no screens, no live deployment | f98a10d on branch phase-5b-desk-backend, not pushed
+Scope: (1) STOP wording in both directions, and no late answer after the acknowledgement. (2) A yes with another year, a wrong weekday, an hour outside the slot, "after 6 pm" or "but call me" shows the offer again, then a person. (3) A write that may have reached the TMS is never released by age or a later 4xx. It ends in REVIEW and stays locked. (4) The promise check stops a free order and a returned payment. (5) Spaced mail addresses, names before "mera naam hai", and phones with dots or slashes are hidden.
+Files: app/language/{stop,understand,reader,dates,types}.py, app/agent/{policy,orchestrator,store,guess}.py, app/outbox/{dispatch,effects,settle}.py, app/safety/{promises,masking,outbound}.py, app/console/{queue,timeline}.py, their tests. New: tests/test_outbox_effects.py, tests/test_safety_masking.py.
+Schema and config: unchanged. New reason in_doubt in the queue. Decision 61, and changes in 29, 33, 41, 42, 46.
+Checks on f98a10d: check ok | test 6,976 Python + 4 web passed | faults ok: T1 1,000 bookings, 0 duplicates, T4 at most 28 calls in 60 s, real clock at most 15.1 s | leak-test 0 leaks | eval 300 of 300 private samples (tuned on them, so no accuracy), 0 safety violations | build ok, 129 app files | smoke ok | smoke-desk --fake 28 of 28. T4 failed once with a database pool timeout while the leak test ran beside it, then passed three times alone and in a complete second run.
+Audit tests: 31 of its 42 failed before, 10 fail now. Seven are findings that wait, below. In three we disagree or it is by design: 503 while a result is unknown, our own address followed by a new failure, a second bare yes on the text-only judge route.
+Sandbox on f98a10d, 03:04 to 03:09 IST: smoke-eval 10 of 10, 30 own calls. smoke-desk was not repeated on the sandbox, only against the fake.
+Waiting, not fixed: a changed message with the same event ID, a "No" or "Yes" button without its offer or of an older one, a booking first sent after 30 minutes, judge chats after the tenant ended, brand languages, drift checks that can delay other background work, opt-outs that only the TMS knows (decision 37), a time limit for CI, one line in the runbook.
+Open risks: no button lifts the lock of a doubtful booking, so the person acts on the TMS. Word lists can miss a new phrasing. Everything open from phase 5B below still holds.
+Owner decision before pushing: unchanged, three made-up phrases in unpushed local history equal private sample turns.
+Next session: the waiting findings if wanted, else 5A, the design conversation, then the screens of 5B. First command: python -m tools.tasks check, test.
+Walkthrough: main decision is that time proves nothing. An unchanged read can be old, so doubt goes to a person. Real failure: a new privacy rule switched itself off when the customer's stored name shared a word with "mera naam". The audit's test found it, our own had not. AI wrote code, tests and docs, without helpers. The owner chose what to fix. Owner review of the code is still needed.
+```
+
+```text
 Phase 5B | 24 Dec 2026 IST | PARTIAL: server side passes locally and on the sandbox. UI BLOCKED: no approved design (docs/ui-decisions.md is missing). No live deployment | 5ab376e on branch phase-5b-desk-backend, on top of phase-4-outcomes-ai, not pushed
 Scope: demo and staff sessions, customer chat API, queue, case with timeline, handover card, take-over, offers by a person, give-back, change feed, metrics, settings, Sync now, demo parcels. No screens, components or styles. Files: app/console, app/agent/{desk,store,demo_limits}.py, app/api/{session,desk,desk_actions,chat,demo,ops}.py, tools/smoke_desk.py, tests/test_{api,console,desk}_*.
 Schema: 0004 (desk_sessions, sync_runs). Config: STAFF_ACCESS and DEMO_TMS_API_KEY are now used, CLIENT_IP_HEADER is new and off. Decisions 52 to 60.

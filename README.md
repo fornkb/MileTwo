@@ -28,7 +28,7 @@ Desk staff can follow every conversation and take over at any time.
 | Desk: queue, one case with its whole history, handover card, take-over | Server side built. No screen yet |
 | A person changes a parcel, only after the customer's own yes | Server side built, checked on the sandbox. No screen yet |
 | Numbers, settings, "Sync now", last test report | Server side built. No screen yet. Delivery and cost say "unavailable" |
-| No discount, refund or free delivery is ever promised, also not by a person | Built. A list of words and patterns, so it is not complete |
+| No discount, refund, free order or free delivery is ever promised, also not by a person | Built. A list of words and patterns, so it is not complete |
 | AI for messages the rules cannot read (Gemini, then Groq, free tier) | Built, tested with stubs. Needs a key. Without one we ask again, then hand over |
 | Desk screens and product design | **Blocked:** no approved design yet |
 
@@ -109,6 +109,7 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 - New demos are limited for everybody together. A limit for each network address is built but off, because it needs a check on the deployed host first. Until then somebody could use up the places for ten minutes.
 - A demo ends when its visitor leaves. It stores at most 300 messages.
 - An unclear message is asked about once, then a person takes over. The rules do not understand everything.
+- If a booking may have reached the TMS and no read shows it, a person has to look there. The parcel stays locked for us, and there is no button yet that lifts the lock. See [decision 61](docs/decisions.md).
 - An opt-out that only the TMS knows is found when we read the parcel before a booking, not at the first message. See [decision 37](docs/decisions.md).
 - Pilot data is private and not included. Tests use synthetic data created in code.
 
@@ -121,6 +122,7 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 | 23 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the language rules, the judge tests, the sandbox check and two read-only reviews | Wrote the phase 3 code, texts, tests and documents, and ran the fault runs and the sandbox check | Automated tests on real Postgres (Windows and Linux), fault runs, image smoke test, sandbox read-back. The reviews found 13 defects. Each was reproduced, then fixed with a test | **Pending.** The owner has not reviewed this code yet |
 | 24 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the templates, masking and promise guard, address reader and two read-only reviews | Wrote the phase 4 code, texts, tests and documents, and ran the fault runs and the sandbox check | Automated tests, type checks, leak test, sample replay, sandbox check | **Pending** |
 | 24 Dec 2026 | Claude Code (Opus 5.6), with three helper agents for the queue and case view, the numbers, settings and sync, and the customer chat and demo parcels, and two read-only reviews (access and privacy, handover between automation and people) | Wrote the phase 5 server code, migration 0004, tests, the desk check and documents. No screens, because no design is approved | Automated tests on real Postgres, fault runs, leak test, image smoke test, desk check on the sandbox. The reviews found 15 defects. Each was fixed with a test | **Pending.** The owner has not reviewed this code yet |
+| 25 Dec 2026 | Claude Code (Opus 5.6), without helper agents. The owner supplied an audit of phases 1 to 4. Which tool wrote it is for the owner to add here | Checked the audit against the code. Fixed the five groups that the owner chose: STOP wording, a yes with something else in it, doubtful bookings, money promises, privacy (decision 61) | Automated tests on real Postgres, the audit's own tests, fault runs, leak test, sample replay, image smoke test | **Pending.** The owner chose what to fix and has not reviewed the code |
 
 The running service may use AI in one place: a masked, unclear customer message can go to Gemini or Groq, which only fills in a form with fixed choices. No key has been set so far, so no message was ever sent.
 
