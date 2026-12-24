@@ -50,7 +50,7 @@ class Reattempt(Payload):
     date: date
     slot: Slot
     # Fixed phrases only. The note is visible in the TMS timeline.
-    note: Literal["", "CALL BEFORE ARRIVAL", "HAND TO FAMILY AT HOME"] = ""
+    note: Literal["", "CALL BEFORE ARRIVAL", "HAND TO FAMILY AT HOME", "LEAVE WITH SECURITY"] = ""
 
 
 class AddressChange(Payload):

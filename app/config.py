@@ -20,6 +20,7 @@ from app.tms.origin import SANDBOX_ORIGIN, resolve_tms_origin
 _MIN_SECRET_LENGTH = 32
 _MIN_DISTINCT_CHARACTERS = 10
 _QUIET_HOURS = re.compile(r"off|([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d")
+_FALLBACK_HOST = "api.groq.com"  # a masked message may go to no other address
 _REQUIRED_IN_PRODUCTION = (
     "app_encryption_key",
     "phone_hash_secret",
@@ -73,7 +74,10 @@ class Settings(BaseSettings):
     tms_full_sweep_minutes: Annotated[int, Field(ge=1)] = 60
     reminder_after_minutes: Annotated[int, Field(ge=1)] = 60
     handover_after_minutes: Annotated[int, Field(ge=1)] = 60
+    # The quiet window, for example 21:00-09:00. Only our own openers and reminders wait for it.
     quiet_hours: str = "off"
+    # Write first to customers of our own TMS key. Off until the owner wants real openers.
+    openers_enabled: bool = False
     ops_contact: str | None = None
 
     # AI. A missing key skips that provider. Nothing here can enable a paid one.
@@ -86,6 +90,13 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     openai_compat_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "openai/gpt-oss-20b"
+    # One limit for both providers together. Our own caps stay below the free allowances.
+    ai_timeout_seconds: Annotated[float, Field(gt=0, le=6)] = 6
+    ai_max_concurrent: Annotated[int, Field(ge=1, le=10)] = 2
+    gemini_max_per_minute: Annotated[int, Field(ge=1)] = 8
+    gemini_max_per_day: Annotated[int, Field(ge=1)] = 200
+    groq_max_per_minute: Annotated[int, Field(ge=1)] = 20
+    groq_max_per_day: Annotated[int, Field(ge=1)] = 800
 
     @property
     def is_production(self) -> bool:
@@ -137,10 +148,10 @@ class Settings(BaseSettings):
 
     @field_validator("openai_compat_base_url")
     @classmethod
-    def _https_only(cls, value: str) -> str:
+    def _known_free_host(cls, value: str) -> str:
         parts = urlsplit(value)
-        if parts.scheme != "https" or not parts.hostname or parts.username:
-            raise ValueError("must be an https URL without credentials")
+        if parts.scheme != "https" or parts.netloc != _FALLBACK_HOST:
+            raise ValueError(f"must be an https URL on {_FALLBACK_HOST}")
         return value.rstrip("/")
 
     @field_validator("free_tier_only")
