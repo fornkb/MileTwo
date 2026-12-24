@@ -297,6 +297,22 @@ async def test_too_many_messages_wait_but_a_stop_does_not(desk: DeskWorld) -> No
     assert (await page.post(text="stop")).status == 200
 
 
+async def test_a_full_demo_stores_no_more_messages_but_takes_a_stop(
+    desk: DeskWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = await opened(desk)
+    monkeypatch.setattr("app.agent.demo_limits.MESSAGES", await desk.count(Message) + 2)
+    await page.type("hello")
+    stored = await desk.count(Message)
+    assert code(await page.post(text="kal shaam")) == (429, "demo_limit")
+    assert code(await page.post(button="human")) == (429, "demo_limit")
+    assert await desk.count(Message) == stored
+    assert (await page.post(text="STOP")).body["status"] == "opted_out"
+    stored = await desk.count(Message)
+    assert code(await page.post(text="STOP")) == (429, "demo_limit")
+    assert await desk.count(Message) == stored
+
+
 async def test_stop_is_acknowledged_once_and_then_there_is_silence(desk: DeskWorld) -> None:
     page = await opened(desk)
     await page.type("tomorrow evening")

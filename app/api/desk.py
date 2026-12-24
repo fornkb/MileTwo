@@ -15,7 +15,7 @@ from app.clock import to_ist
 from app.console.case import CaseNotFound, CaseView, read_case
 from app.console.changes import BadCursor, Changes, Cursor, changes_after, current_cursor
 from app.console.queue import Filters, Owner, Queue, Tab, read_queue
-from app.console.scope import Scope, anywhere
+from app.console.scope import Scope, anywhere, visible
 from app.core.tenants import Source
 from app.db.engine import short_transaction
 from app.db.models import Case, Conversation, Event, Shipment
@@ -102,10 +102,12 @@ async def changes(
     scope: Reader,
     after: Annotated[str | None, Query(max_length=64)] = None,
     case_id: UUID | None = None,
+    source: Annotated[list[Source] | None, Query()] = None,
 ) -> ChangeFeed:
     """What happened after a cursor, for any way of updating a screen.
 
-    Without `after` it only says where the feed stands now.
+    Without `after` it only says where the feed stands now. `source` works like in the queue.
+    With `case_id` it is not needed, because that case was opened by its id.
     """
     try:
         cursor = None if after is None else Cursor.parse(after)
@@ -113,9 +115,11 @@ async def changes(
         raise ApiError(422, "bad_cursor", "This cursor is not valid. Reload the page.") from None
     with database_trouble():
         async with short_transaction(services_of(request).engine) as connection:
-            where = anywhere(scope, Event.tenant_id)
             if case_id is not None:
-                where = where & await _of_case(connection, scope, case_id)
+                where = await _of_case(connection, scope, case_id)
+            else:
+                chosen = None if scope.kind == "demo" else source
+                where = visible(scope, Event.tenant_id, chosen)
             if cursor is None:
                 now = await current_cursor(connection)
                 return ChangeFeed(cursor=str(now), more=False, changes=[])
@@ -135,7 +139,8 @@ async def _of_case(connection: AsyncConnection, scope: Scope, case_id: UUID) -> 
         raise _not_found()
     # Some events name only the chat.
     chats = select(Conversation.id).where(Conversation.case_id == case_id)
-    return or_(Event.case_id == case_id, Event.conversation_id.in_(chats))
+    of_case = or_(Event.case_id == case_id, Event.conversation_id.in_(chats))
+    return anywhere(scope, Event.tenant_id) & of_case
 
 
 async def _safe_changes(connection: AsyncConnection, found: Changes) -> list[Change]:

@@ -179,10 +179,17 @@ class OptOutBlock(BaseModel):
     tms_sync: str
 
 
+class EarlierCase(BaseModel):
+    case_id: UUID
+    attempt: int
+    attempted_at: datetime
+
+
 class CaseView(BaseModel):
     case_id: UUID
     status: str
     is_current: bool  # False when a newer failed delivery took its place
+    earlier: list[EarlierCase]  # the failed deliveries of this parcel before this one
     shipment: ShipmentBlock
     chat: ChatBlock | None
     version: int | None
@@ -211,6 +218,7 @@ class _Stored:
     events: list[Row[Any]]
     opt_out: Row[Any] | None
     newer_failure: bool
+    earlier: list[Row[Any]]
     tone: str
 
 
@@ -243,6 +251,12 @@ async def read_case(
         case_id=case.id,
         status=case.status,
         is_current=case.active_case_id == case.id,
+        earlier=[
+            EarlierCase(
+                case_id=row.id, attempt=row.attempt_no, attempted_at=to_ist(row.attempted_at)
+            )
+            for row in stored.earlier
+        ],
         shipment=ShipmentBlock(
             awb=case.awb,
             brand=case.brand,
@@ -361,6 +375,15 @@ async def _load(connection: AsyncConnection, scope: Scope, case_id: UUID) -> _St
                     )
                 )
             )
+        ),
+        earlier=await rows(
+            select(Case.id, Case.attempt_no, Case.attempted_at)
+            .where(
+                Case.tenant_id == case.tenant_id,
+                Case.shipment_id == case.shipment_id,
+                Case.attempted_at < case.attempted_at,
+            )
+            .order_by(Case.attempted_at.desc())
         ),
         tone=(await load_brand_policy(connection, case.tenant_id, case.brand)).tone,
     )

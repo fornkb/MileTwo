@@ -123,8 +123,10 @@ class SessionKeys:
     def new_token() -> str:
         return secrets.token_urlsafe(32)
 
-    def session_digest(self, token: str) -> str:
-        return _hmac(self._secret, "desk-session", token).hex()
+    def session_digest(self, token: str, code: SecretStr | None = None) -> str:
+        """A staff session also depends on the person's code, so a new code ends the old ones."""
+        parts = () if code is None else (code.get_secret_value(),)
+        return _hmac(self._secret, "desk-session", token, *parts).hex()
 
     def chat_digest(self, token: str) -> str:
         return _hmac(self._secret, "customer-chat", token).hex()

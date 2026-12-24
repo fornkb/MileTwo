@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     tms_api_key: SecretStr | None = None
     # A second sandbox key, only for the public demo. Without it there is no demo.
     demo_tms_api_key: SecretStr | None = None
+    # The header in which the host itself writes the visitor's address, for a limit of new demos
+    # per address. Empty: no such limit. Never name a header that a visitor can write.
+    client_ip_header: str | None = None
     # Who may sign in to the desk: name:code,name:code. Empty means nobody.
     staff_access: SecretStr | None = None
     eval_hooks_enabled: bool = False

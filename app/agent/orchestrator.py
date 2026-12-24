@@ -22,7 +22,6 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -33,6 +32,7 @@ from app.agent.gate import STALE, still_the_same_chat
 from app.agent.guess import from_model, worth_asking
 from app.agent.opening import Openings
 from app.agent.policy import (
+    PAUSED_REASON,
     action_of,
     after_change,
     after_pincode,
@@ -84,7 +84,7 @@ _WORTH_TRYING_SECONDS = 1.0
 _KEEP_SECONDS = 2.0
 _MAX_LOOKS = 6
 _TIME_IS_OVER = frozenset({"date_past", "slot_over", "date_too_far", "sunday"})
-_NOT_OURS_TO_ANSWER = frozenset({"suppressed", "not_owner", "paused", "tenant_expired"})
+_NOT_OURS_TO_ANSWER = frozenset({"suppressed", "not_owner", "tenant_expired"})
 
 
 class KeyRefused(Exception):
@@ -136,10 +136,9 @@ class _Words:
         payload = chat.offer.payload if chat.offer is not None else view.writing
         return self._hear(asked_for(chat), payload)
 
-    def refuse(self, writing: Payload, question: str | None, received: datetime) -> bool:
-        """Do they speak against a write that is still open? Asked while they are stored."""
-        heard = self.pressed or self._hear(asked_by(question), writing)
-        return contradicts(writing, heard, received)
+    def beside(self, writing: Payload, question: str | None) -> Understood:
+        """What they mean while this write is still open. Asked while they are stored."""
+        return self.pressed or self._hear(asked_by(question), writing)
 
     def _hear(self, asked: Asked | None, payload: Payload | None) -> Understood:
         found = find_address(self.text, asked=asked)
@@ -331,7 +330,7 @@ class Orchestrator:
                 received=received,
                 deadline=deadline,
                 by=by,
-                refuses=words.refuse,
+                hears=words.beside,
                 reads=words.read,
                 seen=seen,
             )
@@ -425,7 +424,7 @@ class Orchestrator:
         if isinstance(step, Silence):
             return told
         if isinstance(step, ShowOutcome):
-            return told or await self._repeat_outcome(view)
+            return told or await self._repeat_outcome(turn, view)
         if isinstance(step, Book):
             booked = await self._book(turn, view, step)
             return None if booked is None else told + booked
@@ -459,10 +458,12 @@ class Orchestrator:
             served = None
         return after_pincode(chat, step.draft, served)
 
-    async def _repeat_outcome(self, view: View) -> list[str]:
+    async def _repeat_outcome(self, turn: Turn, view: View) -> list[str] | None:
         assert view.outcome is not None  # noqa: S101 - `finished` was read together with it
         text = await take_outcome(self._engine, self._keyring, self._clock, view.outcome)
-        return [text] if text else []
+        if text is None:
+            text = await self._store.tell_result(turn, view.chat, view.outcome)
+        return None if text is None else [text]
 
     async def _book(self, turn: Turn, view: View, step: Book) -> list[str] | None:
         confirmation = Confirmation(
@@ -487,8 +488,8 @@ class Orchestrator:
             return news.texts + await self._next_question(turn, step.offer.payload, news)
         if answer.reason in _NOT_OURS_TO_ANSWER:
             return []
-        if answer.reason in STALE:
-            return None
+        if answer.reason in STALE or answer.reason == PAUSED_REASON:
+            return None  # the next look sees what changed
         other: Reply | NewOffer = Reply("handover", State.NEEDS_HUMAN, answer.reason)
         if answer.reason in _TIME_IS_OVER and isinstance(step.offer.payload, Reattempt):
             other = reoffer(view.chat, step.offer.payload, self._clock.now())

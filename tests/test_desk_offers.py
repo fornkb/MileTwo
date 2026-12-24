@@ -3,7 +3,7 @@
 import asyncio
 from datetime import date, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import insert, select, update
@@ -279,6 +279,31 @@ async def test_an_impossible_offer_is_refused_before_the_customer_sees_it(
     assert await world.count(Proposal) == 0
 
 
+async def test_an_offer_that_cannot_count_costs_no_lookup(world: World, chat: Chat) -> None:
+    calls = len(world.tms.calls_log)
+    desk, now = world.services.desk, await version(world, chat)
+    ids = (chat.tenant.id, chat.conversation_id)
+    assert await refusal(desk.offer(*ids, TWO, ADDRESS, version=now)) == "not_owner"
+    assert await refusal(desk.offer(*ids, ONE, ADDRESS, version=now - 1)) == "changed_meanwhile"
+    assert await refusal(desk.offer(uuid4(), ids[1], ONE, ADDRESS, version=now)) == "unknown_chat"
+    assert len(world.tms.calls_log) == calls
+
+
+async def test_a_full_demo_takes_no_more_words_of_a_person(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    visitor, staff = await world.tenant(Source.DEMO), await world.tenant(key="another-key")
+    chats = [await world.open_chat(visitor), await world.open_chat(staff)]
+    for chat in chats:
+        await take(world, chat)
+        await say(world, chat, "hello")
+    monkeypatch.setattr("app.agent.demo_limits.MESSAGES", 1)
+    demo, ours = chats
+    assert await refusal(offer(world, demo, world.slot())) == "demo_limit"
+    assert await world.count(Proposal, Proposal.status == "PENDING") == 0
+    await offer(world, ours, world.slot())
+
+
 async def test_after_a_booking_nothing_more_is_offered(world: World, chat: Chat) -> None:
     offered = await offer(world, chat, world.slot())
     await say(world, chat, "haan")
@@ -486,3 +511,32 @@ async def test_a_visitor_can_switch_the_model_off_and_not_use_it_up(world: World
         )
     await say(world, chat, odd)
     assert await skip_reason(world, chat) == "demo_limit"
+
+
+async def test_all_demos_together_leave_some_of_the_model_quota(
+    world: World, fake_clock: FakeClock
+) -> None:
+    world.services.agent._store._ai_enabled = True
+    greedy = await world.open_chat(await world.tenant(Source.DEMO))
+    used = {
+        "tenant_id": greedy.tenant.id,
+        "conversation_id": greedy.conversation_id,
+        "turn": 1,
+        "understood_by": "ai",
+        "provider": "gemini",
+        "latency_ms": 1,
+        "at": world.clock.now(),
+    }
+    async with world.engine.begin() as connection:
+        await connection.execute(insert(TurnUsage), [used] * 100)
+    other = await world.open_chat(await world.tenant(Source.DEMO, key="second-demo"))
+    ours = await world.open_chat(await world.tenant(key="another-key"))
+    odd = "jaisa aapko theek lage waisa"
+    await say(world, other, odd)
+    assert await skip_reason(world, other) == "demo_limit"
+    await say(world, ours, odd)
+    assert await skip_reason(world, ours) is None
+    fake_clock.advance(86400)
+    new = await world.open_chat(await world.tenant(Source.DEMO, key="third-demo"))
+    await say(world, new, odd)
+    assert await skip_reason(world, new) is None, "a new day"

@@ -19,14 +19,21 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 
 from app.agent.orchestrator import NotSettled, TmsUnavailable
 from app.agent.store import UnknownConversation
-from app.api.deps import database_trouble, same_origin, services_of, too_many, unavailable
+from app.api.deps import (
+    database_trouble,
+    demo_used_up,
+    same_origin,
+    services_of,
+    too_many,
+    unavailable,
+)
 from app.api.errors import ApiError
-from app.api.limits import RecentCalls
 from app.console.chat import ChatExpired, ChatView, CustomerChat, CustomerChats, Sender, Status
 from app.console.quick_replies import PRESSABLE, Kind, day_button, pressed_day
 from app.crypto import SessionKeys
 from app.language.types import Language
 from app.language.understand import understand
+from app.limits import RecentCalls
 
 router = APIRouter(prefix="/api/chat")
 MAX_TEXT = 1000
@@ -113,7 +120,9 @@ async def send(token: str, body: Say, request: Request) -> Answer:
     chats = chats_of(request)
     with database_trouble():
         chat = await _open(chats, token)
-    _limit(request, chat, body)
+        _limit(request, chat, body)
+        if not _may_still_stop(chat, body) and await chats.is_full(chat.id):
+            raise demo_used_up()
     with database_trouble(), _not_known_yet():
         texts = await _tell(request, chat, body)
         start = body.after
@@ -148,13 +157,16 @@ def _words(chat: CustomerChat, body: Say) -> str:
 
 
 def _limit(request: Request, chat: CustomerChat, body: Say) -> None:
-    """A STOP always gets through. After it there is nothing left to stop."""
     wait = _recent(request).wait_for(str(chat.id))
-    if wait is None:
-        return
-    stops = body.button == "stop" or (body.text is not None and understand(body.text).stop)
-    if not stops or chat.opted_out:
+    if wait is not None and not _may_still_stop(chat, body):
         raise too_many(wait)
+
+
+def _may_still_stop(chat: CustomerChat, body: Say) -> bool:
+    """No limit holds back a STOP. After it there is nothing left to stop."""
+    if chat.opted_out:
+        return False
+    return body.button == "stop" or (body.text is not None and understand(body.text).stop)
 
 
 def _recent(request: Request) -> RecentCalls:

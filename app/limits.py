@@ -1,4 +1,4 @@
-"""Small in-memory limits for public routes. One process serves all traffic."""
+"""Small in-memory limits: how often somebody may ask. One process serves all traffic."""
 
 from collections import OrderedDict, deque
 

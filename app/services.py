@@ -19,7 +19,6 @@ from app.agent.store import ChatStore
 from app.agent.wording import outcome_text, reminder_text
 from app.ai.classifier import FreeClassifier, build_classifier
 from app.ai.types import Classifier
-from app.api.limits import RecentCalls
 from app.clock import Clock
 from app.config import Settings
 from app.console.access import Access
@@ -37,6 +36,7 @@ from app.ingest.scan import Scanner
 from app.jobs.quiet import QuietHours
 from app.jobs.runner import JobRunner
 from app.jobs.silence import HANDOVER, REMINDER, SilenceJobs
+from app.limits import RecentCalls
 from app.outbox.dispatch import Dispatcher
 from app.outbox.reconcile import Reconciler
 from app.tms.client import TmsClient, build_http
@@ -67,7 +67,8 @@ class Services:
     access: Access | None  # None without DEMO_SESSION_SECRET
     demo: DemoCases
     syncs: Syncs
-    staff_attempts: RecentCalls
+    staff_attempts: RecentCalls  # wrong codes only
+    desk_calls: RecentCalls  # changes, per session
     started_at: datetime
     pilot: TenantContext | None = None
     ai_use_known: bool = False
@@ -196,6 +197,7 @@ class Services:
             demo=demo,
             syncs=syncs,
             staff_attempts=RecentCalls(clock, limit=5, seconds=60),
+            desk_calls=RecentCalls(clock, limit=60, seconds=60),
         )
 
     async def pilot_tenant(self) -> TenantContext | None:

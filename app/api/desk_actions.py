@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.agent.desk import MAX_TEXT, DeskRefused, Standing
 from app.agent.policy import RETURN_WISHES
-from app.api.deps import Changer, database_trouble, services_of
+from app.api.deps import Changer, database_trouble, demo_used_up, services_of
 from app.api.errors import ApiError
 from app.core.rules import AddressChange, Payload, PaymentChange, Reattempt, Return, Slot
 from app.language.types import Want
@@ -238,6 +238,8 @@ def _answers() -> Iterator[None]:
         code = refused.code
         if code in ("unknown_chat", "unknown_offer"):
             raise ApiError(404, "not_found", "Not found.") from None
+        if code == "demo_limit":
+            raise demo_used_up() from None
         if code == "pincode_unchecked":
             raise ApiError(
                 503,

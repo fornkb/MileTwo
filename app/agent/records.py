@@ -2,14 +2,16 @@
 
 from datetime import date, datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import Row, select, update
+from sqlalchemy import Row, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.agent.states import State
 from app.agent.steps import Draft
 from app.agent.wording import Said
 from app.core.events import record_event
+from app.core.locks import lock_conversation
 from app.core.messages import add_message, message_context
 from app.core.rules import Payload, Slot, parse_payload
 from app.crypto import Keyring
@@ -64,6 +66,40 @@ async def note(
         turn=chat.turns,
         **data,
     )
+
+
+async def insert_chat(
+    connection: AsyncConnection,
+    case: Row[Any],
+    now: datetime,
+    *,
+    source: str,
+    state: State,
+    language: str | None,
+    **values: Any,
+) -> Row[Any]:
+    """A new chat about this failed delivery. The caller holds lock_shipment."""
+    conversation_id = uuid4()
+    await connection.execute(
+        insert(Conversation).values(
+            id=conversation_id,
+            tenant_id=case.tenant_id,
+            shipment_id=case.shipment_id,
+            case_id=case.id,
+            source=source,
+            state=state,
+            owner="AI",
+            version=1,
+            turns=0,
+            unclear_turns=0,
+            redirects=0,
+            language=language,
+            created_at=now,
+            updated_at=now,
+            **values,
+        )
+    )
+    return await lock_conversation(connection, case.tenant_id, conversation_id)
 
 
 async def remember(

@@ -87,6 +87,14 @@ async def test_nobody_hears_about_the_parcels_of_others(desk: Desk) -> None:
     assert (await (await desk.world.browser()).get(PATH)).status == 401
 
 
+async def test_staff_hear_of_the_demo_only_when_they_ask(desk: Desk) -> None:
+    start = (await feed(desk.staff))["cursor"]
+    visitor = await desk.world.visitor()
+    await until(visitor, start, "chat_opened")
+    assert (await feed(desk.staff, after=start))["changes"] == []
+    assert await until(desk.staff, start, "chat_opened", source="demo")
+
+
 @pytest.mark.parametrize("cursor", ["", "abc", "1", "1.2.3", "-1.0"])
 async def test_a_broken_cursor_is_refused(desk: Desk, cursor: str) -> None:
     reply = await desk.staff.get(PATH, after=cursor)

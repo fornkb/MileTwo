@@ -18,7 +18,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import Select, String, and_, cast, exists, func, not_, or_, select, true
+from sqlalchemy import Select, and_, exists, func, not_, or_, select, true
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.orm import aliased
@@ -41,7 +41,7 @@ from app.db.models import (
 from app.ingest.cases import FIRST_CONTACT_TARGET
 from app.jobs.quiet import QuietHours
 from app.outbox.enqueue import FINAL_ACTIONS
-from app.safety.suppression import suppressed_among
+from app.safety.suppression import covers_shipment, suppressed_among
 from app.tms.types import Action
 
 MAX_PARCELS = 20_000
@@ -84,11 +84,12 @@ class Parcel:
         with_a_person = self.state == "NEEDS_HUMAN" or (
             self.owner == "HUMAN" and self.state not in CLOSED_CONVERSATION_STATES
         )
-        if self.unsettled or with_a_person:
+        opted_out = self.opted_out_at is not None  # then nobody may write to them any more
+        if self.unsettled or (with_a_person and not opted_out):
             return False
         return (
             self.written_at is not None
-            or self.opted_out_at is not None
+            or opted_out
             or self.state == "OPTED_OUT"
             or (self.state == "CLOSED" and not self.closed_by_newer)
         )
@@ -283,11 +284,8 @@ def _query(
     )
     opted_out_at = (
         select(func.min(OptOut.recorded_at))
-        .where(
-            OptOut.tenant_id == latest.c.tenant_id,
-            OptOut.scope == "shipment",
-            OptOut.subject == cast(latest.c.shipment_id, String),
-        )
+        .join(Shipment, covers_shipment())
+        .where(Shipment.id == latest.c.shipment_id)
         .scalar_subquery()
     )
     replied = exists().where(

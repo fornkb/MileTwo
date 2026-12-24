@@ -10,14 +10,15 @@
 """
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, func, select, update
+from sqlalchemy import Row, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.agent.demo_limits import no_messages_left
 from app.agent.policy import action_of, offer_of
 from app.agent.records import final_write, note, proven_writes, remember
 from app.agent.situation import read_situation
@@ -45,7 +46,7 @@ from app.outbox.enqueue import (
     blocking_write,
     enqueue_confirmed,
 )
-from app.outbox.settle import DONE_AFTER_TAKEOVER, take_outcome
+from app.outbox.settle import DONE_AFTER_TAKEOVER, Ending, take_outcome
 from app.safety.promises import PromiseBlocked, find_promise
 from app.safety.suppression import is_suppressed
 from app.tms.pincodes import Pincodes
@@ -126,12 +127,15 @@ class Desk:
                     Message.kind != "stop_ack",
                 )
                 .values(delivery_state="cancelled")
-                .returning(Message.kind)
+                .returning(Message.outbox_id)
             )
             await cancel_silence_jobs(connection, chat.id, now)
             state, reason = chat.state, chat.unresolved_reason
-            if "outcome" in silenced.scalars().all():
+            untold = await _endings(connection, silenced.scalars().all())
+            if Ending.SUCCEEDED in untold:
                 state, reason = State.NEEDS_HUMAN, DONE_AFTER_TAKEOVER
+            elif untold & {Ending.FAILED, Ending.CANCELLED}:
+                state, reason = State.NEEDS_HUMAN, "not_done"
             elif state not in (State.WRITING, State.RESOLVED):
                 state = State.NEEDS_HUMAN
             await remember(
@@ -159,7 +163,7 @@ class Desk:
             _, chat = await self._open(connection, tenant_id, conversation_id)
             self._check_owner(chat, operator)
             _check_version(chat, version)
-            if await _writes_running(connection, chat.id):
+            if await _result_open(connection, chat.id):
                 raise DeskRefused("write_running")
             now = self._clock.now()
             await withdraw_offer(connection, now, chat.id)
@@ -239,6 +243,13 @@ class Desk:
     ) -> Standing:
         """Ask the customer, in fixed words, for a yes to exactly this change."""
         if isinstance(payload, AddressChange):
+            # The lookup costs a call to the TMS, so first see whether the offer can count.
+            async with short_transaction(self._engine) as connection:
+                _, chat = await self._open(connection, tenant_id, conversation_id)
+                self._check_owner(chat, operator)
+                if await _already_said(connection, chat.id, client_id):
+                    return await _standing(connection, conversation_id)
+                _check_version(chat, version)
             await self._check_pincode(tenant_id, payload.pincode)
         action = action_of(payload)
 
@@ -380,6 +391,8 @@ class Desk:
         *,
         template: str | None = None,
     ) -> UUID:
+        if await no_messages_left(connection, chat.tenant_id):
+            raise DeskRefused("demo_limit")
         return await add_message(
             connection,
             self._keyring,
@@ -439,13 +452,23 @@ async def _already_said(
     return known is not None
 
 
-async def _writes_running(connection: AsyncConnection, conversation_id: UUID) -> bool:
-    running = await connection.scalar(
-        select(func.count())
-        .select_from(Outbox)
-        .where(Outbox.conversation_id == conversation_id, Outbox.state.in_(UNSETTLED_STATES))
+async def _endings(connection: AsyncConnection, outbox_ids: Sequence[UUID | None]) -> set[str]:
+    written = [each for each in outbox_ids if each is not None]
+    rows = await connection.execute(select(Outbox.state).where(Outbox.id.in_(written)))
+    return set(rows.scalars())
+
+
+async def _result_open(connection: AsyncConnection, conversation_id: UUID) -> bool:
+    """A write is running, or the customer has not got its result yet."""
+    running = exists().where(
+        Outbox.conversation_id == conversation_id, Outbox.state.in_(UNSETTLED_STATES)
     )
-    return bool(running)
+    untold = exists().where(
+        Message.conversation_id == conversation_id,
+        Message.kind == "outcome",
+        Message.delivery_state == "queued",
+    )
+    return bool(await connection.scalar(select(or_(running, untold))))
 
 
 async def _standing(connection: AsyncConnection, conversation_id: UUID) -> Standing:

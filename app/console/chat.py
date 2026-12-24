@@ -14,6 +14,7 @@ from sqlalchemy import Row, func, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.agent.buttons import BUTTONS
+from app.agent.demo_limits import no_messages_left
 from app.agent.records import proven_writes, read_message
 from app.agent.situation import read_situation
 from app.agent.states import State
@@ -133,6 +134,14 @@ class CustomerChats:
             raise ChatExpired
         language = Language(row.language or Language.ENGLISH)
         return CustomerChat(row.id, row.source, language, row.state == State.OPTED_OUT)
+
+    async def is_full(self, conversation_id: UUID) -> bool:
+        """A demo stores only so many messages, so that nobody can fill up our database."""
+        async with short_transaction(self._engine) as connection:
+            tenant_id = await connection.scalar(
+                select(Conversation.tenant_id).where(Conversation.id == conversation_id)
+            )
+            return tenant_id is not None and await no_messages_left(connection, tenant_id)
 
     async def seq_of(self, conversation_id: UUID, client_id: str) -> int | None:
         async with short_transaction(self._engine) as connection:

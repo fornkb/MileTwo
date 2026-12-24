@@ -2,9 +2,9 @@
 
 When a cash-on-delivery parcel fails, this service talks to the customer in chat, in their language.
 It can agree on a new day and slot, correct the address, switch to online payment or arrange the return, and write each of these to the courier's system.
-Desk staff will be able to see every conversation and take over at any time.
+Desk staff can follow every conversation and take over at any time.
 
-**Status: phase 4 of 7.** Every outcome works through the two judge routes, in English, Hinglish, Hindi and Tamil. Fixed rules read the messages. An optional AI helps with unclear ones. That part was tested with stubs only: no real AI provider has been called yet. There is no chat page yet.
+**Status: phase 5 of 7, server side only.** Every outcome works through the two judge routes, in English, Hinglish, Hindi and Tamil. Everything that the desk, the customer chat and the public demo need from the server is built and tested. **There are no screens for it yet:** they wait for the owner's design decision. Fixed rules read the messages. An optional AI helps with unclear ones. That part was tested with stubs only: no real AI provider has been called yet.
 
 **Live address:** none yet. No hosting account has been connected.
 
@@ -23,10 +23,14 @@ Desk staff will be able to see every conversation and take over at any time.
 | First message, reminder and handover, with quiet hours, on a host that may sleep | Built. Only for tenants that opted in |
 | Conversation: day and slot, corrections, exact offer, verified booking | Built, in English, Hinglish, Hindi and Tamil |
 | New address, online payment, return | Built, each with its own exact question and a yes |
-| A person takes over, writes and gives back | Built as functions. No screen yet |
+| Public demo without a login: own five parcels for each visitor, for 6 hours | Server side built, checked on the sandbox. No screen yet |
+| Customer chat behind a private link, with buttons that also work when typed | Server side built. No screen yet |
+| Desk: queue, one case with its whole history, handover card, take-over | Server side built. No screen yet |
+| A person changes a parcel, only after the customer's own yes | Server side built, checked on the sandbox. No screen yet |
+| Numbers, settings, "Sync now", last test report | Server side built. No screen yet. Delivery and cost say "unavailable" |
 | No discount, refund or free delivery is ever promised, also not by a person | Built. A list of words and patterns, so it is not complete |
 | AI for messages the rules cannot read (Gemini, then Groq, free tier) | Built, tested with stubs. Needs a key. Without one we ask again, then hand over |
-| Desk screens and product design | Phase 5 |
+| Desk screens and product design | **Blocked:** no approved design yet |
 
 ## Setup
 
@@ -59,6 +63,8 @@ Then open http://127.0.0.1:8000. `dev` needs no `.env` file: it starts a local P
 | `python -m tools.tasks probe E1` | Repeat a TMS experiment. Writes need `--allow-sandbox-writes` |
 | `python -m tools.tasks write-check --allow-sandbox-writes` | Book, STOP and return on the sandbox, with parcels it creates |
 | `python -m tools.tasks smoke-eval --allow-sandbox-writes` | Play a judge on the sandbox: booking, address, payment, return, STOP, errors, restart |
+| `python -m tools.tasks smoke-desk --fake` | Play two demo visitors, a customer and a person at the desk through the real process, without a network |
+| `python -m tools.tasks smoke-desk --allow-sandbox-writes` | The same on the sandbox |
 | `python -m tools.tasks profile` | Check the pilot data claims from local files |
 
 The commands above were run on Windows. On every push, CI runs the checks, tests, image build and smoke test on Linux. With GNU Make, `make test` and the others are shortcuts.
@@ -68,7 +74,11 @@ The commands above were run on Windows. On every push, CI runs the checks, tests
 - `/`, `/healthz`, `/readyz` and `/api/meta` are public and hold no customer data.
 - The judge hooks are off by default. The caller supplies a sandbox key in the request. It is stored encrypted for that chat and never logged. Without a valid conversation ID nobody can read or continue a chat.
 - `POST /hooks/tms/<secret>` exists only when `WEBHOOK_SECRET` is set. Its body is never stored.
-- There is no demo login yet.
+- `POST /api/demo/session` starts a public demo without a login. It needs `DEMO_TMS_API_KEY`, a sandbox key that all visitors share. Each visitor has an own tenant and gets 404 for everything else.
+- `POST /api/staff/session` needs a personal code from `STAFF_ACCESS`. Staff see our own parcels, and demo or judge parcels only when they ask for them. They can act only on our own ones.
+- Both use a cookie that scripts cannot read. Every change also needs a token and a request from our own page.
+- A customer's chat opens with a random link. We store only a digest of it, and a new link ends the old one. Staff cannot make such a link, so nobody at the desk can answer as the customer.
+- Routes and rights: [runbook](docs/runbook.md#demo-staff-and-customer-links).
 
 ## Tests
 
@@ -95,6 +105,9 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 - Webhooks were tested against our fake only. The real payload has not been seen.
 - Hinglish, Hindi and Tamil texts and word lists were written by AI. No native speaker has checked them yet.
 - The masking hides what it recognises. A name or place that we do not know, written in lower case or in Hindi or Tamil script without a hint, can reach the AI provider. The free tier of Gemini may use inputs to improve Google's products. See [decision 41](docs/decisions.md). `AI_ENABLED=false` sends nothing.
+- There is no way yet to send a real customer their link. That needs a channel such as WhatsApp. Demo and judge chats do not need one.
+- New demos are limited for everybody together. A limit for each network address is built but off, because it needs a check on the deployed host first. Until then somebody could use up the places for ten minutes.
+- A demo ends when its visitor leaves. It stores at most 300 messages.
 - An unclear message is asked about once, then a person takes over. The rules do not understand everything.
 - An opt-out that only the TMS knows is found when we read the parcel before a booking, not at the first message. See [decision 37](docs/decisions.md).
 - Pilot data is private and not included. Tests use synthetic data created in code.
@@ -107,6 +120,7 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 | 23 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the call limiter and client, the fake TMS, documents, and two rounds of read-only code review | Wrote the phase 2 code, migration, tests, fault runs and documents, and ran the sandbox write check | Automated tests on real Postgres (Windows and Linux), fault runs, image smoke test, sandbox read-back. Each review finding was reproduced before it was fixed | **Pending.** The owner has not reviewed this code yet |
 | 23 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the language rules, the judge tests, the sandbox check and two read-only reviews | Wrote the phase 3 code, texts, tests and documents, and ran the fault runs and the sandbox check | Automated tests on real Postgres (Windows and Linux), fault runs, image smoke test, sandbox read-back. The reviews found 13 defects. Each was reproduced, then fixed with a test | **Pending.** The owner has not reviewed this code yet |
 | 24 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the templates, masking and promise guard, address reader and two read-only reviews | Wrote the phase 4 code, texts, tests and documents, and ran the fault runs and the sandbox check | Automated tests, type checks, leak test, sample replay, sandbox check | **Pending** |
+| 24 Dec 2026 | Claude Code (Opus 5.6), with three helper agents for the queue and case view, the numbers, settings and sync, and the customer chat and demo parcels, and two read-only reviews (access and privacy, handover between automation and people) | Wrote the phase 5 server code, migration 0004, tests, the desk check and documents. No screens, because no design is approved | Automated tests on real Postgres, fault runs, leak test, image smoke test, desk check on the sandbox. The reviews found 15 defects. Each was fixed with a test | **Pending.** The owner has not reviewed this code yet |
 
 The running service may use AI in one place: a masked, unclear customer message can go to Gemini or Groq, which only fills in a form with fixed choices. No key has been set so far, so no message was ever sent.
 

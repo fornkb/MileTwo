@@ -221,6 +221,12 @@ async def load_tenant(
     )
 
 
+async def is_paused(connection: AsyncConnection, tenant_id: UUID) -> bool:
+    """Read again wherever the automation is about to speak or to act."""
+    mode = await connection.scalar(select(Tenant.mode).where(Tenant.id == tenant_id))
+    return bool(mode == "paused")
+
+
 async def load_brand_policy(
     connection: AsyncConnection, tenant_id: UUID, brand: str
 ) -> BrandPolicy:

@@ -8,7 +8,7 @@ flowchart LR
   judge[Judge test hooks] -->|own TMS key per chat| api
   hook[TMS webhook] -->|a hint, never data| api
   subgraph service[One container, one process]
-    api[FastAPI: health, webhook, web page]
+    api[FastAPI: judge hooks, customer chat, desk, demo, health]
     worker[Leader worker: scan, jobs, unfinished writes]
     outbox[Outbox: store, send, verify]
     engine[Conversation engine: rules decide, templates speak]
@@ -33,7 +33,8 @@ Everything in the picture is built. The dotted line is optional: without AI keys
 | Part | Status | Purpose |
 |---|---|---|
 | `app/config.py`, `app/crypto.py` | Built | Typed settings. Field encryption and keyed digests, one derived key per purpose |
-| `app/api/` | Built | Health, metadata, webhook, error format, request logging, page delivery, and the two judge routes |
+| `app/api/` | Built | Health, metadata, webhook, error format, request logging, page delivery, the two judge routes, sessions, the desk, the customer chat and the demo tools |
+| `app/console/` | Built, no screens yet | What a person may see: access, queue, one case with its history, handover card, change feed, numbers, settings, Sync now, demo parcels |
 | `app/language/` | Built | What a message means, by local rules, and every text we send, in four languages |
 | `app/agent/` | Built | States, fixed decisions for every outcome, chat transactions, first messages, desk actions, and the turn from message to reply |
 | `app/templates.yaml` | Built | Every text we send, in four languages. Hinglish, Hindi and Tamil still need a native speaker |
@@ -51,7 +52,7 @@ Everything in the picture is built. The dotted line is optional: without AI keys
 
 ## Data model
 
-One private schema, `recovery`, revision 0003. Every table that belongs to a tenant refers to its parents by tenant and id together, so a row can never point into another tenant.
+One private schema, `recovery`, revision 0004. Every table that belongs to a tenant refers to its parents by tenant and id together, so a row can never point into another tenant.
 
 | Table | Holds | Guard in the database |
 |---|---|---|
@@ -60,6 +61,8 @@ One private schema, `recovery`, revision 0003. Every table that belongs to a ten
 | `contacts`, `opt_outs` | Keyed digests of phone and customer ID. STOP records | An opt-out cannot be changed or deleted |
 | `conversations`, `messages`, `proposals` | The chat, its fixed messages and each exact offer | One open chat per parcel. One pending offer. One reminder. One outcome message per write |
 | `outbox` | Every write to the TMS, with key, payload, attempts and proof | One final outcome (booking or return) per parcel until a newer failure is proven |
+| `desk_sessions` | Digest of the cookie, who it is, which tenant, when it ends | Never the cookie itself |
+| `sync_runs` | Progress of "Sync now" | One open run per tenant |
 | `jobs`, `tms_scans`, `tms_calls` | Timers, reading progress, used call slots | One job per purpose |
 | `events` | Masked history | Append only |
 
@@ -92,6 +95,37 @@ stateDiagram-v2
 ```
 
 STOP leads from every state to `OPTED_OUT`, and nothing leads out of it.
+
+## The desk
+
+Who may do what follows from one small object, the scope of the session. It turns into a condition of every query, so a row of somebody else is not found instead of being refused.
+
+| Who | Sees | Changes |
+|---|---|---|
+| Visitor | The own demo tenant | The own demo tenant |
+| Staff | Our own parcels, and demo or judge parcels if asked for | Our own parcels |
+| Customer | The one chat behind the link, with the full address | Sends messages |
+| Judge hook | The one chat of the caller's key | Sends messages |
+
+**Take over.** One transaction locks the chat, compares the version, sets the owner, withdraws the open offer and drops replies that were not sent yet. Of two people who press at once, one wins and the other gets 409. A write that has already left finishes, and the person sees its result. The automation stays silent.
+
+**A change by a person.** Offer in fixed words, delivered to the customer, then the customer's plain yes to exactly that offer, then "confirm" by the owner of the chat. From there it is the same path as below. Any other message in between ends the agreement.
+
+**Give back.** Possible once no change is running and the customer has heard the last result. The open offer is withdrawn and the chat starts from a clean state. The automation answers the next message and never an old one.
+
+**Who hears a message that the automation does not answer.** Every customer message is stored first. After that:
+
+| Situation | What happens |
+|---|---|
+| A person has the chat | It stays with that person. After a result, a new message opens the chat for them again |
+| A change is being sent | The desk gets the chat when the change has settled, unless the result answers the message |
+| The automation is paused, also when the pause begins in the middle of an answer | The chat goes to the desk |
+| The delivery failed again and the customer uses the old link | The message stays in the old chat, and the newest chat goes to the desk |
+| The customer said STOP | Nobody is called and nothing is sent |
+
+**History.** The timeline of a case is built from stored events, which are written in the same transaction as the change they describe. Where nothing was stored, it says so.
+
+**Live screens.** `GET /api/desk/changes?after=<cursor>` gives everything after a point, in order. Reading a screen never calls the TMS.
 
 ## Safe writes
 

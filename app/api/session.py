@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from ipaddress import ip_address, ip_network
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -54,7 +55,7 @@ async def enter_demo(request: Request, response: Response) -> Session:
             response.status_code = 200
             return _session(request, scope)
     with database_trouble(), _refusals():
-        entered = await access_of(request).enter_demo()
+        entered = await access_of(request).enter_demo(_address(request))
     worker = cast("LeaderWorker | None", request.app.state.worker)
     if worker is not None:
         worker.wake()  # it creates the first parcels
@@ -63,15 +64,19 @@ async def enter_demo(request: Request, response: Response) -> Session:
 
 @router.post("/staff/session", status_code=201, dependencies=[Depends(same_origin)])
 async def sign_in(body: StaffLogin, request: Request, response: Response) -> Session:
+    """Only wrong codes count for the limit, so nobody can lock out the people who know theirs.
+
+    The codes are long and random. That stops guessing, and the limit only saves us work.
+    """
     services, access = services_of(request), access_of(request)
-    wait = services.staff_attempts.wait_for("staff")
-    if wait is not None:
-        raise too_many(wait)
+    code = body.code.get_secret_value()
+    if not access.knows(body.name, code):
+        wait = services.staff_attempts.wait_for("staff")
+        if wait is not None:
+            raise too_many(wait)
     with database_trouble(), _refusals():
         pilot = await services.pilot_tenant()
-        entered = await access.sign_in(
-            body.name, body.code.get_secret_value(), pilot.id if pilot else None
-        )
+        entered = await access.sign_in(body.name, code, pilot.id if pilot else None)
     return _remember(request, response, entered)
 
 
@@ -86,6 +91,17 @@ async def leave(request: Request, response: Response, scope: Changer) -> None:
         await access_of(request).leave(scope)
     settings = cast("Settings", request.app.state.settings)
     response.delete_cookie(cookie_name(settings), path="/", secure=settings.is_production)
+
+
+def _address(request: Request) -> str | None:
+    """The visitor's address as the host reports it. An IPv6 home has 2^64 of them, so its net."""
+    header = cast("Settings", request.app.state.settings).client_ip_header
+    given = request.headers.get(header, "") if header else ""
+    try:
+        address = ip_address(given.strip())
+    except ValueError:
+        return None
+    return str(ip_network((address, 64), strict=False) if address.version == 6 else address)
 
 
 def _session(request: Request, scope: Scope) -> Session:

@@ -227,3 +227,46 @@ The database allows one successful write of each kind for a case. A second new a
 ### 51. What masking cannot see (phase 4)
 
 A name or a place that is not in our lists and is written in lower case can reach a provider. Two number words without a word like "pincode" or "phone" near them also stay. Rules answer most messages, so few go to a model, and AI is off without a key.
+
+### 52. One tenant per demo visitor (phase 5)
+
+Visitors need no login, but nobody may see somebody else's demo. Each visitor gets an own tenant, and all of them share one sandbox key. So the rule that already separates tenants also separates visitors, and there is no second kind of access check to forget. A visit lasts 6 hours or until the visitor leaves. At most 60 demos are open and 12 new ones start in 10 minutes, because the key allows 30 calls a minute in total (more limits in decision 59). The rows of an ended demo stay in the database, closed to everybody: opt-outs and events can only be added, also by design, so there is no clean way to delete them yet. They hold synthetic people only.
+
+### 53. Staff sign in with a personal code (phase 5)
+
+`STAFF_ACCESS` holds a name and a long random code for each person. That is enough for a small desk and needs no mail service or outside login. A name goes into the history of every action. There is no password reset, no second factor and no screen for managing people. Removing a name from the setting, or changing its code, ends that access at the next start, open sessions included. A real rollout should use the company's own sign-in.
+
+### 54. A person needs the customer's yes too (phase 5)
+
+Somebody at the desk cannot type a booking into the TMS. They make an offer in our fixed words, the customer answers it with a plain yes, and only then can the owner of the chat execute exactly that offer. It goes through the same gate, outbox and key as the automation. Any later message that is not a yes ends the agreement. A free message never counts as an offer. This is slower than a direct booking on a phone call, but afterwards nobody has to argue about who agreed to which date.
+
+### 55. A write that lands after a take-over stays with the person (phase 5)
+
+A request that has left cannot be called back, so it finishes and is recorded. The automation does not tell the customer about it, because a person speaks now. The chat shows `done_after_takeover` until that person answers or gives the chat back.
+
+### 56. The change feed can be late but never misses anything (phase 5)
+
+A plain event number is not enough: a transaction that started earlier can commit later, and a screen that already read past it would never see it. The cursor therefore holds the transaction number as well, and events wait until every older transaction on the server has ended. A long transaction, also one of another database on the same server, delays the feed. It cannot lose anything. How a screen uses the feed (polling or a stream) is decided with the design.
+
+### 57. Waiting for the TMS is not a failure (phase 5)
+
+All visitors share 28 calls a minute, and "Sync now" goes last. The first version gave every parcel 30 seconds and then counted it as failed. In a check with the real process this showed "1 of 5 failed" although nothing was wrong. Now the run pauses and continues. It moves up one lane after a minute, so it cannot starve, and it ends after 30 minutes at the latest.
+
+### 58. A number we do not have is not a zero (phase 5)
+
+The TMS never told us that a parcel was delivered. So "rescued" is called "rearranged, delivery unconfirmed", deliveries and cost say "unavailable", and an empty group says N/A. A parcel counts once, with its latest failed attempt in the range. A return is not a rescue, also when an address was corrected before.
+
+### 59. What one visitor may use up (phase 5)
+
+A review found that a single visitor could take things that all visitors share: the places for new demos, the calls of the demo key through pincode lookups, the free AI quota, and space in a small database. It could also keep the staff out with wrong codes. Now there are limits for each one: 3 new demos per network address in 10 minutes, 6 pincode lookups a minute, 60 changes a minute for each session, 300 stored messages, 20 AI calls for one demo and 100 a day for all demos together. A STOP passes every limit. Wrong staff codes are limited, right ones never.
+
+The limit per address needs a header that only the host can set. A visitor can write any other header, so the limit would be easy to avoid, or could be turned against somebody else. We found no clear statement of the host on this. So the limit stays off until `CLIENT_IP_HEADER` is set, and that needs a check on the deployed service first (runbook). Until then one person can use up the 12 places for ten minutes.
+
+### 60. No message may vanish between the automation, a person and a pause (phase 5)
+
+A second review looked at the moments when the chat changes hands and found eight defects. All were reproduced and fixed, with tests in `tests/test_desk_handoffs.py`. The most serious ones:
+
+- A delivery failed again after a person had booked it. The customer then wrote through the old link, and the message was lost with an error. Now a message in a replaced chat is stored there, and the desk is called to the newest chat with the reason "wrote in the chat of an earlier failed delivery". If there is no newer chat yet, one begins without a first message.
+- A booking was proven while a person had the chat, and that person gave it back. After that the automation stayed silent when the customer asked whether it was booked. Now it says the result.
+- A question that arrived while a booking was being sent was stored but never shown as open. Now the chat goes to a person after the booking.
+- A pause that began just after a yes hid that yes from the desk. Now the chat goes to a person, and the automation makes no new offer during a pause.

@@ -6,17 +6,24 @@ can delay an opener but can never send it twice.
 
 from datetime import datetime, timedelta
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from sqlalchemy import Row, exists, insert, or_, select, update
+from sqlalchemy import Row, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from app.agent.records import final_write, note, proven_writes, read_message, speak
+from app.agent.records import (
+    final_write,
+    insert_chat,
+    note,
+    proven_writes,
+    read_message,
+    speak,
+)
 from app.agent.states import State
 from app.agent.store import OpenedChat
 from app.agent.wording import Said, opener
 from app.clock import Clock
-from app.core.locks import lock_conversation, lock_shipment
+from app.core.locks import lock_shipment
 from app.core.tenants import Source, TenantContext, load_brand_policy, load_tenant
 from app.crypto import Keyring
 from app.db.engine import repeat_lost_races, short_transaction
@@ -182,28 +189,16 @@ class Openings:
         elif case.status != "open":
             state, kind, template = State.CLOSED, "reply", "already_handled"
             text = say(template, language)
-        conversation_id = uuid4()
-        await connection.execute(
-            insert(Conversation).values(
-                id=conversation_id,
-                tenant_id=tenant.id,
-                shipment_id=case.shipment_id,
-                case_id=case.id,
-                source=tenant.source,
-                state=state,
-                owner="AI",
-                version=1,
-                turns=0,
-                unclear_turns=0,
-                redirects=0,
-                language=language,
-                last_question=template,
-                created_at=now,
-                updated_at=now,
-                opened_at=None if suppressed else now,
-            )
+        conversation = await insert_chat(
+            connection,
+            case,
+            now,
+            source=tenant.source,
+            state=state,
+            language=language,
+            last_question=template,
+            opened_at=None if suppressed else now,
         )
-        conversation = await lock_conversation(connection, tenant.id, conversation_id)
         late = now - case.attempted_at - FIRST_CONTACT_TARGET
         await note(
             connection,
@@ -215,12 +210,12 @@ class Openings:
             late_seconds=max(0, int(late.total_seconds())),
         )
         if suppressed:
-            return OpenedChat(conversation_id, [])
+            return OpenedChat(conversation.id, [])
         await speak(connection, self._keyring, conversation, kind, template, Said(text, text), now)
         if state is State.OPENED:
             after = tenant.remind_after or self._remind_after
             await opener_delivered(connection, conversation, now, remind_after=after)
-        return OpenedChat(conversation_id, [text])
+        return OpenedChat(conversation.id, [text])
 
 
 async def _why_not(

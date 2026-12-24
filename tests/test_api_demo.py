@@ -207,11 +207,17 @@ async def test_a_busy_key_is_no_failure(desk: DeskWorld) -> None:
     visitor = await desk.visitor()
 
     async def rest_waits() -> bool:
+        """No call may be on its way when the clock jumps, or it would miss its deadline."""
+        later = Job.due_at > desk.clock.now()
         async with desk.engine.connect() as connection:
-            waiting = await connection.scalar(
-                select(func.count()).where(Job.kind == "demo_case", Job.due_at > desk.clock.now())
-            )
-        return bool(waiting) and (await status(visitor))["retrying"] == 0
+            waiting, running = (
+                await connection.execute(
+                    select(func.count().filter(later), func.count().filter(~later)).where(
+                        Job.kind == "demo_case", Job.done_at.is_(None)
+                    )
+                )
+            ).one()
+        return bool(waiting) and not running and (await status(visitor))["retrying"] == 0
 
     await eventually(desk, rest_waits, "nothing waits")
     await pass_time(desk, 20)

@@ -20,6 +20,7 @@ from app.core.events import record_event
 from app.core.locks import current_actor, lock_conversation, lock_shipment
 from app.core.messages import add_message, message_context
 from app.core.rules import Payload
+from app.core.tenants import is_paused
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.models import Case, Conversation, Message, OptOut, Outbox, Shipment
@@ -178,8 +179,18 @@ async def _close_chat(
     final = ending is Ending.SUCCEEDED and action in FINAL_ACTIONS
     taken = current_actor(conversation) != locked.write.actor
     refused = CUSTOMER_CHANGED in (reason, conversation.unresolved_reason)
+    # The customer wrote during this write, and nobody has answered that yet.
+    unanswered = None if refused else conversation.unresolved_reason
+    # The automation cannot ask what to do instead, so that is up to a person.
+    paused = (
+        conversation.owner == "AI"
+        and ending in (Ending.FAILED, Ending.CANCELLED)
+        and await is_paused(connection, conversation.tenant_id)
+    )
     # The courier is not to blame for a write that the customer refused.
     told = Ending.CANCELLED if refused and ending is Ending.FAILED else ending
+    if paused:
+        told = Ending.REVIEW
     template, words = text(action, payload, told, conversation.language)
     changes: dict[str, Any] = {"state": "COLLECTING", "unresolved_reason": None}
     if suppressed:
@@ -193,10 +204,16 @@ async def _close_chat(
             changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": "change_after_outcome"}
         elif taken:  # nobody told the customer, so the person who took over has to
             changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": DONE_AFTER_TAKEOVER}
+        elif unanswered is not None:
+            changes["state"] = "NEEDS_HUMAN"
     elif conversation.owner == "HUMAN":
         untold = DONE_AFTER_TAKEOVER if taken else None
-        reason_now = untold if ending is Ending.SUCCEEDED else "not_done"
+        reason_now = (untold or unanswered) if ending is Ending.SUCCEEDED else "not_done"
         changes = {"state": "NEEDS_HUMAN", "unresolved_reason": reason_now}
+    elif paused:
+        changes = {"state": "NEEDS_HUMAN", "unresolved_reason": "paused"}
+    elif unanswered is not None:
+        changes = {"state": "NEEDS_HUMAN", "unresolved_reason": unanswered}
     elif ending is Ending.FAILED:
         changes["last_question"] = template  # it asks for something else
     await connection.execute(
@@ -206,7 +223,7 @@ async def _close_chat(
     )
     if suppressed or taken:
         return
-    if refused and ending is Ending.CANCELLED:
+    if refused and ending is Ending.CANCELLED and not paused:
         return  # never sent, and the answer to their "no" is on its way
     await add_message(
         connection,

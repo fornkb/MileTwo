@@ -84,7 +84,8 @@ REASONS = {
     "case_not_open": "The customer wrote after this case had ended.",
     "text_blocked": "Our own reply was stopped because it read like an offer of money.",
     "paused": "The customer wrote while the automation is paused.",
-    "new_message": "The customer wrote again after the case was finished.",
+    "new_message": "The customer wrote, and nobody has answered it yet.",
+    "wrote_in_old_chat": "The customer wrote in the chat of an earlier failed delivery.",
     "not_done": "A change that a person sent was not made on the TMS.",
 }
 _REVIEWS = {
@@ -218,7 +219,14 @@ def _rows(scope: Scope, filters: Filters) -> Any:
     )
     in_review = (
         select(func.coalesce(Outbox.failure, "unresolved"))
-        .where(Outbox.case_id == Case.id, Outbox.state == "REVIEW")
+        .where(
+            Outbox.state == "REVIEW",
+            or_(
+                Outbox.case_id == Case.id,
+                # The TMS has to learn of a STOP, whichever failed delivery it came with.
+                and_(Outbox.shipment_id == Case.shipment_id, Outbox.action == "opt_out"),
+            ),
+        )
         .order_by(Outbox.updated_at.desc(), Outbox.id)
         .limit(1)
         .correlate(Case)

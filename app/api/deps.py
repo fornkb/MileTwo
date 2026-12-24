@@ -44,6 +44,10 @@ def too_many(retry_after: float) -> ApiError:
     )
 
 
+def demo_used_up() -> ApiError:
+    return ApiError(429, "demo_limit", "This demo has reached its limit. Please start a new one.")
+
+
 def services_of(request: Request) -> Services:
     services = cast("Services | None", request.app.state.services)
     if services is None:
@@ -99,6 +103,9 @@ async def changing(request: Request, scope: Annotated[Scope, Depends(signed_in)]
     given = request.headers.get(CSRF_HEADER, "")
     if not hmac.compare_digest(given.encode(), expected.encode()):
         raise ApiError(403, "csrf", "The page is out of date. Please reload it.")
+    wait = services_of(request).desk_calls.wait_for(str(scope.session_id))
+    if wait is not None:
+        raise too_many(wait)
     return scope
 
 

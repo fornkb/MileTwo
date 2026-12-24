@@ -96,6 +96,51 @@ python -m tools.tasks leak-test
 
 Without the sample files `eval` says NOT RUN and ends with exit code 2, and `leak-test` uses made-up people only.
 
+## Demo, staff and customer links
+
+All of it needs `DEMO_SESSION_SECRET` and the storage secrets.
+
+| Setting | Effect |
+|---|---|
+| `DEMO_TMS_API_KEY` | A sandbox key only for the public demo. Without it the demo answers 503. It must differ from `TMS_API_KEY` and from any judge key |
+| `STAFF_ACCESS` | `name:code,name:code`, each code at least 24 random characters. Without it nobody can sign in as staff. A new code ends the open sessions of that person |
+| `CLIENT_IP_HEADER` | Name of the header in which the host reports a visitor's address. Off by default. See below before you set it |
+
+| Route | Who |
+|---|---|
+| `POST /api/demo/session`, `POST /api/staff/session`, `GET /api/session`, `POST /api/session/end` | Everybody, staff with a code |
+| `GET /api/desk/cases`, `/api/desk/cases/{id}`, `/api/desk/changes`, `/api/desk/metrics`, `/api/desk/tests` | Signed in |
+| `POST /api/desk/chats/{id}/take-over`, `/messages`, `/offers`, `/confirm`, `/give-back` | Signed in, own tenant. The body has the `version` that the screen shows. 409 means it changed meanwhile, so load the case again |
+| `GET` and `PATCH /api/desk/settings`, `POST /api/ops/sync`, `GET /api/ops/sync/{job_id}` | Signed in, own tenant |
+| `POST /api/demo/cases`, `/api/demo/chats/{id}/link`, `/api/demo/chats/{id}/skip-wait`, `GET /api/demo/status` | Visitors |
+| `GET /api/chat/{token}`, `POST /api/chat/{token}/messages` | Whoever has the link |
+
+`/api/desk/cases`, `/api/desk/changes` and `/api/desk/metrics` show our own parcels to staff. Add `source=demo` or `source=eval` for the others.
+
+**Before you rely on `CLIENT_IP_HEADER`:** it must be a header that a visitor cannot write. Set it on the deployed service. Then open four demos from one computer within ten minutes, each time in a new private window and with a different made-up value for that header. The fourth one must be refused. If it opens, a visitor can avoid the limit or use up the places of somebody else, so clear the setting again.
+
+| Question | Answer |
+|---|---|
+| The demo parcels do not appear | `GET /api/demo/status` counts prepared, pending, retrying and failed ones. Many visitors at once wait for free calls |
+| A visitor cannot start a demo (429) | 60 are open, or 12 started within 10 minutes, or 3 from one address if that limit is on. It frees itself |
+| A demo answers `demo_limit` | It has 300 stored messages. STOP still works. Leave it and start a new one |
+| `wrote_in_old_chat` | The delivery failed again, and the customer wrote through the link of the older chat. `earlier` in the case names the older cases, and the message is there |
+| Stop the automation for a while | `PATCH /api/desk/settings {"mode": "paused"}`. STOP, checks of running writes and people go on. Judge chats never pause |
+| A person left with chats open | Another person cannot take them over. Remove the name from `STAFF_ACCESS` only after the chats were given back |
+| Two people see different data | Compare the cursor of `/api/desk/changes`. A long transaction on the database server delays the feed |
+
+Check everything through the real process, first without a network, then on the sandbox (it creates its own tenant):
+
+```powershell
+python -m tools.tasks smoke-desk --fake
+```
+
+```powershell
+python -m tools.tasks smoke-desk --allow-sandbox-writes
+```
+
+With `--url https://YOUR-SERVICE.onrender.com` the second one tests the deployed service, with the demo key that is set there.
+
 ## Deploy (Render Free and Supabase Free)
 
 Not done yet. The owner creates both accounts and enters every secret. Do not enable billing. Turn the judge hooks on last, after `smoke-eval` passed on the deployed address.

@@ -12,14 +12,16 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.clock import Clock
-from app.core.tenants import TenantContext
+from app.core.tenants import Source, TenantContext
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.models import PincodeCheck
+from app.limits import RecentCalls
 from app.tms.client import TmsClient
-from app.tms.types import Lane
+from app.tms.types import Failure, Lane, TmsReadFailed
 
 KEEP = timedelta(hours=24)
+DEMO_LOOKUPS = 6  # per minute and demo, because all demos share the calls of one key
 _PINCODE = re.compile(r"[1-9][0-9]{5}", re.ASCII)
 
 
@@ -31,6 +33,7 @@ class Pincodes:
         self._client = client
         self._keyring = keyring
         self._clock = clock
+        self._demo_lookups = RecentCalls(clock, limit=DEMO_LOOKUPS, seconds=60)
 
     async def serviceable(
         self,
@@ -55,6 +58,10 @@ class Pincodes:
             )
         if known is not None:
             return bool(known)
+        if tenant.source is Source.DEMO:
+            wait = self._demo_lookups.wait_for(str(tenant.id))
+            if wait is not None:
+                raise TmsReadFailed(Failure.BUDGET, retry_after=wait)
         view = await self._client.pincode(tenant.credential, pincode, lane=lane, deadline=deadline)
         values = {"serviceable": view.valid and view.serviceable, "checked_at": self._clock.now()}
         async with short_transaction(self._engine) as connection:

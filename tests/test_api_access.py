@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator, Callable
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from fastapi.routing import APIRoute
@@ -13,7 +14,7 @@ from app.api import chat, demo, desk_actions, ops, session
 from app.api import desk as desk_reads
 from app.api.deps import changing, cookie_name, signed_in
 from app.config import AppEnv, Settings
-from app.console.access import MAX_NEW_DEMOS, MAX_OPEN_DEMOS
+from app.console.access import MAX_NEW_DEMOS, MAX_NEW_FROM_ONE, MAX_OPEN_DEMOS
 from app.db.models import DeskSession, Tenant
 from tests.desk_world import DEMO_KEY, PILOT_KEY, STAFF, DeskWorld
 from tests.eval_world import captured_logs
@@ -156,12 +157,25 @@ async def test_wrong_codes_look_alike_and_are_limited(desk: DeskWorld) -> None:
     assert {(reply.status, str(reply.body)) for reply in replies} == {
         (401, str(replies[0].body)),
     }
-    right = {"name": "agent-one", "code": STAFF["agent-one"]}
-    refused = await browser.enter("/api/staff/session", right)
+    refused = await browser.enter("/api/staff/session", attempts[0])
     assert refused.status == 429
+    right = {"name": "agent-one", "code": STAFF["agent-one"]}
+    entered = await (await desk.browser()).enter("/api/staff/session", right)
+    assert entered.status == 201, "a stranger cannot lock out the staff"
     assert refused.retry_after
     desk.clock.advance(refused.retry_after)
-    assert (await browser.enter("/api/staff/session", right)).status == 201
+    assert (await browser.enter("/api/staff/session", attempts[0])).status == 401
+
+
+async def test_a_new_code_ends_the_sessions_of_the_old_one(database: URL) -> None:
+    async with DeskWorld.running(database) as before:
+        browser = await before.staff("agent-one")
+        token = browser.http.cookies["desk"]
+    changed = f"agent-one:{STAFF['agent-two']}"
+    async with DeskWorld.running(database, staff_access=changed) as after:
+        old = await after.browser()
+        old.http.cookies.set("desk", token)
+        assert (await old.get("/api/session")).status == 401
 
 
 async def test_removed_staff_are_out_at_once(database: URL) -> None:
@@ -183,6 +197,50 @@ async def test_too_many_demos_wait_for_their_turn(desk: DeskWorld) -> None:
     assert refused.retry_after
     desk.clock.advance(refused.retry_after + 1)
     await desk.visitor()
+
+
+async def test_one_address_cannot_take_all_the_demos(database: URL) -> None:
+    async with DeskWorld.running(database, client_ip_header="X-Real-Address") as desk:
+
+        async def enter(address: str) -> int:
+            browser = await desk.browser()
+            return (await browser.post("/api/demo/session", X_Real_Address=address)).status
+
+        assert [await enter("192.0.2.1") for _ in range(MAX_NEW_FROM_ONE)] == [201] * 3
+        with captured_logs() as logs:
+            assert await enter("192.0.2.1") == 429
+        assert await enter("192.0.2.2") == 201
+        one_home = [f"2001:db8:0:1::{number}" for number in range(1, 5)]
+        assert [await enter(address) for address in one_home] == [201, 201, 201, 429]
+        assert "192.0.2.1" not in logs.getvalue()
+
+
+async def test_without_a_trusted_header_the_address_is_ignored(desk: DeskWorld) -> None:
+    """A visitor can write any header, so only the one that the host sets may count."""
+    for _ in range(MAX_NEW_FROM_ONE + 1):
+        browser = await desk.browser()
+        reply = await browser.post("/api/demo/session", X_Forwarded_For="192.0.2.1")
+        assert reply.status == 201
+
+
+async def test_a_demo_that_somebody_left_makes_room(desk: DeskWorld) -> None:
+    visitor, staff = await desk.visitor(), await desk.staff()
+    assert (await visitor.post("/api/session/end")).status == 204
+    assert (await staff.post("/api/session/end")).status == 204
+    now = desk.clock.now()
+    assert await desk.count(Tenant, Tenant.source == "demo", Tenant.expires_at <= now) == 1
+    assert await desk.count(Tenant, Tenant.source == "pilot", Tenant.expires_at.is_(None)) == 1
+
+
+async def test_a_session_can_change_only_so_much_in_a_minute(desk: DeskWorld) -> None:
+    one, two = await desk.visitor(), await desk.visitor()
+    path = f"/api/desk/chats/{uuid4()}/take-over"
+    codes = [(await one.post(path, {"version": 1})).status for _ in range(61)]
+    assert codes == [404] * 60 + [429]
+    assert (await one.get("/api/session")).status == 200, "reading goes on"
+    assert (await two.post(path, {"version": 1})).status == 404
+    desk.clock.advance(60)
+    assert (await one.post(path, {"version": 1})).status == 404
 
 
 async def test_open_demos_have_an_upper_limit(desk: DeskWorld) -> None:
