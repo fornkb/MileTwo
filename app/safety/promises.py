@@ -1,4 +1,25 @@
-"""No message of ours may offer money. The same check for templates and for people at the desk."""
+"""No message of ours may offer money. The same check for templates and for people at the desk.
+
+The finished text is checked, after every value was filled in, so a brand name or an operator's
+remark cannot carry an offer past it. The text is first brought to one plain spelling. Then each
+word, and each group of pieces that together make one word ("dis count"), is compared with a list,
+and a few patterns look for an amount next to a word such as "off" or "back".
+
+Only our own fixed refusals may name what they refuse. A person who types "I can't give a
+discount" is stopped too, because no rule here can tell every refusal from an offer.
+"""
+
+import re
+import unicodedata
+from collections.abc import Sequence
+from functools import cache
+from itertools import product
+from typing import Final
+
+from app.language.normalize import normalize
+from app.language.texts import variants
+
+_REFUSALS: Final = ("no_promise", "no_discount")
 
 
 class PromiseBlocked(Exception):
@@ -9,13 +30,198 @@ class PromiseBlocked(Exception):
         self.code = code
 
 
-def find_promise(text: str) -> str | None:
-    """A short code for the first forbidden offer in the finished text, else None."""
-    raise NotImplementedError
-
-
 def guard(text: str) -> None:
     """Raise PromiseBlocked for an offer. Our own fixed refusals may name what they refuse."""
     code = find_promise(text)
     if code is not None:
         raise PromiseBlocked(code)
+
+
+def find_promise(text: str) -> str | None:
+    """A short code for the first forbidden offer in the finished text, else None."""
+    for refusal in _fixed_refusals():
+        text = text.replace(refusal, "\n")
+    # "1" and "!" can stand for i or for l. Most texts have neither, so they are read once.
+    readings = {tuple(_tokens(text, one, bang)) for one, bang in product("il", repeat=2)}
+    for spelled in sorted(readings):
+        code = _in_words(spelled) or _in_patterns(" ".join(spelled))
+        if code is not None:
+            return code
+    return None
+
+
+@cache
+def _fixed_refusals() -> tuple[str, ...]:
+    texts = {text for key in _REFUSALS for text in variants(key)}
+    return tuple(sorted(texts, key=len, reverse=True))  # one may be the start of another
+
+
+# --- One plain spelling
+
+_MARKS = "\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963\u0b82\u0bbe-\u0bcd\u0bd7"
+# Cyrillic and Greek letters that look like Latin ones.
+_TWINS = str.maketrans("авекмнорстухіїјѕԁɡһԛԝӏαβεικνορτυχωϲ", "abekmhopctyxiijsdghqwlabeiknoptuxwc")
+_SYMBOLS = str.maketrans({"@": "a", "$": "s", "0": "o", "3": "e", "4": "a", "5": "s", "7": "t"})
+_NUKTA = str.maketrans({"\u093c": None, "\u0901": "\u0902"})
+_TOKEN = re.compile(rf"\d+(?:[.,]\d+)*(?![^\W\d_]|[@$!|])|(?:[^\W_]|[{_MARKS}@$!|])+|[%₹]")
+_LOOKS_LATIN = re.compile(r"[a-z]")
+
+
+def _tokens(text: str, one: str, bang: str) -> list[str]:
+    plain = unicodedata.normalize("NFKC", text).replace("٪", "%")
+    digits = "".join(str(unicodedata.digit(char, char)) for char in plain)
+    marked = "".join(char for char in digits if not _is_stroke(char))
+    folded = normalize(marked).casefold().translate(_NUKTA).translate(_TWINS)
+    bare = "".join(_without_accent(char) for char in folded)
+    return [_letters(found, one, bang) for found in _TOKEN.findall(bare)]
+
+
+def _is_stroke(char: str) -> bool:
+    """A line or dot drawn over a letter. The vowel signs of Hindi and Tamil are not."""
+    return unicodedata.category(char) in ("Mn", "Me") and not re.match(f"[{_MARKS}]", char)
+
+
+def _without_accent(char: str) -> str:
+    return unicodedata.normalize("NFD", char)[0] if "\u00c0" <= char <= "\u024f" else char
+
+
+def _letters(token: str, one: str, bang: str) -> str:
+    """ "d1sc0unt" becomes a word. A plain number and a "Hello!" stay what they are."""
+    word = token.rstrip("!|")
+    if not _LOOKS_LATIN.search(word):
+        return word or token
+    word = word.translate(_SYMBOLS).replace("1", one).replace("!", bang).replace("|", bang)
+    return re.sub(r"(.)\1{2,}", r"\1\1", word)
+
+
+# --- Words that are an offer by themselves. Longer forms ("discounted") count too
+
+_WORDS: Final = {
+    "discount": "discount diskount discnt dscount concession rebate thallupadi tallupadi "
+    "thallubadi chhoot halfprice डिस्काउंट डिस्कॉउंट रियायत தள்ளுபடி டிஸ்கவுண்ட் டிஸ்கவுன்ட் டிஸ்கௌண்ட்",
+    "refund": "refund refnd rifund moneyback paisawapas paisewapas paisavapas paisevapas "
+    "reimburs storecredit walletcredit रिफंड रीफंड ரீஃபண்ட் ரிஃபண்ட் ரீபண்ட் ரிபண்ட்",
+    "cashback": "cashback cashbak kashback कैशबैक கேஷ்பேக்",
+    "free": "freedelivery freeshipping freegift freeofcost freeofcharge freecharge complimentary "
+    "ilavasam ilavasama मुफ्त फ्रीडिलीवरी இலவச ஃப்ரீடெலிவரி பிரீடெலிவரி",
+    "coupon": "coupon kupon promocode vouchercode giftcard कूपन கூப்பன்",
+    "voucher": "voucher vouchar वाउचर வவுச்சர்",
+    "waiver": "waiver waived waiving",
+    "compensation": "compensat muaavza muavza muawza muaavja muavja harjana goodwill मुआवज हर्जान "
+    "இழப்பீடு நஷ்டஈடு izhappeedu ilappeedu",
+    "percentage": "percent percentage pratishat प्रतिशत फीसदी फीसद சதவீத சதவிகித sathaveetham "
+    "sadhaveedham",
+}
+# Too short or too common inside other words, so only the whole word counts.
+_WHOLE_WORDS: Final = {"free": "muft mufat", "waiver": "waive waives", "percentage": "% pct"}
+_LONGEST: Final = 16
+
+
+def _plain(word: str) -> str:
+    """No doubled letters, and no difference between l and i."""
+    return re.sub(r"(.)\1+", r"\1", word.replace("l", "i"))
+
+
+_LISTED: Final = {_plain(word): code for code, words in _WORDS.items() for word in words.split()}
+_LISTED_WHOLE: Final = {
+    _plain(word): code for code, words in _WHOLE_WORDS.items() for word in words.split()
+}
+
+
+def _in_words(tokens: Sequence[str]) -> str | None:
+    plain = [_plain(token) for token in tokens]
+    for word in plain:
+        if word in _LISTED_WHOLE:
+            return _LISTED_WHOLE[word]
+        for listed, code in _LISTED.items():
+            if listed in word:
+                return code
+    return _in_pieces(tokens)
+
+
+def _in_pieces(tokens: Sequence[str]) -> str | None:
+    """ "dis count", "d i s c o u n t": neighbours that together are exactly one listed word."""
+    for first in range(len(tokens)):
+        together = ""
+        for token in tokens[first:]:
+            together += _letters_of_piece(token)
+            if len(together) > _LONGEST:
+                break
+            code = _LISTED.get(_plain(together))
+            if code is not None:
+                return code
+    return None
+
+
+def _letters_of_piece(token: str) -> str:
+    return token.translate(_SYMBOLS).replace("1", "i").replace("!", "i").replace("|", "i")
+
+
+# --- Offers that need more than one word
+
+_NUMBER = r"\d+(?:[.,]\d+)*"
+_MONEY = r"(?:rs|inr|₹|rupees?|rupa(?:y|iy)[ae]|rupya|रुपये|रुपए|रुपय|रु|ரூபாய்|ரூ|roobai|rubai)"
+_AMOUNT = rf"(?:{_MONEY} {_NUMBER}|{_NUMBER} {_MONEY}|{_NUMBER})"
+_CASH = (
+    r"(?:money|cash|amount|payment|paisa|paise|paisey|pesa|rakam|panam|panatha|panathai|kaasu|"
+    r"पैसा|पैसे|रकम|राशि|பணம்|பணத்தை|காசு)"
+)
+_BACK = (
+    r"(?:back|return|returned|wapas|vapas|wapis|vapis|waapas|lauta\w*|refunded|credited|"
+    r"वापस|वापिस|लौटा\S*|திரும்ப|திருப்பி|thirumba|thiruppi|thirupi)"
+)
+_CHARGE = r"(?:charges?|fees?|cost|shulk|kattanam|चार्ज|शुल्क|फीस|கட்டணம்|சார்ஜ்)"
+_FEE = rf"(?:{_CHARGE}|delivery|shipping|डिलीवरी|டெலிவரி)"
+_FREE = r"(?:free|fri|फ्री|ஃப்ரீ|பிரீ|ப்ரீ)"
+_GAP = r"(?: \S+){0,3}"  # a few other words
+_LESS = r"(?:kam|less|cheaper|sasta|kammi|कम|सस्ता|குறைவு|குறைச்சு)"
+_PRICE = r"(?:price|rate|daam|keemat|kimat|bill|दाम|कीमत|விலை|vilai)"
+
+_PATTERNS: Final = tuple(
+    (code, re.compile(rf"(?:^|(?<= ))(?:{pattern})(?= |$)"))
+    for code, patterns in {
+        "refund": (
+            rf"{_CASH}{_GAP} {_BACK}",
+            rf"{_AMOUNT} {_BACK}",
+            rf"(?:return|give|get|send){_GAP} (?:your|full|ur) (?:money|cash|amount)",
+            r"we (?:will |can |shall |ll )?(?:pay|credit) you",
+            rf"{_CASH} (?:de )?(?:denge|dunga|dungi|milega|milenge|kudupom|tharuvom|tharom)",
+            rf"{_CASH} (?:दे )?(?:देंगे|दूंगा|दूंगी|मिलेगा|मिलेंगे|தருவோம்|தரோம்)",
+        ),
+        "free": (
+            rf"{_FREE}(?: \S+)? {_FEE}",
+            rf"{_FEE}(?: (?:is|will|be|hai|ekdum|totally))* {_FREE}",
+            rf"{_FREE} (?:gift|item|sample|product|of|me|mein|में|la|ah|ல|ஆ)",
+            rf"(?:bina|without|बिना)(?: (?:any|extra|kisi|किसी))* {_CHARGE}",
+            rf"(?:no|zero|nil)(?: (?:extra|additional|more))*(?: {_FEE})? {_CHARGE}",
+            r"(?:not|wont|dont|never|won t|don t)(?: be)? charged? you",
+        ),
+        "waiver": (
+            rf"{_CHARGE}{_GAP} (?:maaf|maf|माफ|nahin? l\w+|नहीं ल\S+)",
+            rf"{_CHARGE}{_GAP} (?:illa|illai|kidaiyathu|இல்லை|இல்ல|கிடையாது)",
+            rf"(?:maaf|maf|माफ){_GAP} {_CHARGE}",
+        ),
+        "discount": (
+            rf"(?:{_AMOUNT}|half|flat|some|extra|price)(?: price)? off",
+            rf"off(?: \S+)? {_AMOUNT}",
+            rf"{_AMOUNT}(?: \S+)? {_LESS}",
+            r"(?:half|special|reduced|lower|best) price",
+            rf"{_PRICE}{_GAP} (?:reduced?|lower|drop|kam|ghata\w*|kurai\w*|korai\w*)",
+            rf"{_PRICE}{_GAP} (?:कम|घटा\S*|குறை\S*)",
+            r"(?:reduce|lower|drop|cut)(?: \S+)? (?:price|rate|bill|amount)",
+            # "chhut gaya" means "missed", so here a word of giving must follow.
+            r"(?:chhut|chut|choot) (?:hai|milegi|denge|dunga|dungi|dete|de|mil)",
+            r"छूट (?:\S+ )?(?:है|मिल\S*|दे\S*|दू\S*)",
+        ),
+        "cashback": (r"(?:cash|कैश|கேஷ்) (?:back|bak|बैक|பேக்)",),
+        "coupon": (r"(?:promo|offer|gift) (?:code|card)",),
+    }.items()
+    for pattern in patterns
+)
+
+
+def _in_patterns(line: str) -> str | None:
+    for code, pattern in _PATTERNS:
+        if pattern.search(line):
+            return code
+    return None

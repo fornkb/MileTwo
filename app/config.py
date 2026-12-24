@@ -95,8 +95,8 @@ class Settings(BaseSettings):
     ai_max_concurrent: Annotated[int, Field(ge=1, le=10)] = 2
     gemini_max_per_minute: Annotated[int, Field(ge=1)] = 8
     gemini_max_per_day: Annotated[int, Field(ge=1)] = 200
-    groq_max_per_minute: Annotated[int, Field(ge=1)] = 20
-    groq_max_per_day: Annotated[int, Field(ge=1)] = 800
+    groq_max_per_minute: Annotated[int, Field(ge=1)] = 5
+    groq_max_per_day: Annotated[int, Field(ge=1)] = 90
 
     @property
     def is_production(self) -> bool:
