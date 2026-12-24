@@ -626,3 +626,35 @@ def test_the_check_for_two_addresses_stays_fast(piece: str) -> None:
     started = time.perf_counter()
     which_is_unclear(text, text, pincodes=1, cities=1)
     assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.parametrize(
+    ("text", "house"),
+    [
+        ("Flat 12, New Shanti Nagar, Pune 411045", "Flat 12, New Shanti Nagar"),
+        ("12 New Shanti Nagar Pune 411045", "12 New Shanti Nagar"),
+        ("flat 12, new shanti nagar, pune 411045", "flat 12, new shanti nagar"),
+        ("my new address is 12 New Colony Road Pune 411045", "12 New Colony Road"),
+        ("new house 14 MG Road Pune 411045", "house 14 MG Road"),
+        ("mera new Shanti Nagar 12 Pune 411045", "Shanti Nagar 12"),
+        ("new 14 MG Road Pune 411045", "14 MG Road"),
+        ("12 MG Road, Pune new pincode 411045", "12 MG Road"),
+    ],
+)
+def test_new_stays_only_in_the_name_of_a_place(text: str, house: str) -> None:
+    check(text, house=house, city="Pune", pincode="411045")
+
+
+def test_a_word_for_new_never_ends_a_house() -> None:
+    check("12 MG Road new pincode 411045", house="12 MG Road", pincode="411045")
+
+
+@pytest.mark.parametrize("but", ["lekin", "but", "magar", "par"])
+def test_an_office_and_another_address_are_never_joined(but: str) -> None:
+    text = f"mera office 22 Rose Villa Pune 411045 me hai {but} 14 Lotus Enclave Mumbai 400001"
+    assert find_address(text).unclear
+
+
+def test_a_corrected_pincode_does_not_look_like_a_second_address() -> None:
+    house = "Flat 302, Gali No 12"
+    check(f"{house}, Pune 411045 nahi, 411046", house=house, city="Pune", pincode="411046")

@@ -870,6 +870,9 @@ class _Search:
             return False
         if self._phrase_at(last + 1, _STATES) or self._phrase_at(last + 1, _RELATIONS_BEFORE):
             return True
+        noun = self._next(last + 1)
+        if after.low in _NEW_KINDS and noun and noun.low in _PIN_WORDS | _ADDRESS_WORDS:
+            return True  # "Pune new pincode 411045"
         return self._units[last + 1] or (self._ends_part(last + 1) and not self._is_place(after))
 
     def _segment(self, i: int) -> range:
@@ -1010,7 +1013,7 @@ class _Search:
         return self._numbered[segment]
 
     def _trim_end(self, first: int, last: int) -> int:
-        while last >= first and self._words[last].low in _LINKS | _POLITE | _GRAMMAR:
+        while last >= first and self._words[last].low in _LINKS | _NEW_KINDS | _POLITE | _GRAMMAR:
             last -= 1
         return last
 
@@ -1245,9 +1248,20 @@ class _Search:
 
     def _reaches_left(self, i: int) -> bool:
         word = self._words[i]
+        if self._is_new_in_name(i):
+            return True
         if self._ends_part(i) or word.low in _RIGHT | _POLITE | _LINKS - _POSSESSIVE:
             return False
         return word.low not in _HOME and (word.low in _LINKS or not word.kinds & {Kind.AND})
+
+    def _is_new_in_name(self, i: int) -> bool:
+        """ "New Shanti Nagar" is a name. "My new Shanti Nagar flat" and "new Flat 12" are not."""
+        name, before = self._next(i), self._at(i - 1)
+        if self._words[i].low != "new" or name is None or name.low in _LINKS | _PIN_WORDS:
+            return False
+        if before is not None and self._joined(i) and before.low in _MY:
+            return False
+        return not (self._units[i + 1] or self._is_house_number(i + 1)) and self._is_named(i + 1)
 
     def _bare_house(self, segments: Sequence[range]) -> None:
         for segment in segments:
@@ -1388,6 +1402,9 @@ _AFTER_A_PART = _LINKS | _set(  # "Flat 12, MG Road pe": they mean nothing witho
     "க்கு இருக்கு உள்ளது",
 )
 _POSSESSIVE = _set("ka ki ke of", "का की के")  # "Rose Apartments ka 3rd floor"
+_MY = _set(
+    "my our the mera meri mere hamara hamari apna apni", "मेरा मेरी मेरे हमारा", "en enga", "என் எங்க"
+)
 _IS = _set("is hai h he", "है")
 _THIS = _set("this that it these ye yeh yah wo woh", "ये यह वो वह", "idhu ithu adhu", "இது அது")
 _SENTENCE_ENDS = set(".!?।")

@@ -88,6 +88,7 @@ _JOINS = re.compile(
     r"(?<!\w)(?:(?:tha|thi|ab|now|was|not|instead|था|थी|अब|ippo|இப்போ|இப்போது)(?!\w)"
     rf"|(?:se|से) {_NUMBER})"
 )
+_ANY_NUMBER = re.compile(r"\d+")
 _NUMBERED_PART = re.compile(rf"(?:^|, ?){_NUMBER}")
 
 
@@ -100,6 +101,8 @@ def which_is_unclear(text: str, house: str | None, *, pincodes: int, cities: int
     parts = len(_NUMBERED_PART.findall(line))
     if parts > 1 and (pincodes > 1 or cities > 1):
         return True
+    if len(_ANY_NUMBER.findall(line)) > 1 and _has_house_between_pincodes(text):
+        return True  # "office 22 Rose Villa 411045 me hai lekin 14 Lotus Enclave 400001"
     if _JOINS.search(line) or _holds_two_units(line):
         return True
     lines = text.casefold().replace("’", "'").splitlines()
@@ -111,6 +114,12 @@ def which_is_unclear(text: str, house: str | None, *, pincodes: int, cities: int
     if house and (pin := _LONE_PIN.search(folded)) and not pin["cue"] and last < pin.end():
         return True  # "Flat 12, Pune 411045 galat hai": the pincode, or all of it?
     return any(_speaks(doubt, folded, first, last) for doubt in _DOUBTS)
+
+
+def _has_house_between_pincodes(text: str) -> bool:
+    numbers = _ANY_NUMBER.findall(text)
+    pins = [at for at, number in enumerate(numbers) if len(number) == 6]
+    return len(pins) > 1 and pins[-1] - pins[0] >= len(pins)
 
 
 def _speaks(doubt: _Doubt, text: str, first: int, last: int) -> bool:
