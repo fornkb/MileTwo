@@ -9,11 +9,13 @@ from app.core.rules import Slot
 from app.language.normalize import normalize
 from app.language.types import DayWords, Language, Understood, Want
 from app.language.understand import understand
+from app.tms.types import Action
 
 MORNING, AFTERNOON, EVENING = Slot.MORNING, Slot.AFTERNOON, Slot.EVENING
 TODAY, TOMORROW, AFTER = (DayWords(offset=n) for n in range(3))
 BEYOND = DayWords(beyond=True)
 CALL, FAMILY = "CALL BEFORE ARRIVAL", "HAND TO FAMILY AT HOME"
+SECURITY = "LEAVE WITH SECURITY"
 
 
 def weekday(number: int) -> DayWords:
@@ -371,8 +373,8 @@ def test_notes(text: str, note: str | None) -> None:
         ("cancel kar do", Want.RETURN),
         ("nahi chahiye", Want.RETURN),
         ("I don't want it", Want.RETURN),
-        ("maine order nahi kiya", Want.RETURN),
-        ("I never ordered this", Want.RETURN),
+        ("maine order nahi kiya", Want.NOT_ORDERED),
+        ("I never ordered this", Want.NOT_ORDERED),
         ("wapas le jao", Want.RETURN),
         ("रद्द कर दो", Want.RETURN),
         ("नहीं चाहिए", Want.RETURN),
@@ -400,6 +402,443 @@ def test_notes(text: str, note: str | None) -> None:
 )
 def test_wants(text: str, want: Want | None) -> None:
     check(text, want=want, plain_yes=False)
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        *(
+            (text, Want.NOT_ORDERED)
+            for text in (
+                *("I never ordered this", "I didn't order anything", "i have not ordered it"),
+                *("this is not my order", "Not mine", "I did not place any order", "never bought"),
+                *("maine kuch order nahi kiya", "ye order maine kiya hi nahi", "nahi mangwaya"),
+                *("maine ye mangaya hi nahi", "order nhi kiya bhai", "mera order nahi hai"),
+                *("maine koi order nahi diya", "ye parcel kisi aur ka hai", "book nahi kiya"),
+                *("मैंने ऑर्डर नहीं किया", "यह मेरा ऑर्डर नहीं है", "मैंने नहीं मंगाया", "मंगवाया ही नहीं"),
+                *("நான் ஆர்டர் செய்யவில்லை", "ஆர்டர் பண்ணல", "இது என்னுடைய ஆர்டர் இல்லை"),
+                *("naan order pannala", "order pannave illa", "idhu ennoda order illa"),
+                *("cancel it, I never ordered this", "maine order nahi kiya, wapas le jao"),
+            )
+        ),
+        ("why was it not ordered on time, did it", None),
+        ("order nahi aaya", None),
+        ("mera order nahi aaya abhi tak", None),
+        ("delivery boy ne order nahi diya", None),
+        ("ye mera address nahi hai", Want.ADDRESS),
+        ("ye address mera nahi hai", Want.ADDRESS),
+        ("mujhe ye order nahi chahiye", Want.RETURN),
+        ("order nahi chahiye", Want.RETURN),
+        ("kal aao warna maine order nahi kiya", None),
+        *(
+            (text, Want.PAY_ONLINE)
+            for text in (
+                *("UPI se de dunga", "online kar do", "link bhejo", "can I pay by card", "card se"),
+                *("send me the link", "gpay kar dunga", "payment link bhej do", "make it prepaid"),
+                *("ऑनलाइन कर दो", "लिंक भेज दीजिए", "यूपीआई से दे दूंगा", "कार्ड से पेमेंट"),
+                *("ஆன்லைனில் கட்டுகிறேன்", "ஆன்லைனில் கட்டலாமா", "லிங்க் அனுப்புங்க", "ஜிபே பண்றேன்"),
+                *("online la katren", "upi la pannaren", "link anuppunga"),
+            )
+        ),
+        *((text, None) for text in ("online nahi karna", "upi nahi hai", "tracking link bhejo")),
+        *((text, None) for text in ("cash dunga", "cash on delivery hi rakho")),
+    ],
+)
+def test_never_ordered_and_paying_online(text: str, want: Want | None) -> None:
+    check(text, want=want, plain_yes=False, deliver=False, off_topic=False)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("deliver it again", "please deliver", "send it", "I still want it", "I need it", "come"),
+        *("yes I want my parcel", "Can you deliver again?", "please resend", "try again please"),
+        *("reschedule", "nobody came, send it again", "nobody came send it again", "bring it pls"),
+        *("don't cancel, send it", "I am at home, please come", "No, I still want the parcel"),
+        *("haan mujhe chahiye", "bhej do", "parcel bhej do", "chahiye", "dobara bhejo", "aa jao"),
+        *("koi nahi aaya dobara bhej do", "deliver kar do", "kya dobara bhej sakte ho?"),
+        *("order chahiye mujhe", "mujhe parcel chahiye bhai", "nahi cancel mat karo, bhej do"),
+        *("main ghar pe nahi hoon kal bhej dena", "jaldi bhejo yaar"),
+        *("भेज दो", "मुझे चाहिए", "दोबारा भेजिए", "पार्सल भेज दीजिए", "आ जाओ", "हाँ चाहिए"),
+        *("அனுப்புங்கள்", "வேண்டும்", "எனக்கு வேண்டும்", "மீண்டும் அனுப்புங்கள்", "பார்சல் வேணும்"),
+        *("anuppunga", "enakku venum", "marubadiyum vaanga", "parcel venum", "thirumba anuppunga"),
+    ],
+)
+def test_wants_the_parcel(text: str) -> None:
+    check(text, deliver=True, want=None, off_topic=False, stop=False)
+
+
+def test_wants_the_parcel_at_another_address() -> None:
+    check("naye address par bhej do", deliver=True, want=Want.ADDRESS)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("don't deliver", "do not send it", "I don't want it", "please do not come", "cancel it"),
+        *("did you send it", "you did not deliver", "when will you come", "where is my parcel?"),
+        *("why did you come?", "send me the OTP", "send refund", "I need a job", "I want a refund"),
+        *("mat bhejo", "nahi chahiye", "bhejna mat", "kal mat aana", "parcel kahan hai?"),
+        *("kab bhejoge", "kab tak aayega", "wapas bhej do", "refund bhejo", "otp bhejo"),
+        *("parcel bheja kya?", "mujhe pizza chahiye", "agent chahiye", "kya chahiye", "ok", "hi"),
+        *("मत भेजो", "नहीं चाहिए", "कब आएगा?", "वापस भेज दो", "मेरा पार्सल कहाँ है?"),
+        *("அனுப்ப வேண்டாம்", "வேண்டாம்", "எப்போ வருவீங்க?", "பார்சல் எங்கே?", "வராதீங்க"),
+        *("anuppa venda", "parcel enga?", "eppo varuveenga", "enakku loan venum"),
+        *("fake attempt, parcel mil gaya", "ghar pe hoon", "address galat hai", "call me"),
+    ],
+)
+def test_does_not_ask_for_the_parcel(text: str) -> None:
+    check(text, deliver=False)
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        *((text, None) for text in ("aaj aayega kya?", "aaj aayega kya", "aaj aayega?")),
+        *((text, None) for text in ("kal milega kya", "aaj delivery hogi kya?", "aaj mil jayega?")),
+        *((text, None) for text in ("will it come today", "Will my parcel arrive tomorrow?")),
+        *((text, None) for text in ("आज आएगा क्या?", "कल मिलेगा क्या", "இன்று வருமா?", "inniku varuma")),
+        ("aaj aa sakte ho kya?", TODAY),
+        ("kal aaoge?", TOMORROW),
+        ("can you come today?", TODAY),
+        ("aaj bhej do", TODAY),
+        ("aaj aayega kya? nahi to kal bhejo", TOMORROW),
+    ],
+)
+def test_a_question_about_the_parcel_is_no_wish(text: str, day: DayWords | None) -> None:
+    check(text, day=day, plain_yes=False, off_topic=False)
+    assert day or understand(text).unknown
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("leave it with security", "leave with the guard", "give it to the watchman"),
+        *("please drop it at the reception", "hand it over to security", "deliver to reception"),
+        *(
+            "can you leave it with the guard?",
+            "leave it at the security gate",
+            "guard will take it",
+        ),
+        *("guard ko de dena", "security ke paas chhod do", "watchman ko de do", "guard le lega"),
+        *("reception pe rakh do", "gate pe guard ko de dena", "chowkidar ko pakda dena"),
+        *("गार्ड को दे देना", "सिक्योरिटी के पास छोड़ दो", "चौकीदार को दे दीजिए", "रिसेप्शन पर रख दो"),
+        *("செக்யூரிட்டியிடம் கொடுங்கள்", "வாட்ச்மேன் கிட்ட குடுங்க", "காவலாளியிடம் கொடுத்துடுங்க"),
+        *("security kitta kudunga", "watchman kitta kuduthudunga", "reception la vachidunga"),
+    ],
+)
+def test_leave_with_security(text: str) -> None:
+    check(text, note=SECURITY, odd_note=False, unknown=False, off_topic=False)
+
+
+def test_security_with_a_day() -> None:
+    check("kal shaam security ko de dena", day=TOMORROW, slot=EVENING, note=SECURITY, unknown=False)
+    check("kal shaam bhejna, guard ko de dena", day=TOMORROW, note=SECURITY, unknown=False)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("guard ko de diya kya", "is there a security guard?", "the guard took it yesterday"),
+        *("security ne aane nahi diya", "guard ko mat dena", "haan security ko", "security"),
+        *("security said no", "செக்யூரிட்டி உள்ளே விடல"),
+    ],
+)
+def test_security_without_an_instruction(text: str) -> None:
+    check(text, note=None, plain_yes=False, unknown=not understand(text).odd_note)
+
+
+def test_an_instruction_with_a_condition_is_not_the_fixed_note() -> None:
+    check("give it to the guard if I am out", note=None, odd_note=True, unknown=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("give it to my neighbour", "leave it with the neighbours", "leave at the door"),
+        *("leave it outside", "keep it near the door", "put it in the shoe rack", "ring the bell"),
+        *("don't ring the bell", "don't leave it with the guard", "drop it at my shop"),
+        *("give it to my friend", "can you leave it at the gate?", "bring change"),
+        *("padosi ko de dena", "neighbour ko de dena", "shop pe rakh do", "gate pe chhod dena"),
+        *("darwaze ke paas rakh do", "bahar rakh do", "dukaan pe de dena", "padosi le lega"),
+        *("padosi ko mat dena", "bagal wale ghar mein de do", "bell mat bajana"),
+        *("पड़ोसी को दे दो", "दरवाजे पर रख दो", "दुकान पर दे देना", "घंटी मत बजाना", "बाहर छोड़ दो"),
+        *("பக்கத்து வீட்டில் கொடுங்கள்", "வாசலில் வைங்க", "கடையில் கொடுங்க", "பெல் அடிக்காதீங்க"),
+        *("pakkathu veetla kudunga", "vaasalla vachidunga", "friend kitta kudunga"),
+    ],
+)
+def test_an_instruction_that_we_cannot_pass_on(text: str) -> None:
+    check(text, odd_note=True, note=None, unknown=False, plain_yes=False, off_topic=False)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("yes, leave it at the door", {"yes": True, "odd_note": True}),
+        ("haan padosi ko de dena", {"yes": True, "odd_note": True}),
+        ("haan padosi", {"odd_note": False, "unknown": True}),
+        ("yes, my neighbour", {"odd_note": False, "unknown": True}),
+        ("padosi ko de diya tha", {"odd_note": False, "unknown": True}),
+        ("kal shaam gate pe rakh do", {"odd_note": True, "day": TOMORROW, "slot": EVENING}),
+        ("kal shaam padosi ko de dena", {"odd_note": True, "day": TOMORROW, "unknown": False}),
+        ("I am on leave tomorrow", {"odd_note": False, "unknown": True, "day": None}),
+        ("leave it", {"odd_note": False, "unknown": True}),
+        ("rakh do", {"yes": True, "odd_note": False}),
+        ("give it to my wife", {"note": FAMILY, "odd_note": False}),
+    ],
+)
+def test_instructions_in_a_mixed_message(text: str, expected: dict[str, Any]) -> None:
+    check(text, plain_yes=text == "rakh do", **{k: v for k, v in expected.items()})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("nobody came", "No one came to my house", "nobody called me", "he never came"),
+        *("delivery boy never called", "you guys never came", "no courier came yesterday"),
+        *("he did not come", "the delivery boy didn't even call", "nobody visited", "fake attempt"),
+        *("I was at home all day but nobody came", "why did nobody come? nobody came at all"),
+        *("koi nahi aaya", "koi aaya hi nahi", "kal koi nahi aaya tha", "delivery wala nahi aaya"),
+        *("kisi ne call nahi kiya", "call nahi aaya", "koi nhi aya", "parcel nahi aaya"),
+        *("kal kyun nahi aaye", "delivery nahi hui", "main ghar pe tha koi nahi aaya"),
+        *("कोई नहीं आया", "डिलीवरी वाला नहीं आया", "कोई आया ही नहीं", "किसी ने फोन नहीं किया"),
+        *("யாரும் வரவில்லை", "நேற்று யாரும் வரல", "யாரும் போன் பண்ணல", "டெலிவரி பாய் வரவே இல்லை"),
+        *("yaarum varala", "nethu yaarume varala", "yaarum varave illa", "yaarum call pannala"),
+    ],
+)
+def test_nobody_came(text: str) -> None:
+    check(text, never_came=True, plain_yes=False, off_topic=False)
+
+
+def test_nobody_came_keeps_the_wish() -> None:
+    check("koi nahi aaya, kal shaam bhejo", never_came=True, day=TOMORROW, slot=EVENING)
+    check("nobody came. Cancel it", never_came=True, want=Want.RETURN)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *(
+            "he came yesterday",
+            "I was not at home when he came",
+            "message nahi aaya",
+            "koi aaya tha",
+        ),
+        *("otp nahi aaya", "refund nahi aaya", "samajh nahi aaya", "koi nahi hai ghar pe"),
+        *("nobody is at home", "agar koi nahi aaya to", "kal koi nahi aayega", "main nahi aaya"),
+        *("maine call nahi kiya", "I did not call", "call mat karna", "don't come", "never mind"),
+        *("main ghar pe nahi tha jab wo aaya", "समझ नहीं आया", "मैसेज नहीं आया", "कोई नहीं है"),
+        *("மெசேஜ் வரவில்லை", "நான் வரவில்லை", "வர வேண்டாம்", "message varala", "ok", "kal aana"),
+    ],
+)
+def test_no_claim_that_nobody_came(text: str) -> None:
+    check(text, never_came=False)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("what is the cricket score", "who won the match today?", "India ka score kya hai"),
+        *("how is the weather today", "will it rain tomorrow?", "tell me a joke", "sing a song"),
+        *("which movie should I watch", "who is the prime minister of India", "any good recipe?"),
+        *("how to make biryani", "can you do my homework", "I need a loan", "give me a job"),
+        *("what does my horoscope say", "who are you", "Who are you?", "what is your name"),
+        *("how are you", "hi, how are you?", "are you a robot", "what are you doing", "i love you"),
+        *("hello, whats up", "what is the capital of France", "gold rate today", "thanks, a joke?"),
+        *("aaj ka match kaun jeeta", "aaj mausam kaisa hai", "kal baarish hogi kya", "gaana sunao"),
+        *(
+            "ek joke sunao",
+            "koi achhi film batao",
+            "chunav kaun jeetega",
+            "biryani kaise banate hain",
+        ),
+        *("suggest a good laptop", "which phone should I buy?", "which laptop is best?"),
+        *("best mobile batao", "accha sa phone batao", "kaunsa phone lu", "best phone under 20000"),
+        *("एक अच्छा फोन बताओ", "कौन सा फोन खरीदूं?", "अच्छा लैपटॉप बताओ"),
+        *("ஒரு நல்ல போன் சொல்லுங்கள்", "எந்த போன் வாங்கலாம்?", "nalla phone sollunga"),
+        *("homework kar do", "mujhe loan chahiye", "naukri chahiye", "mera rashifal batao"),
+        *("aap kaun ho", "kaun ho tum", "aapka naam kya hai", "kaise ho", "kya kar rahe ho"),
+        *("kya haal hai bhai", "khana khaya?", "bahut garmi hai aaj", "kal mausam kaisa rahega"),
+        *("आज का मैच कौन जीता", "मौसम कैसा है", "एक चुटकुला सुनाओ", "गाना सुनाओ", "आप कौन हैं"),
+        *("आपका नाम क्या है", "कैसे हो", "क्या कर रहे हो", "मुझे लोन चाहिए", "कल बारिश होगी क्या"),
+        *("प्रधानमंत्री कौन है", "खीर कैसे बनाते हैं", "मेरा राशिफल बताओ", "कोई अच्छी फिल्म बताओ"),
+        *("இன்று மழை வருமா?", "கிரிக்கெட் ஸ்கோர் என்ன", "ஒரு ஜோக் சொல்லு", "பாட்டு பாடு", "நீங்க யாரு"),
+        *("உங்க பேர் என்ன", "எப்படி இருக்கீங்க", "என்ன பண்றீங்க", "எனக்கு கடன் வேண்டும்", "வேலை வேண்டும்"),
+        *("தேர்தலில் யார் ஜெயிப்பாங்க", "பிரியாணி செய்வது எப்படி", "ராசிபலன் சொல்லுங்க", "நல்ல படம் சொல்லு"),
+        *("match score enna", "epdi irukeenga", "saptingala", "neenga yaaru", "oru joke sollu"),
+        *(
+            "unga peru enna",
+            "enna panreenga",
+            "nalla padam epdi",
+            "loan kidaikuma",
+            "mazhai varuma",
+        ),
+    ],
+)
+def test_off_topic(text: str) -> None:
+    check(text, off_topic=True, unknown=True, deliver=False, day=None, slot=None, want=None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("yes", "hi", "thanks", "asdf", "what?", "ok good", "no", "?", "how much", "why", "STOP"),
+        *(
+            "where is my parcel",
+            "who will deliver it",
+            "who is the delivery boy",
+            "how will you come",
+        ),
+        *("it is raining, come tomorrow", "yes unless it rains", "no, it is raining", "ye kya hai"),
+        *("after the match please come", "bring my order after the movie", "near the cinema hall"),
+        *("near Cricket Ground road", "address does not match", "biryani order kahan hai"),
+        *("kal match hai, parso aana", "kal match hai to parso", "baarish ho rahi hai, shaam ko"),
+        *("ha match ke baad", "loan nahi order chahiye", "stop sending me jokes and messages"),
+        *("suggest a time", "batao kab aaoge", "phone karke batao", "phone karo aane se pehle"),
+        *("phone kharab hai", "accha phone karo", "accha phone number batao", "फोन करके बताओ"),
+        *("best mobile batao, kal shaam", "which phone should I buy? deliver it tomorrow"),
+        *("yes. which phone should I buy?", "accha batao mera phone kab aayega", "போன் பண்ணுங்க"),
+        *("suggest a good laptop, evening is fine", "which phone number should I call?"),
+        *("cancel karo, mausam kharab hai", "mere parcel ka kya haal hai", "kaise bhejoge"),
+        *("baarish me delivery hogi?", "job pe hoon shaam ko aana", "मौसम खराब है, कल आना"),
+        *("मेरा पार्सल कैसे आएगा", "மழை பெய்யுது நாளைக்கு வாங்க", "பார்சல் எப்படி வரும்"),
+        *("mazhai, naalaiku vaanga", "I will be back from my movie at 6 pm", "kaun aaya tha"),
+    ],
+)
+def test_not_off_topic(text: str) -> None:
+    check(text, off_topic=False)
+
+
+@pytest.mark.parametrize(
+    ("text", "foreign"),
+    [
+        *((text, True) for text in ("আগামীকাল আসুন", "రేపు రండి", "ನಾಳೆ ಬನ್ನಿ", "നാളെ വരൂ", "કાલે આવજો")),
+        *((text, True) for text in ("ਕੱਲ੍ਹ ਆਓ", "کل آنا", "ok రేపు రండి", "明天来", "завтра")),
+        *((text, False) for text in ("tomorrow", "कल आना", "நாளை வாங்க", "café", "👍", "12", "...")),
+        *((text, False) for text in ("कल evening வாங்க", "please deliver రేపు tomorrow evening")),
+    ],
+)
+def test_foreign_scripts(text: str, foreign: bool) -> None:
+    check(text, foreign=foreign)
+    assert not (foreign and understand(text).plain_yes)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("terrible service", "you are all liars", "shame on you", "get lost", "this app sucks"),
+        *("jhoothe ho tum log", "besharam", "faltu company", "bhaad mein jao", "kutte", "chor ho"),
+        *("शर्म करो", "झूठे हो", "कुत्ते", "भाड़ में जाओ", "फालतू"),
+        *("நாயே", "திருடன்", "மடையன்", "கேவலமான சேவை", "வெட்கமா இல்லையா"),
+        *("madaiya", "thiruttu pasanga", "loosu paya", "kevalam", "naaye"),
+    ],
+)
+def test_more_abuse(text: str) -> None:
+    check(text, abuse=True, stop=False, plain_yes=False, off_topic=False)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("don't bother me", "Dont disturb me", "do not disturb me please", "stop bothering me"),
+        *("stop disturbing me", "You people are useless, don't bother me", "useless"),
+        *("pareshan mat karo", "mujhe pareshan mat kijiye", "disturb mat karo", "tang mat karo"),
+        *("परेशान मत करो", "मुझे परेशान मत कीजिए", "मुझे तंग मत करो"),
+        *("தொந்தரவு செய்யாதீர்கள்", "என்னை தொந்தரவு செய்யாதீர்கள்", "தொல்லை செய்யாதீர்கள்"),
+        *("என்னை தொல்லை செய்யாதீர்கள்", "தொந்தரவு பண்ணாதீங்க", "பயனற்ற சேவை", "பயனற்றவர்கள்"),
+        *("thontharavu pannadheenga", "ennai thollai pannadhinga"),
+    ],
+)
+def test_leave_me_alone(text: str) -> None:
+    """The same wish in each language, so that the answer is the same."""
+    check(text, abuse=True, unknown=False, no=False, stop=False, off_topic=False)
+
+
+def test_time_beside_leave_me_alone() -> None:
+    check("don't disturb me in the afternoon", slot=None, abuse=True)
+    check("don't disturb me in the afternoon, come in the evening", slot=EVENING, abuse=True)
+    check("pareshan mat karo, kal aana", day=TOMORROW, abuse=True)
+
+
+def test_phone_is_still_a_call() -> None:
+    check("phone karo aane se pehle", note=CALL, off_topic=False)
+    check("suggest a good laptop, deliver tomorrow evening", day=TOMORROW, slot=EVENING)
+    check("best mobile batao aur kal shaam bhejna", day=TOMORROW, slot=EVENING, off_topic=False)
+
+
+@pytest.mark.parametrize(
+    ("offered", "text", "expected"),
+    [
+        *(
+            (Action.ADDRESS, text, {"plain_yes": True, "yes": True, "want": None})
+            for text in (
+                *("haan address sahi hai", "yes the address is correct", "sahi pata hai", "yes"),
+                *("ஆம் முகவரி சரி", "हाँ पता सही है", "address sahi hai", "pincode correct"),
+                *("haan yahi address hai", "aama address seri"),
+            )
+        ),
+        *(
+            (Action.ADDRESS, text, {"plain_yes": False, "yes": False, "want": Want.ADDRESS})
+            for text in ("address galat hai", "wrong address", "पता गलत है", "முகவரி தவறு")
+        ),
+        (Action.ADDRESS, "address sahi nahi hai", {"yes": False, "want": Want.ADDRESS}),
+        (Action.ADDRESS, "haan par address badal do", {"plain_yes": False}),
+        (Action.ADDRESS, "yes but the flat is wrong", {"plain_yes": False}),
+        *(
+            (
+                Action.PAYMENT_MODE,
+                text,
+                {"yes": True, "want": Want.PAY_ONLINE, "unknown": False},
+            )
+            for text in (
+                *("haan online payment kar do", "yes online", "ok UPI", "yes pay online"),
+                *("हाँ ऑनलाइन", "ஆம் ஆன்லைன்", "haan online kar do", "ok gpay"),
+            )
+        ),
+        (Action.PAYMENT_MODE, "yes", {"plain_yes": True}),
+        (Action.PAYMENT_MODE, "online nahi", {"no": True, "yes": False, "want": None}),
+        (Action.PAYMENT_MODE, "how much do I pay online?", {"plain_yes": False, "unknown": True}),
+        *(
+            (
+                Action.RTO,
+                text,
+                {"yes": True, "want": Want.RETURN, "unknown": False, "deliver": False},
+            )
+            for text in (
+                *("haan cancel kar do", "yes return it", "haan wapas bhej do", "ok cancel"),
+                *("हाँ रद्द कर दो", "ஆம் ரத்து செய்யுங்கள்", "seri cancel pannunga"),
+            )
+        ),
+        *(
+            (Action.RTO, text, {"no": True, "want": None, "yes": False, "unknown": False})
+            for text in (
+                *("cancel mat karo", "don't return it", "cancel nahi karna", "wapas mat bhejo"),
+                *("don't cancel", "रद्द मत करो", "cancel panna vendam"),
+            )
+        ),
+        (Action.RTO, "yes", {"plain_yes": True}),
+        (Action.RTO, "haan bhej do", {"plain_yes": False, "deliver": True, "unknown": True}),
+        (Action.RTO, "nahi, mujhe chahiye", {"no": True, "deliver": True, "want": None}),
+        (Action.REATTEMPT, "cancel mat karo", {"no": False, "want": None, "unknown": True}),
+        (Action.REATTEMPT, "haan address sahi hai", {"yes": True, "unknown": True}),
+        (Action.REATTEMPT, "yes online", {"yes": True, "unknown": True}),
+        (None, "haan address sahi hai", {"yes": True, "unknown": True}),
+    ],
+)
+def test_the_offer_gives_short_answers_their_meaning(
+    offered: Action | None, text: str, expected: dict[str, Any]
+) -> None:
+    found = understand(text, offered=offered)
+    assert {name: getattr(found, name) for name in expected} == expected, f"{text!r}: {found}"
+
+
+@pytest.mark.parametrize("offered", [None, *Action])
+@pytest.mark.parametrize("text", ["bhej do", "send it", "भेज दो", "அனுப்புங்கள்"])
+def test_send_it_is_clear_with_any_offer(text: str, offered: Action | None) -> None:
+    found = understand(text, offered=offered)
+    assert found.deliver
+    assert not found.unknown
+    assert not found.yes
 
 
 def test_a_yes_can_come_with_a_wish() -> None:
@@ -468,6 +907,11 @@ def test_unknown(text: str) -> None:
         ("near the bus stop please", Language.ENGLISH),
         ("haan", Language.HINGLISH),
         ("kal evening delivery karo please", Language.HINGLISH),
+        ("send me the link", Language.ENGLISH),
+        ("leave it with the guard", Language.ENGLISH),
+        ("send it to my shop", Language.ENGLISH),
+        ("guard ko de dena", Language.HINGLISH),
+        ("security kitta kudunga", Language.TAMIL),
         ("कल शाम", Language.HINDI),
         ("ok कल", Language.HINDI),
         ("நாளை", Language.TAMIL),
@@ -518,7 +962,7 @@ def test_language(text: str, language: Language | None) -> None:
         ("२६ तारीख को आइए", {"day": DayWords(day=26)}),
         ("बेवकूफ लोग, कल भेजो", {"day": TOMORROW, "abuse": True}),
         ("कैंसिल मत करना, कल आना", {"day": TOMORROW, "want": None}),
-        ("मैंने कोई ऑर्डर नहीं किया", {"want": Want.RETURN}),
+        ("मैंने कोई ऑर्डर नहीं किया", {"want": Want.NOT_ORDERED}),
         ("இன்னைக்கு வீட்ல யாரும் இல்ல, நாளைக்கு வாங்க", {"day": TOMORROW}),
         ("நேத்து யாரும் வரலை, இன்னைக்கு சாயங்காலம் வாங்க", {"day": TODAY, "slot": EVENING}),
         ("என் முகவரி மாறிவிட்டது", {"want": Want.ADDRESS}),

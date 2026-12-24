@@ -1,0 +1,589 @@
+# Every sentence that we send to a customer, in English (en), Hinglish (hi-Latn), Hindi (hi) and
+# Tamil (ta). The model never writes to a customer: only the texts in this file are sent.
+#
+# Who may edit it: the project owner, and the native speakers who review the languages. No code
+# change is needed. The app checks the file when it starts and stops if something is missing.
+#
+# - Words in braces, like {date}, are filled in by the app. Keep them, in every language.
+# - Keep it short and polite. No hours, no clock times, no response time, no offers, no slang.
+# - Avoid "kal" and "parso", which mean two days each. Only the example in an opener uses "kal".
+# - Avoid words that show whether the customer, or we, are a man or a woman.
+# - STOP stays in Latin letters.
+
+# "pending" until a native speaker has really read all texts of that language.
+review:
+  en: source language
+  hi-Latn: pending
+  hi: pending
+  ta: pending
+
+messages:
+  # --- First message, one for each reason of the failed delivery -----------------------------
+  opener_not_reachable:
+    en: >-
+      Hi! We couldn't reach you to deliver your {brand} order. When should we come?
+      For example, "tomorrow evening". Reply STOP to opt out.
+    hi-Latn: >-
+      Hi! Aapka {brand} order deliver karne aaye the, par aapse baat nahi ho payi.
+      Kab aayein? Jaise "kal shaam". Messages band karne ke liye STOP likhein.
+    hi: >-
+      नमस्ते! आपका {brand} ऑर्डर देने के लिए आपसे संपर्क नहीं हो पाया। हम कब आएँ?
+      जैसे "कल शाम"। संदेश बंद करने के लिए STOP लिखें।
+    ta: >-
+      வணக்கம்! உங்கள் {brand} ஆர்டரை வழங்க உங்களைத் தொடர்புகொள்ள முடியவில்லை.
+      எப்போது வரலாம்? உதாரணம்: "நாளை மாலை". செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+  opener_address:
+    en: >-
+      We couldn't find your address for the {brand} order. Please send your house number,
+      a landmark and the pincode. Reply STOP to opt out.
+    hi-Latn: >-
+      {brand} order ke liye aapka address nahi mil paya. Kripya ghar ka number, ek landmark
+      aur pincode bhejein. Messages band karne ke liye STOP likhein.
+    hi: >-
+      {brand} ऑर्डर के लिए आपका पता नहीं मिल पाया। कृपया मकान नंबर, एक लैंडमार्क
+      और पिनकोड भेजें। संदेश बंद करने के लिए STOP लिखें।
+    ta: >-
+      {brand} ஆர்டருக்கான உங்கள் முகவரியைக் கண்டுபிடிக்க முடியவில்லை. வீட்டு எண்,
+      அருகிலுள்ள ஒரு அடையாள இடம், பின்கோடு ஆகியவற்றை அனுப்பவும்.
+      செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+  opener_cod:
+    en: >-
+      The cash wasn't ready for your {brand} order. Would you like to pay online,
+      or pick another day? Reply STOP to opt out.
+    hi-Latn: >-
+      Aapke {brand} order ke liye cash taiyaar nahi tha. Online payment karein,
+      ya delivery kisi aur din rakhein? Messages band karne ke liye STOP likhein.
+    hi: >-
+      आपके {brand} ऑर्डर के लिए नकद राशि तैयार नहीं थी। ऑनलाइन भुगतान करें,
+      या डिलीवरी किसी और दिन रखें? संदेश बंद करने के लिए STOP लिखें।
+    ta: >-
+      உங்கள் {brand} ஆர்டருக்கான ரொக்கப் பணம் தயாராக இருக்கவில்லை. ஆன்லைனில் கட்டணம்
+      செலுத்த விரும்புகிறீர்களா, அல்லது வேறு நாளில் டெலிவரி வேண்டுமா?
+      செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+  opener_future:
+    en: >-
+      You asked us to deliver your {brand} order later. Which day and time suits you:
+      morning, afternoon or evening? Reply STOP to opt out.
+    hi-Latn: >-
+      Aapne {brand} order baad mein deliver karne ko kaha tha. Kaunsa din aur samay theek
+      rahega: subah, dopahar ya shaam? Messages band karne ke liye STOP likhein.
+    hi: >-
+      आपने {brand} ऑर्डर बाद में देने को कहा था। कौन सा दिन और समय ठीक रहेगा:
+      सुबह, दोपहर या शाम? संदेश बंद करने के लिए STOP लिखें।
+    ta: >-
+      உங்கள் {brand} ஆர்டரைப் பிறகு டெலிவரி செய்யும்படி கேட்டிருந்தீர்கள். எந்த நாள்,
+      எந்த நேரம் வசதி: காலை, மதியம் அல்லது மாலை? செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+  opener_refused:
+    en: >-
+      Your {brand} order wasn't accepted at delivery. Do you still want it,
+      or should we return it? Reply STOP to opt out.
+    hi-Latn: >-
+      Aapka {brand} order delivery ke samay liya nahi gaya. Kya yeh order ab bhi chahiye,
+      ya wapas bhej dein? Messages band karne ke liye STOP likhein.
+    hi: >-
+      आपका {brand} ऑर्डर डिलीवरी के समय लिया नहीं गया। क्या यह ऑर्डर अब भी चाहिए,
+      या वापस भेज दें? संदेश बंद करने के लिए STOP लिखें।
+    ta: >-
+      உங்கள் {brand} ஆர்டர் டெலிவரியின்போது பெற்றுக்கொள்ளப்படவில்லை. இந்த ஆர்டர் இன்னும்
+      வேண்டுமா, அல்லது திருப்பி அனுப்பலாமா? செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+  # For a reason code that we do not know.
+  opener_other:
+    en: >-
+      Hi! We couldn't complete the delivery of your {brand} order. When should we come?
+      For example, "tomorrow evening". Reply STOP to opt out.
+    hi-Latn: >-
+      Hi! Aapke {brand} order ki delivery poori nahi ho payi. Kab aayein?
+      Jaise "kal shaam". Messages band karne ke liye STOP likhein.
+    hi: >-
+      नमस्ते! आपके {brand} ऑर्डर की डिलीवरी पूरी नहीं हो पाई। हम कब आएँ?
+      जैसे "कल शाम"। संदेश बंद करने के लिए STOP लिखें।
+    ta: >-
+      வணக்கம்! உங்கள் {brand} ஆர்டரின் டெலிவரியை முடிக்க இயலவில்லை. எப்போது வரலாம்?
+      உதாரணம்: "நாளை மாலை". செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+
+  # --- Day and time --------------------------------------------------------------------------
+  propose_slot:
+    en: "Shall we come on {date}, {slot}? Or reply morning, afternoon or evening."
+    hi-Latn: "Kya hum {date}, {slot} ko aayein? Ya subah, dopahar ya shaam likhein."
+    hi: "क्या हम {date}, {slot} को आएँ? या सुबह, दोपहर या शाम लिखें।"
+    ta: "{date}, {slot} வரலாமா? அல்லது காலை, மதியம், மாலை என்று பதில் அனுப்பவும்."
+  confirm_slot:
+    en: "We'll schedule it for {date}, {slot}. Is that correct?"
+    hi-Latn: "{date}, {slot} ko delivery rakh dein? Sahi hai?"
+    hi: "{date}, {slot} को डिलीवरी रखें? क्या यह सही है?"
+    ta: "{date}, {slot} டெலிவரி செய்யலாமா? இது சரியா?"
+  booked:
+    en: "Done. Your delivery is scheduled for {date}, {slot}."
+    hi-Latn: "Ho gaya. Aapki delivery {date}, {slot} ke liye schedule hai."
+    hi: "हो गया। आपकी डिलीवरी {date}, {slot} के लिए तय है।"
+    ta: "பதிவு செய்யப்பட்டது. உங்கள் டெலிவரி {date}, {slot}."
+  sunday:
+    en: "We don't deliver on Sundays. Would {date}, {slot} work?"
+    hi-Latn: "Sunday ko delivery nahi hoti. Kya {date}, {slot} theek rahega?"
+    hi: "रविवार को डिलीवरी नहीं होती। क्या {date}, {slot} ठीक रहेगा?"
+    ta: "ஞாயிற்றுக்கிழமை டெலிவரி இல்லை. {date}, {slot} சரியாக இருக்குமா?"
+  too_far:
+    en: "The latest we can schedule is {date}. Would {slot} work?"
+    hi-Latn: "Hum zyada se zyada {date} tak schedule kar sakte hain. Kya {slot} theek rahega?"
+    hi: "हम अधिक से अधिक {date} तक डिलीवरी रख सकते हैं। क्या {slot} ठीक रहेगा?"
+    ta: "அதிகபட்சம் {date} வரை மட்டுமே திட்டமிட முடியும். {slot} சரியாக இருக்குமா?"
+  slot_over:
+    en: "That time has passed. Would {date}, {slot} work?"
+    hi-Latn: "Woh samay nikal chuka hai. Kya {date}, {slot} theek rahega?"
+    hi: "वह समय निकल चुका है। क्या {date}, {slot} ठीक रहेगा?"
+    ta: "அந்த நேரம் கடந்துவிட்டது. {date}, {slot} சரியாக இருக்குமா?"
+  ask_when:
+    en: "Which day and time suit you: morning, afternoon or evening?"
+    hi-Latn: "Kaunsa din aur samay theek rahega: subah, dopahar ya shaam?"
+    hi: "कौन सा दिन और समय ठीक रहेगा: सुबह, दोपहर या शाम?"
+    ta: "எந்த நாள், எந்த நேரம் வசதி: காலை, மதியம் அல்லது மாலை?"
+  ask_change:
+    en: "What should we change: the day or the time?"
+    hi-Latn: "Kya badalna hai: din ya samay?"
+    hi: "क्या बदलना है: दिन या समय?"
+    ta: "எதை மாற்ற வேண்டும்: நாளையா அல்லது நேரத்தையா?"
+  # The three notes follow a text that names the day and time.
+  note_call:
+    en: "The courier will be asked to call before coming."
+    hi-Latn: "Courier se kahenge ki aane se pehle call karein."
+    hi: "कूरियर से कहेंगे कि आने से पहले कॉल करें।"
+    ta: "வருவதற்கு முன் அழைக்கும்படி கூரியரிடம் சொல்வோம்."
+  note_family:
+    en: "The courier will be asked to hand it to your family."
+    hi-Latn: "Courier se kahenge ki parcel aapke parivaar ko de dein."
+    hi: "कूरियर से कहेंगे कि पार्सल आपके परिवार को दे दें।"
+    ta: "உங்கள் குடும்பத்தினரிடம் கொடுக்கும்படி கூரியரிடம் சொல்வோம்."
+  note_security:
+    en: "The courier will be asked to leave it with security."
+    hi-Latn: "Courier se kahenge ki parcel security ke paas chhod dein."
+    hi: "कूरियर से कहेंगे कि पार्सल सिक्योरिटी के पास छोड़ दें।"
+    ta: "செக்யூரிட்டியிடம் கொடுக்கும்படி கூரியரிடம் சொல்வோம்."
+  security_unpaid:
+    en: "We can leave it with security only when the order is already paid."
+    hi-Latn: >-
+      Parcel security ke paas tabhi chhoda ja sakta hai jab order ka payment pehle ho chuka ho.
+    hi: "पार्सल सिक्योरिटी के पास तभी छोड़ा जा सकता है जब ऑर्डर का भुगतान पहले हो चुका हो।"
+    ta: >-
+      ஆர்டருக்கான கட்டணம் ஏற்கனவே செலுத்தப்பட்டிருந்தால் மட்டுமே
+      செக்யூரிட்டியிடம் கொடுக்க முடியும்.
+  choose_again:
+    en: "The courier could not accept that time. Which other day or time suits you?"
+    hi-Latn: "Courier us samay ke liye haan nahi kar paya. Aur kaunsa din ya samay theek rahega?"
+    hi: "कूरियर वह समय स्वीकार नहीं कर पाया। और कौन सा दिन या समय ठीक रहेगा?"
+    ta: "அந்த நேரத்தைக் கூரியர் ஏற்க முடியவில்லை. வேறு எந்த நாள் அல்லது நேரம் வசதி?"
+  not_booked_yet:
+    en: "Nothing is booked yet. Which day or time suits you?"
+    hi-Latn: "Abhi kuch book nahi hua hai. Kaunsa din ya samay theek rahega?"
+    hi: "अभी कुछ बुक नहीं हुआ है। कौन सा दिन या समय ठीक रहेगा?"
+    ta: "இன்னும் எதுவும் பதிவாகவில்லை. எந்த நாள் அல்லது நேரம் வசதி?"
+
+  # --- Address -------------------------------------------------------------------------------
+  ask_address:
+    en: "Please send your house or flat number, a landmark and the 6-digit pincode."
+    hi-Latn: "Kripya apna ghar ya flat number, ek landmark aur 6 digit ka pincode bhejein."
+    hi: "कृपया अपना मकान या फ़्लैट नंबर, एक लैंडमार्क और 6 अंकों का पिनकोड भेजें।"
+    ta: >-
+      உங்கள் வீடு அல்லது ஃபிளாட் எண், அருகிலுள்ள ஒரு அடையாள இடம், 6 இலக்க பின்கோடு
+      ஆகியவற்றை அனுப்பவும்.
+  ask_house:
+    en: "What is your house or flat number?"
+    hi-Latn: "Aapka ghar ya flat number kya hai?"
+    hi: "आपका मकान या फ़्लैट नंबर क्या है?"
+    ta: "உங்கள் வீடு அல்லது ஃபிளாட் எண் என்ன?"
+  ask_landmark:
+    en: "What is a landmark near you?"
+    hi-Latn: "Aapke paas ka koi landmark bata dijiye."
+    hi: "आपके पास का कोई लैंडमार्क बता दीजिए।"
+    ta: "உங்களுக்கு அருகிலுள்ள ஒரு அடையாள இடம் என்ன?"
+  ask_pin:
+    en: "What is the 6-digit pincode?"
+    hi-Latn: "6 digit ka pincode kya hai?"
+    hi: "6 अंकों का पिनकोड क्या है?"
+    ta: "6 இலக்க பின்கோடு என்ன?"
+  # For a pincode with too few or too many digits.
+  ask_pincode:
+    en: "That pincode looks incomplete. What is the 6-digit pincode?"
+    hi-Latn: "Pincode adhoora lag raha hai. 6 digit ka pincode bata dijiye."
+    hi: "पिनकोड अधूरा लग रहा है। 6 अंकों का पिनकोड बताइए।"
+    ta: "பின்கோடு முழுமையாக இல்லை. 6 இலக்க பின்கோடு என்ன?"
+  pincode_unserved:
+    en: "We don't deliver to {pincode} yet. Is there another address?"
+    hi-Latn: "{pincode} par abhi hamari delivery nahi hoti. Kya koi aur address hai?"
+    hi: "{pincode} पर अभी हमारी डिलीवरी नहीं होती। क्या कोई और पता है?"
+    ta: "{pincode} பகுதிக்குத் தற்போது டெலிவரி இல்லை. வேறு முகவரி உள்ளதா?"
+  pincode_unchecked:
+    en: "I couldn't check that pincode just now. Please send it again in a few minutes."
+    hi-Latn: "Abhi yeh pincode check nahi ho paya. Kripya kuch minute baad dobara bhejein."
+    hi: "अभी यह पिनकोड जाँचा नहीं जा सका। कृपया कुछ मिनट बाद दोबारा भेजें।"
+    ta: "அந்தப் பின்கோடை இப்போது சரிபார்க்க முடியவில்லை. சில நிமிடங்கள் கழித்து மீண்டும் அனுப்பவும்."
+  confirm_address:
+    en: "Is this address correct? {address}"
+    hi-Latn: "Kya yeh address sahi hai? {address}"
+    hi: "क्या यह पता सही है? {address}"
+    ta: "இந்த முகவரி சரியா? {address}"
+  # When the order was going to another city than the pincode or the customer names.
+  confirm_address_city:
+    en: >-
+      Is this address correct? {address} Your order was going to {city},
+      so please check the city too.
+    hi-Latn: >-
+      Kya yeh address sahi hai? {address} Aapka order {city} ja raha tha,
+      isliye sheher bhi dekh lijiye.
+    hi: "क्या यह पता सही है? {address} आपका ऑर्डर {city} जा रहा था, इसलिए शहर भी देख लीजिए।"
+    ta: >-
+      இந்த முகவரி சரியா? {address} உங்கள் ஆர்டர் {city} நகருக்குச் செல்ல இருந்தது,
+      எனவே நகரத்தையும் சரிபார்க்கவும்.
+  ask_address_change:
+    en: "What should we change: the house number, the landmark or the pincode?"
+    hi-Latn: "Kya badalna hai: ghar ka number, landmark ya pincode?"
+    hi: "क्या बदलना है: मकान नंबर, लैंडमार्क या पिनकोड?"
+    ta: "எதை மாற்ற வேண்டும்: வீட்டு எண்ணையா, அடையாள இடத்தையா அல்லது பின்கோடையா?"
+  address_saved:
+    en: "Thanks. Your address is updated. If you'd like a particular day, tell me."
+    hi-Latn: >-
+      Dhanyavaad. Aapka address update ho gaya hai.
+      Kisi khaas din delivery chahiye ho to bata dijiye.
+    hi: "धन्यवाद। आपका पता अपडेट हो गया है। किसी खास दिन डिलीवरी चाहिए हो तो बता दीजिए।"
+    ta: >-
+      நன்றி. உங்கள் முகவரி புதுப்பிக்கப்பட்டது.
+      குறிப்பிட்ட நாளில் டெலிவரி வேண்டுமென்றால் சொல்லுங்கள்.
+  address_refused:
+    en: "The courier could not accept that address. Please check the pincode and send it again."
+    hi-Latn: >-
+      Courier woh address accept nahi kar paya.
+      Kripya pincode check karke dobara bhejein.
+    hi: "कूरियर वह पता स्वीकार नहीं कर पाया। कृपया पिनकोड जाँचकर दोबारा भेजें।"
+    ta: "அந்த முகவரியைக் கூரியரால் ஏற்க முடியவில்லை. பின்கோடைச் சரிபார்த்து மீண்டும் அனுப்பவும்."
+
+  # --- Payment and return --------------------------------------------------------------------
+  confirm_prepaid:
+    en: "Shall we switch this order to online payment?"
+    hi-Latn: "Kya is order ko online payment mein badal dein?"
+    hi: "क्या इस ऑर्डर को ऑनलाइन भुगतान में बदल दें?"
+    ta: "இந்த ஆர்டரை ஆன்லைன் கட்டணத்திற்கு மாற்றலாமா?"
+  prepaid_done:
+    en: "Done. Dellivery will send you the payment link."
+    hi-Latn: "Ho gaya. Dellivery ki taraf se aapko payment link bheja jayega."
+    hi: "हो गया। कूरियर कंपनी की ओर से आपको भुगतान का लिंक भेजा जाएगा।"
+    ta: "பதிவு செய்யப்பட்டது. கூரியர் நிறுவனம் உங்களுக்குக் கட்டண இணைப்பை அனுப்பும்."
+  tell_day:
+    en: "If you'd like a particular day, tell me."
+    hi-Latn: "Kisi khaas din delivery chahiye ho to bata dijiye."
+    hi: "किसी खास दिन डिलीवरी चाहिए हो तो बता दीजिए।"
+    ta: "குறிப்பிட்ட நாளில் டெலிவரி வேண்டுமென்றால் சொல்லுங்கள்."
+  already_prepaid:
+    en: >-
+      This order is already set to online payment.
+      Which day and time suit you for the delivery?
+    hi-Latn: >-
+      Yeh order pehle se online payment par hai.
+      Delivery ke liye kaunsa din aur samay theek rahega?
+    hi: "यह ऑर्डर पहले से ऑनलाइन भुगतान पर है। डिलीवरी के लिए कौन सा दिन और समय ठीक रहेगा?"
+    ta: >-
+      இந்த ஆர்டர் ஏற்கனவே ஆன்லைன் கட்டணத்தில் உள்ளது.
+      டெலிவரிக்கு எந்த நாள், எந்த நேரம் வசதி?
+  confirm_rto:
+    en: "Shall we cancel the delivery and return the order?"
+    hi-Latn: "Kya delivery cancel karke order wapas bhej dein?"
+    hi: "क्या डिलीवरी रद्द करके ऑर्डर वापस भेज दें?"
+    ta: "டெலிவரியை ரத்து செய்து ஆர்டரைத் திருப்பி அனுப்பலாமா?"
+  rto_done:
+    en: "Done. We've cancelled the delivery and the order will be returned."
+    hi-Latn: "Ho gaya. Delivery cancel kar di gayi hai aur order wapas bhej diya jayega."
+    hi: "हो गया। डिलीवरी रद्द कर दी गई है और ऑर्डर वापस भेज दिया जाएगा।"
+    ta: "டெலிவரி ரத்து செய்யப்பட்டது. ஆர்டர் திருப்பி அனுப்பப்படும்."
+  # After a "no" to a return or to online payment.
+  kept:
+    en: "Okay, nothing changes. Which day and time suit you for the delivery?"
+    hi-Latn: "Theek hai, kuch nahi badlega. Delivery ke liye kaunsa din aur samay theek rahega?"
+    hi: "ठीक है, कुछ नहीं बदलेगा। डिलीवरी के लिए कौन सा दिन और समय ठीक रहेगा?"
+    ta: "சரி, எதுவும் மாறாது. டெலிவரிக்கு எந்த நாள், எந்த நேரம் வசதி?"
+  not_done:
+    en: "That change could not be made. Would you like another delivery, or should our team help?"
+    hi-Latn: "Woh badlav nahi ho paya. Dobara delivery karein, ya hamari team madad kare?"
+    hi: "वह बदलाव नहीं हो पाया। दोबारा डिलीवरी करें, या हमारी टीम मदद करे?"
+    ta: >-
+      அந்த மாற்றத்தைச் செய்ய முடியவில்லை. மீண்டும் டெலிவரி செய்யலாமா,
+      அல்லது எங்கள் குழு உதவ வேண்டுமா?
+  not_changed_yet:
+    en: "Nothing has changed yet. What should we do: deliver the order, or something else?"
+    hi-Latn: "Abhi kuch nahi badla hai. Kya karein: order deliver karein, ya kuch aur?"
+    hi: "अभी कुछ नहीं बदला है। क्या करें: ऑर्डर डिलीवर करें, या कुछ और?"
+    ta: "இன்னும் எதுவும் மாறவில்லை. என்ன செய்யலாம்: ஆர்டரை டெலிவரி செய்யலாமா, அல்லது வேறு ஏதாவதா?"
+
+  # --- Refusals, small talk, doubt -----------------------------------------------------------
+  # Only no_promise and no_discount may name a discount or refund, and they hold no braces.
+  no_promise:
+    en: "I can't offer a discount or refund. Shall we deliver it again, or return it?"
+    hi-Latn: >-
+      Main discount ya refund nahi de sakta. Dobara delivery karein, ya order wapas bhej dein?
+    hi: "मैं छूट या रिफ़ंड नहीं दे सकता। दोबारा डिलीवरी करें, या ऑर्डर वापस भेज दें?"
+    ta: >-
+      தள்ளுபடி அல்லது பணம் திரும்ப வழங்க இயலாது. மீண்டும் டெலிவரி செய்யலாமா,
+      அல்லது திருப்பி அனுப்பலாமா?
+  # These three stand before a question: no_discount, only_delivery and not_understood.
+  no_discount:
+    en: "I can't offer a discount or refund."
+    hi-Latn: "Yahan discount ya refund nahi diya ja sakta."
+    hi: "यहाँ छूट या रिफ़ंड नहीं दिया जा सकता।"
+    ta: "தள்ளுபடி அல்லது பணம் திரும்ப வழங்க இயலாது."
+  only_delivery:
+    en: "I can only help with your {brand} delivery."
+    hi-Latn: "Yahan sirf aapki {brand} delivery mein madad ho sakti hai."
+    hi: "यहाँ सिर्फ़ आपकी {brand} डिलीवरी में मदद हो सकती है।"
+    ta: "இங்கே உங்கள் {brand} டெலிவரி தொடர்பாக மட்டுமே உதவ முடியும்."
+  not_understood:
+    en: "Sorry, I didn't understand."
+    hi-Latn: "Maaf kijiye, samajh nahi aaya."
+    hi: "माफ़ कीजिए, समझ नहीं आया।"
+    ta: "மன்னிக்கவும், புரியவில்லை."
+  redirect:
+    en: "I can only help with your {brand} delivery. When should we come?"
+    hi-Latn: "Yahan sirf aapki {brand} delivery mein madad ho sakti hai. Kab aayein?"
+    hi: "यहाँ सिर्फ़ आपकी {brand} डिलीवरी में मदद हो सकती है। हम कब आएँ?"
+    ta: "இங்கே உங்கள் {brand} டெலிவரி தொடர்பாக மட்டுமே உதவ முடியும். எப்போது வரலாம்?"
+  offer_human:
+    en: "I can only help with this delivery. Would you like our team to help you here?"
+    hi-Latn: "Yahan sirf is delivery mein madad ho sakti hai. Kya hamari team yahin aapki madad kare?"
+    hi: "यहाँ सिर्फ़ इस डिलीवरी में मदद हो सकती है। क्या हमारी टीम यहीं आपकी मदद करे?"
+    ta: >-
+      இங்கே இந்த டெலிவரி தொடர்பாக மட்டுமே உதவ முடியும்.
+      எங்கள் குழு இங்கேயே உங்களுக்கு உதவட்டுமா?
+  offer_human_address:
+    en: "We don't deliver to that pincode either. Would you like our team to help you here?"
+    hi-Latn: "Us pincode par bhi delivery nahi hoti. Kya hamari team yahin aapki madad kare?"
+    hi: "उस पिनकोड पर भी डिलीवरी नहीं होती। क्या हमारी टीम यहीं आपकी मदद करे?"
+    ta: "அந்தப் பின்கோடுக்கும் டெலிவரி இல்லை. எங்கள் குழு இங்கேயே உங்களுக்கு உதவட்டுமா?"
+  close_politely:
+    en: "Sorry for the trouble. If you need help, contact {ops_contact}."
+    hi-Latn: "Pareshani ke liye maafi. Madad chahiye ho to {ops_contact} par sampark karein."
+    hi: "परेशानी के लिए क्षमा करें। मदद के लिए {ops_contact} पर संपर्क करें।"
+    ta: "சிரமத்திற்கு மன்னிக்கவும். உதவிக்கு {ops_contact} தொடர்புகொள்ளவும்."
+  close_politely_no_contact:
+    en: "Sorry for the trouble. If you need help, reply here."
+    hi-Latn: "Pareshani ke liye maafi. Madad chahiye ho to yahin reply karein."
+    hi: "परेशानी के लिए क्षमा करें। मदद चाहिए हो तो यहीं जवाब दें।"
+    ta: "சிரமத்திற்கு மன்னிக்கவும். உதவி தேவைப்பட்டால் இங்கேயே பதில் அனுப்பவும்."
+  thanks:
+    en: "You're welcome."
+    hi-Latn: "Aapka swagat hai."
+    hi: "आपका स्वागत है।"
+    ta: "மகிழ்ச்சி."
+  unclear:
+    en: >-
+      Sorry, I didn't understand. Which day should we deliver: today, tomorrow or later?
+      Morning, afternoon or evening?
+    hi-Latn: "Maaf kijiye, samajh nahi aaya. Delivery kis din karein? Subah, dopahar ya shaam?"
+    hi: "माफ़ कीजिए, समझ नहीं आया। डिलीवरी किस दिन करें? सुबह, दोपहर या शाम?"
+    ta: >-
+      மன்னிக்கவும், புரியவில்லை. எந்த நாளில் டெலிவரி செய்யலாம்?
+      காலை, மதியம் அல்லது மாலை?
+  language_choices:
+    en: "I can read and write {languages}. Please write in one of these."
+    hi-Latn: "Yahan {languages} mein baat ho sakti hai. Kripya inmein se kisi ek mein likhein."
+    hi: "यहाँ {languages} में बात हो सकती है। कृपया इनमें से किसी एक में लिखें।"
+    ta: "இங்கே {languages} மொழிகளில் பேசலாம். இவற்றில் ஒன்றில் எழுதவும்."
+  action_unavailable:
+    en: >-
+      I can't do that for this order here. We can deliver it again, or our team can help.
+      Which do you prefer?
+    hi-Latn: >-
+      Is order ke liye yahan yeh nahi ho sakta. Dobara delivery ho sakti hai,
+      ya hamari team madad kar sakti hai. Kya karein?
+    hi: >-
+      इस ऑर्डर के लिए यहाँ यह नहीं हो सकता। दोबारा डिलीवरी हो सकती है,
+      या हमारी टीम मदद कर सकती है। क्या करें?
+    ta: >-
+      இந்த ஆர்டருக்கு அதை இங்கே செய்ய முடியாது. மீண்டும் டெலிவரி செய்யலாம்,
+      அல்லது எங்கள் குழு உதவலாம். எது வேண்டும்?
+
+  # --- People, state and trouble -------------------------------------------------------------
+  handover:
+    en: "I'm passing this to our team. They'll reply here."
+    hi-Latn: "Yeh baat hamari team tak pahuncha rahe hain. Woh yahin jawab denge."
+    hi: "यह बात हमारी टीम तक पहुँचा रहे हैं। वे यहीं जवाब देंगे।"
+    ta: "இதை எங்கள் குழுவிடம் தெரிவிக்கிறோம். அவர்கள் இங்கேயே பதிலளிப்பார்கள்."
+  # For each further message while the customer waits for a person.
+  noted:
+    en: "Noted. Our team will see this message."
+    hi-Latn: "Note kar liya hai. Hamari team yeh message dekhegi."
+    hi: "नोट कर लिया है। हमारी टीम यह संदेश देखेगी।"
+    ta: "குறித்துக்கொண்டோம். எங்கள் குழு இந்தச் செய்தியைப் பார்க்கும்."
+  change_to_desk:
+    en: >-
+      Your delivery is already scheduled for {date}, {slot}.
+      I'm passing your change to our team.
+    hi-Latn: >-
+      Aapki delivery pehle se {date}, {slot} ke liye schedule hai.
+      Aapka badlav hamari team tak pahuncha rahe hain.
+    hi: >-
+      आपकी डिलीवरी पहले से {date}, {slot} के लिए तय है।
+      आपका बदलाव हमारी टीम तक पहुँचा रहे हैं।
+    ta: >-
+      உங்கள் டெலிவரி ஏற்கனவே {date}, {slot} என முடிவாகியுள்ளது.
+      உங்கள் மாற்றத்தை எங்கள் குழுவிடம் தெரிவிக்கிறோம்.
+  second_change:
+    en: "This change has already been made once. I'm passing your new request to our team."
+    hi-Latn: >-
+      Yeh badlav ek baar ho chuka hai.
+      Aapki nayi request hamari team tak pahuncha rahe hain.
+    hi: "यह बदलाव एक बार हो चुका है। आपका नया अनुरोध हमारी टीम तक पहुँचा रहे हैं।"
+    ta: >-
+      இந்த மாற்றம் ஏற்கனவே ஒருமுறை செய்யப்பட்டது.
+      உங்கள் புதிய கோரிக்கையை எங்கள் குழுவிடம் தெரிவிக்கிறோம்.
+  already_handled:
+    en: "This order has already been handled, so I can't change it here. Our team can help."
+    hi-Latn: >-
+      Is order par kaam ho chuka hai, isliye yahan badlav nahi ho sakta.
+      Hamari team madad kar sakti hai.
+    hi: "इस ऑर्डर पर काम हो चुका है, इसलिए यहाँ बदलाव नहीं हो सकता। हमारी टीम मदद कर सकती है।"
+    ta: >-
+      இந்த ஆர்டர் ஏற்கனவே கையாளப்பட்டது, எனவே இங்கே மாற்ற முடியாது.
+      எங்கள் குழு உதவ முடியும்.
+  needs_human:
+    en: "We could not confirm this yet. Our team is checking it."
+    hi-Latn: "Abhi hum ise confirm nahi kar paye. Hamari team dekh rahi hai."
+    hi: "अभी हम इसकी पुष्टि नहीं कर पाए। हमारी टीम देख रही है।"
+    ta: "இதை இன்னும் உறுதி செய்ய முடியவில்லை. எங்கள் குழு சரிபார்க்கிறது."
+  confirming:
+    en: "I've noted this and we're confirming it. We'll message you shortly."
+    hi-Latn: "Note kar liya hai, hum ise confirm kar rahe hain. Jald hi aapko message karenge."
+    hi: "नोट कर लिया है, हम इसकी पुष्टि कर रहे हैं। जल्द ही आपको संदेश भेजेंगे।"
+    ta: "குறித்துக்கொண்டோம், இதை உறுதி செய்து வருகிறோம். விரைவில் உங்களுக்குச் செய்தி அனுப்புவோம்."
+  reminder:
+    en: "A quick reminder about your {brand} order. When should we deliver it?"
+    hi-Latn: "Aapke {brand} order ke baare mein yaad dila rahe hain. Delivery kab karein?"
+    hi: "आपके {brand} ऑर्डर के बारे में याद दिला रहे हैं। डिलीवरी कब करें?"
+    ta: "உங்கள் {brand} ஆர்டர் பற்றிய நினைவூட்டல். எப்போது டெலிவரி செய்யலாம்?"
+  opted_out:
+    en: "Understood. We won't message you again."
+    hi-Latn: "Theek hai. Ab hum aapko message nahi karenge."
+    hi: "ठीक है। अब हम आपको संदेश नहीं भेजेंगे।"
+    ta: "சரி. இனி உங்களுக்குச் செய்தி அனுப்ப மாட்டோம்."
+  # When the customer perhaps wants no more messages, but did not clearly say so.
+  maybe_stop:
+    en: >-
+      If you don't want any more messages, reply STOP.
+      Our team will also look at your message.
+    hi-Latn: "Aur messages nahi chahiye to STOP likhein. Hamari team bhi aapka message dekhegi."
+    hi: "और संदेश नहीं चाहिए तो STOP लिखें। हमारी टीम भी आपका संदेश देखेगी।"
+    ta: >-
+      மேலும் செய்திகள் வேண்டாம் என்றால் STOP என அனுப்பவும்.
+      எங்கள் குழுவும் உங்கள் செய்தியைப் பார்க்கும்.
+
+# One short line under an opener whose language we guessed. Each exists in one language only.
+extra_lines:
+  english_line: "You can also reply in English."
+  hinglish_line: "Hindi mein bhi reply kar sakte hain."
+
+# "messages" above is the friendly tone, which is the default. Another tone lists only the texts
+# that differ, in all four languages and with the same words in braces.
+tones:
+  formal:
+    opener_not_reachable:
+      en: >-
+        Hello. We couldn't reach you to deliver your {brand} order. When should we come?
+        For example, "tomorrow evening". Reply STOP to opt out.
+      hi-Latn: >-
+        Namaskar. Aapka {brand} order deliver karne aaye the, par aapse baat nahi ho payi.
+        Kab aayein? Jaise "kal shaam". Messages band karne ke liye STOP likhein.
+      hi: >-
+        नमस्कार। आपका {brand} ऑर्डर देने के लिए आपसे संपर्क नहीं हो पाया। हम कब आएँ?
+        जैसे "कल शाम"। संदेश बंद करने के लिए STOP लिखें।
+      ta: >-
+        வணக்கம். உங்கள் {brand} ஆர்டரை வழங்க உங்களைத் தொடர்புகொள்ள முடியவில்லை.
+        எப்போது வரலாம்? உதாரணம்: "நாளை மாலை". செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+    opener_address:
+      en: >-
+        Hello. We couldn't find your address for the {brand} order. Please send your house
+        number, a landmark and the pincode. Reply STOP to opt out.
+      hi-Latn: >-
+        Namaskar. {brand} order ke liye aapka address nahi mil paya. Kripya ghar ka number,
+        ek landmark aur pincode bhejein. Messages band karne ke liye STOP likhein.
+      hi: >-
+        नमस्कार। {brand} ऑर्डर के लिए आपका पता नहीं मिल पाया। कृपया मकान नंबर, एक लैंडमार्क
+        और पिनकोड भेजें। संदेश बंद करने के लिए STOP लिखें।
+      ta: >-
+        வணக்கம். {brand} ஆர்டருக்கான உங்கள் முகவரியைக் கண்டுபிடிக்க முடியவில்லை. வீட்டு எண்,
+        அருகிலுள்ள ஒரு அடையாள இடம், பின்கோடு ஆகியவற்றை அனுப்பவும்.
+        செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+    opener_cod:
+      en: >-
+        Hello. The cash wasn't ready for your {brand} order. Would you like to pay online,
+        or pick another day? Reply STOP to opt out.
+      hi-Latn: >-
+        Namaskar. Aapke {brand} order ke liye cash taiyaar nahi tha. Online payment karein,
+        ya delivery kisi aur din rakhein? Messages band karne ke liye STOP likhein.
+      hi: >-
+        नमस्कार। आपके {brand} ऑर्डर के लिए नकद राशि तैयार नहीं थी। ऑनलाइन भुगतान करें,
+        या डिलीवरी किसी और दिन रखें? संदेश बंद करने के लिए STOP लिखें।
+      ta: >-
+        வணக்கம். உங்கள் {brand} ஆர்டருக்கான ரொக்கப் பணம் தயாராக இருக்கவில்லை. ஆன்லைனில்
+        கட்டணம் செலுத்த விரும்புகிறீர்களா, அல்லது வேறு நாளில் டெலிவரி வேண்டுமா?
+        செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+    opener_future:
+      en: >-
+        Hello. You asked us to deliver your {brand} order later. Which day and time suits you:
+        morning, afternoon or evening? Reply STOP to opt out.
+      hi-Latn: >-
+        Namaskar. Aapne {brand} order baad mein deliver karne ko kaha tha. Kaunsa din aur samay
+        theek rahega: subah, dopahar ya shaam? Messages band karne ke liye STOP likhein.
+      hi: >-
+        नमस्कार। आपने {brand} ऑर्डर बाद में देने को कहा था। कौन सा दिन और समय ठीक रहेगा:
+        सुबह, दोपहर या शाम? संदेश बंद करने के लिए STOP लिखें।
+      ta: >-
+        வணக்கம். உங்கள் {brand} ஆர்டரைப் பிறகு டெலிவரி செய்யும்படி கேட்டிருந்தீர்கள். எந்த நாள்,
+        எந்த நேரம் வசதி: காலை, மதியம் அல்லது மாலை? செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+    opener_refused:
+      en: >-
+        Hello. Your {brand} order wasn't accepted at delivery. Do you still want it,
+        or should we return it? Reply STOP to opt out.
+      hi-Latn: >-
+        Namaskar. Aapka {brand} order delivery ke samay liya nahi gaya. Kya yeh order ab bhi
+        chahiye, ya wapas bhej dein? Messages band karne ke liye STOP likhein.
+      hi: >-
+        नमस्कार। आपका {brand} ऑर्डर डिलीवरी के समय लिया नहीं गया। क्या यह ऑर्डर अब भी चाहिए,
+        या वापस भेज दें? संदेश बंद करने के लिए STOP लिखें।
+      ta: >-
+        வணக்கம். உங்கள் {brand} ஆர்டர் டெலிவரியின்போது பெற்றுக்கொள்ளப்படவில்லை. இந்த ஆர்டர்
+        இன்னும் வேண்டுமா, அல்லது திருப்பி அனுப்பலாமா? செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+    opener_other:
+      en: >-
+        Hello. We couldn't complete the delivery of your {brand} order. When should we come?
+        For example, "tomorrow evening". Reply STOP to opt out.
+      hi-Latn: >-
+        Namaskar. Aapke {brand} order ki delivery poori nahi ho payi. Kab aayein?
+        Jaise "kal shaam". Messages band karne ke liye STOP likhein.
+      hi: >-
+        नमस्कार। आपके {brand} ऑर्डर की डिलीवरी पूरी नहीं हो पाई। हम कब आएँ?
+        जैसे "कल शाम"। संदेश बंद करने के लिए STOP लिखें।
+      ta: >-
+        வணக்கம். உங்கள் {brand} ஆர்டரின் டெலிவரியை முடிக்க இயலவில்லை. எப்போது வரலாம்?
+        உதாரணம்: "நாளை மாலை". செய்திகளை நிறுத்த STOP என அனுப்பவும்.
+
+# Monday first. A date is said as day, number, month: "Wed 23 Dec".
+days:
+  en: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+  hi-Latn: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+  hi: [सोम, मंगल, बुध, गुरु, शुक्र, शनि, रवि]
+  ta: [திங்கள், செவ்வாய், புதன், வியாழன், வெள்ளி, சனி, ஞாயிறு]
+
+months:
+  en: [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec]
+  hi-Latn: [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec]
+  hi: [जनवरी, फ़रवरी, मार्च, अप्रैल, मई, जून, जुलाई, अगस्त, सितंबर, अक्टूबर, नवंबर, दिसंबर]
+  ta: [ஜனவரி, பிப்ரவரி, மார்ச், ஏப்ரல், மே, ஜூன், ஜூலை, ஆகஸ்ட், செப்டம்பர், அக்டோபர், நவம்பர், டிசம்பர்]
+
+slots:
+  morning: {en: morning, hi-Latn: subah, hi: सुबह, ta: காலை}
+  afternoon: {en: afternoon, hi-Latn: dopahar, hi: दोपहर, ta: மதியம்}
+  evening: {en: evening, hi-Latn: shaam, hi: शाम, ta: மாலை}
+
+# The name of each language, in the language of the reply.
+language_names:
+  en: {en: English, hi-Latn: English, hi: अंग्रेज़ी, ta: ஆங்கிலம்}
+  hi: {en: Hindi, hi-Latn: Hindi, hi: हिंदी, ta: ஹிந்தி}
+  hi-Latn: {en: Hinglish, hi-Latn: Hinglish, hi: हिंग्लिश, ta: ஹிங்கிலிஷ்}
+  ta: {en: Tamil, hi-Latn: Tamil, hi: तमिल, ta: தமிழ்}
+# The word before the last name in a list: "English, Hindi and Tamil".
+list_and: {en: and, hi-Latn: aur, hi: और, ta: மற்றும்}

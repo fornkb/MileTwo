@@ -43,6 +43,7 @@ class Token:
     text: str
     word: str  # folded for lookup
     type: str
+    at: int = 0  # where it starts in the normalised message
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,10 +64,10 @@ class Reading:
     def words(self, mark: Mark) -> str:
         return " ".join(token.word for token in self.tokens[mark.start : mark.end])
 
-    def gives(self, mark: Mark) -> bool:
+    def may_be(self, mark: Mark, kind: Kind) -> bool:
         """ "de do" is a delivery verb, and after a person it also means "hand over"."""
         words = tuple(token.word for token in self.tokens[mark.start : mark.end])
-        return any(meaning[0].kind is Kind.GIVE for meaning in _PHRASES.get(words, ()))
+        return any(meaning[0].kind is kind for meaning in _PHRASES.get(words, ()))
 
     def is_verb_at(self, at: int) -> bool:
         """Whether "na" before this word means "do not"."""
@@ -87,7 +88,12 @@ def tokenize(text: str) -> list[Token]:
         if kind == "sign" and piece in _NOISE:
             continue
         tokens.append(
-            Token(piece, piece if kind in ("date", "clock", "sign") else fold(piece), kind)
+            Token(
+                piece,
+                piece if kind in ("date", "clock", "sign") else fold(piece),
+                kind,
+                found.start(),
+            )
         )
     return tokens
 
@@ -119,7 +125,7 @@ def _known_spelling(word: str) -> str:
 
 
 def read(text: str) -> Reading:
-    tokens = [Token(t.text, _known_spelling(t.word), t.type) for t in tokenize(text)]
+    tokens = [Token(t.text, _known_spelling(t.word), t.type, t.at) for t in tokenize(text)]
     return Reading(tokens, _Reader(tokens).marks())
 
 

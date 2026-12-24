@@ -47,6 +47,34 @@ def test_opts_out(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
+        *("STOP kal shaam", "stop Flat 12 MG Road", "Stop sending to my old flat", "stop 411001"),
+        *("स्टॉप कल शाम", "ஸ்டாப் நாளை மாலை"),
+    ],
+)
+def test_our_keyword_with_more_behind_it_is_for_a_person(text: str) -> None:
+    heard = understand(text)
+    assert heard.maybe_stop
+    assert not heard.stop
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "bus stop, Flat 9",
+        "stop delivery",
+        "stop calling me",
+        "stop by tomorrow",
+        "don't stop",
+        "STOP",
+    ],
+)
+def test_other_uses_of_the_keyword_are_not_doubtful(text: str) -> None:
+    assert not understand(text).maybe_stop
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
         *(
             "near the bus stop",
             "don't stop the delivery",

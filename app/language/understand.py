@@ -1,28 +1,41 @@
 """Rules that turn one message into facts. Anything we cannot place is reported, not guessed."""
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.core.rules import Slot
-from app.language.lexicon import Kind
+from app.language.lexicon import Hint, Kind
 from app.language.normalize import normalize
-from app.language.reader import LANGUAGES_OF_WORD, Mark, Reading, read
-from app.language.stop import TAMIL_DO_NOT, asks_to_stop
+from app.language.reader import LANGUAGES_OF_WORD, Mark, Reading, fold, read
+from app.language.stop import TAMIL_DO_NOT, asks_to_stop, begins_with_stop
 from app.language.types import DayWords, Language, Note, Understood, Want
+from app.tms.types import Action
+
+
+def _word_set(text: str) -> frozenset[str]:
+    return frozenset(fold(word) for word in text.split())
+
 
 _ENDS_CLAUSE = {Kind.BREAK, Kind.AND, Kind.BUT}
 _SMALL_TALK = {Kind.FILLER, Kind.VOCATIVE, Kind.TO, Kind.EMOJI, Kind.THANKS, Kind.BREAK}
+
+
+_COURIER = {Kind.GUARD, Kind.OTHER_PERSON, Kind.SPOT, Kind.LEAVE, Kind.NEAR}
+_STRANGE = {*_COURIER, Kind.UNKNOWN, Kind.TOPIC}  # known, but not what our question was about
 _PASSED_OVER = {  # may stand between a negation and the day that it negates
     *(Kind.FILLER, Kind.TO, Kind.VOCATIVE, Kind.MOVE, Kind.VAGUE, Kind.KIN, Kind.OCLOCK),
-    *(Kind.BEFORE, Kind.ADDRESS, Kind.UNKNOWN),
+    *(Kind.BEFORE, Kind.ADDRESS),
+    *_STRANGE,
 }
 _NEGATIONS = {Kind.NOT, Kind.NAHI}
 _PLAIN_NO = {Kind.NO, Kind.NAHI}
 _CORRECTIONS = {Kind.FIX, Kind.NO, Kind.NOT, Kind.NAHI, Kind.SWAP_BEFORE, Kind.SWAP_AFTER}
 _ALWAYS_UNKNOWN = {
-    *(Kind.UNKNOWN, Kind.QUESTION, Kind.IF, Kind.MONTH, Kind.PLACE_PART),
+    *(Kind.QUESTION, Kind.IF, Kind.MONTH, Kind.PLACE_PART),
     *(Kind.WEEKS, Kind.ORDINAL, Kind.DATE_WORD),
+    *_STRANGE,
 }
 _UNKNOWN_ALONE = {  # clear beside a day or a request, but "yes, but later" is not a yes
     *(Kind.VAGUE, Kind.CALL, Kind.BEFORE, Kind.KIN, Kind.KIN_TO, Kind.TAKE, Kind.GIVE),
@@ -44,7 +57,60 @@ _CASE_WORDS = {"ko", "ke", "ki", "ka", "se", "को", "के", "की", "क�
 _OTHER_NUMBER = re.compile(
     r"\b(?:otp|id|awb|order)\W*(?:(?:no|number|id|is|hai)\W*)*$", re.IGNORECASE
 )  # what stands before a code that is no pincode
-_WANTS_BY_WEIGHT = (Want.HUMAN, Want.RETURN, Want.ADDRESS, Want.PAY_ONLINE, Want.DISCOUNT)
+_WANTS_BY_WEIGHT = (
+    *(Want.HUMAN, Want.NOT_ORDERED, Want.RETURN),  # the first two of these say why
+    *(Want.ADDRESS, Want.PAY_ONLINE, Want.DISCOUNT),
+)
+_REFUSALS = {Want.RETURN, Want.NOT_ORDERED}
+# Words that only name what an offer is about, so they add nothing to a yes.
+_SUBJECT = {
+    Action.ADDRESS: {Kind.ADDRESS},
+    Action.PAYMENT_MODE: {Kind.PAY, Kind.ONLINE},
+}
+# "Can you send it?" and "bhej sakte ho kya?" are polite requests, other questions are not.
+_POLITE = _word_set(
+    "can could would please pls plz sakte sakta sakti skte skta payenge sakoge सकते सकता सकती "
+    "कृपया प्लीज mudiyuma முடியுமா"
+)
+_IS = _word_set("hai h hain hoon hun hu ho है हैं हूं हो")  # ends "ghar pe nahi hoon"
+_ME = _word_set("i we maine main mai hum humne मैं मैंने हम हमने naan nan நான்")
+_DID = _word_set("kiya kia kiye mila mili hua hui किया मिला मिली हुआ हुई")
+_BARE_GIVE = _word_set("dena dijiye dijiyega dein de do देना दीजिए दीजिएगा दें दो")
+_WITH_HAVE = {  # "mujhe chahiye" is about the parcel, "mujhe pizza chahiye" is not
+    *(Kind.FILLER, Kind.MOVE, Kind.VOCATIVE, Kind.TO, Kind.YES, Kind.AGREE, Kind.DAY),
+    *(Kind.SLOT, Kind.THANKS, Kind.EMOJI, Kind.VAGUE, Kind.THE, Kind.PAR, Kind.OCLOCK),
+}
+_NOT_A_TOPIC = {  # one of these, and the message may still be about the delivery
+    *(Kind.ADDRESS, Kind.PLACE_PART, Kind.NEAR, Kind.CALL, Kind.BEFORE, Kind.AGENT),
+    *(Kind.GUARD, Kind.LEAVE, Kind.GIVE, Kind.TAKE),
+}
+# "Which phone should I buy?" The phone is goods there, and no wish for a call.
+_GOODS = _word_set(
+    "phone phones mobile mobiles smartphone laptop laptops tablet tablets tv television fridge "
+    "cooler ac camera headphone headphones earphones earbuds charger powerbank printer computer "
+    "watch smartwatch bike scooter car shoes फोन मोबाइल स्मार्टफोन लैपटॉप टैबलेट टीवी फ्रिज कैमरा घड़ी "
+    "बाइक कार जूते போன் ஃபோன் மொபைல் ஸ்மார்ட்போன் லேப்டாப் மடிக்கணினி டிவி கேமரா வாட்ச் பைக் கார் கணினி"
+)
+_ADVISE = _word_set("suggest suggestion suggestions recommend recommendation सुझाव பரிந்துரை")
+_GOOD = _word_set(
+    "good best better nice cheap accha acha achha accha achcha acchi achi badhiya badiya sasta "
+    "अच्छा अच्छी बढ़िया सस्ता बेस्ट நல்ல சிறந்த பெஸ்ட் nalla sirandha"
+)
+_WHICH = _word_set(
+    "which what kaunsa kaunsi konsa konsi kaun kon कौनसा कौनसी कौन எந்த எது entha endha edhu"
+)
+_TELL = _word_set(
+    "batao bata batado bataiye bataye btao बताओ बता बताइए बताएं சொல்லுங்கள் சொல்லுங்க சொல்லு "
+    "sollunga sollungal sollu under below"
+)
+_BUY = _word_set(
+    "buy purchase kharidu kharidun khareedu khareedun kharidna lu lun loon lena खरीदूं खरीदूँ खरीदना "
+    "लूं लूँ लेना வாங்கலாம் வாங்கணும் வாங்குவது vaangalam vangalam vaanganum vanganum"
+)
+_NOT_SHOPPING = _word_set(  # "phone karke batao", "accha phone number batao"
+    "number no kar karo karna karke karein kijiye krke kro pe par time call नंबर कर करो करना करके पर "
+    "पे நம்பர் எண் பண்ணுங்க பண்ணு செய்யுங்கள் pannunga pannu panni"
+)
 _EXACTNESS = ("beyond", "day", "offset", "weekday")
 _PHONE_DIGITS = 9
 _CLOCK_HOURS = 12
@@ -52,11 +118,12 @@ _DIGITS = re.compile(r"\d+(?:[ -]\d+)*")
 _PINCODE = {5, 6}  # five digits: one was forgotten, and the wish is still clear
 
 
-def understand(text: str) -> Understood:
+def understand(text: str, *, offered: Action | None = None) -> Understood:
+    """`offered` is the offer that the customer is looking at, which a short answer refers to."""
     reading = read(text)
     if all(token.type == "sign" and token.word in ",.!?;:।…()" for token in reading.tokens):
         return Understood(empty=True)
-    return _Message(normalize(text), reading).facts()
+    return _Message(normalize(text), reading, offered).facts()
 
 
 @dataclass(slots=True)
@@ -65,6 +132,7 @@ class _Clause:
     past: bool = False
     negated: set[int] = field(default_factory=set)  # positions of days, slots and yes words
     used: set[int] = field(default_factory=set)  # negations that belong to a day or slot
+    asked: bool = False  # a question mark follows
 
     def has(self, *kinds: Kind) -> bool:
         return any(mark.kind in kinds for mark in self.marks)
@@ -72,29 +140,50 @@ class _Clause:
     def kind_at(self, position: int) -> Kind | None:
         return self.marks[position].kind if 0 <= position < len(self.marks) else None
 
+    def hints(self, *hints: Hint) -> bool:
+        return any(mark.value in hints for mark in self.marks if isinstance(mark.value, Hint))
+
+    @property
+    def only_asks(self) -> bool:
+        """ "Aaj aayega kya?" asks about the parcel and names no wish for today."""
+        asks = self.asked or self.has(Kind.QUESTION)
+        return asks and self.hints(Hint.ARRIVES) and not self.hints(Hint.SEND)
+
 
 class _Message:
-    def __init__(self, text: str, reading: Reading) -> None:
+    def __init__(self, text: str, reading: Reading, offered: Action | None) -> None:
         self._text = text
         self._reading = reading
+        self._offered = offered
         self._marks = _settle(reading)
         self._clauses = [_Clause(marks) for marks in _cut(reading, self._marks)]
         for clause in self._clauses:
             clause.past = clause.has(Kind.PAST)
+            clause.asked = self._word_at(clause.marks[-1].end) == "?"
             _negate(clause)
         self._has_if = any(mark.kind is Kind.IF for mark in self._marks)
 
     def facts(self) -> Understood:
         day, slot, unclear = self._time()
         note = self._note()
+        odd_note = note is None and self._odd_note()
         want = self._want(timed=day is not None or slot is not None)
         yes = self._yes()
         named = day is not None or slot is not None
-        stop = asks_to_stop(self._reading.tokens)
+        stop, abuse = asks_to_stop(self._reading.tokens), self._has(Kind.ABUSE)
+        explained = stop or abuse or want is Want.RETURN  # "stop calling me", "stop delivery"
+        maybe_stop = not explained and begins_with_stop(self._reading.tokens)
         no, thanks = self._no(), self._has(Kind.THANKS)
         nothing_else = all(mark.kind in _SMALL_TALK | _PLAIN_NO for mark in self._marks)
+        deliver = any(self._asks_for_parcel(clause) for clause in self._clauses)
+        never_came = any(self._says_nobody_came(clause) for clause in self._clauses)
+        settled = named or note is not None or odd_note or want is not None
+        placed = _COURIER if odd_note or note == "LEAVE WITH SECURITY" else set()
+        # "Yes, send it" while we offer to take it back: nobody can tell which one was meant.
+        contradicts = self._offered is Action.RTO and yes and deliver
         return Understood(
             stop=stop,
+            maybe_stop=maybe_stop,
             yes=yes,
             no=no,
             day=day,
@@ -103,18 +192,33 @@ class _Message:
             want=want,
             thanks=thanks,
             no_thanks=no and thanks and nothing_else,
-            abuse=self._has(Kind.ABUSE),
-            unknown=not stop  # nothing else matters then
+            abuse=abuse,
+            unknown=not (stop or maybe_stop)  # nothing else matters then
             and (
                 unclear
-                or self._unplaced(settled=named or note is not None or want is not None)
+                or contradicts
+                or self._unplaced(settled=settled, placed=placed)
+                or self._only_shops()
                 or (yes and not named and "?" in self._text)
             ),
             language=_language(self._reading),
+            deliver=deliver,
+            off_topic=not (stop or settled or deliver or never_came)
+            and (self._only_shops() or (self._has(Kind.TOPIC) and self._is_only_a_topic())),
+            never_came=never_came,
+            odd_note=odd_note,
+            foreign=_is_foreign(self._text),
         )
 
     def _has(self, kind: Kind) -> bool:
         return any(mark.kind is kind for mark in self._marks)
+
+    def _word_at(self, token: int) -> str:
+        tokens = self._reading.tokens
+        return tokens[token].word if token < len(tokens) else ""
+
+    def _words(self, clause: _Clause) -> set[str]:
+        return {token for mark in clause.marks for token in self._reading.words(mark).split()}
 
     # Day and slot
 
@@ -151,6 +255,7 @@ class _Message:
             some_later_day
             or (day is None and bool(days.kept))
             or (slot is None and bool(slots.kept))
+            or any(clause.only_asks for clause in self._clauses)
         )
         return (
             day if isinstance(day, DayWords) else None,
@@ -186,15 +291,26 @@ class _Message:
                 ):
                     return True
                 about_other = clause.kind_at(position - 1) in (Kind.CALL, Kind.WANT)
-                if mark.kind in _NEGATIONS and not about_other:
+                if mark.kind in _NEGATIONS and not (
+                    about_other and not self._refuses_return(clause)
+                ):
                     return True
         return False
+
+    def _refuses_return(self, clause: _Clause) -> bool:
+        """ "Cancel mat karo" is a plain no when the return is what we offered."""
+        return self._offered is Action.RTO and any(
+            mark.value is Want.RETURN and _is_refused(clause, position)
+            for position, mark in enumerate(clause.marks)
+        )
+
+    # Notes for the courier
 
     def _note(self) -> Note | None:
         usable = [
             clause
             for clause in self._clauses
-            if not (clause.past or clause.has(Kind.QUESTION) or clause.has(Kind.NOT, Kind.NAHI))
+            if self._instructs(clause) and not clause.has(Kind.NOT, Kind.NAHI)
         ]
         if self._has_if:
             return None
@@ -202,11 +318,54 @@ class _Message:
             return "CALL BEFORE ARRIVAL"
         if any(self._hands_to_family(clause) for clause in usable):
             return "HAND TO FAMILY AT HOME"
+        if any(c.has(Kind.GUARD) and self._hands_over(c) for c in usable):
+            return "LEAVE WITH SECURITY"
         return None
+
+    def _odd_note(self) -> bool:
+        """An instruction that no fixed note covers. "Not to the neighbour" is one as well."""
+        return any(
+            self._instructs(clause)
+            and (
+                clause.has(Kind.ODD)
+                or (clause.has(Kind.GUARD, Kind.OTHER_PERSON) and self._hands_over(clause))
+                or self._forbids_person(clause)
+                or (self._names_spot(clause) and self._may_be(clause, Kind.LEAVE, Kind.GIVE))
+            )
+            for clause in self._clauses
+        )
+
+    def _forbids_person(self, clause: _Clause) -> bool:
+        """ "Padosi ko mat dena". Only here is a bare "dena" clearly about the parcel."""
+        return (
+            clause.has(Kind.GUARD, Kind.OTHER_PERSON)
+            and clause.has(Kind.TO)
+            and clause.has(Kind.NAHI)
+            and bool(self._words(clause) & _BARE_GIVE)
+        )
+
+    def _instructs(self, clause: _Clause) -> bool:
+        polite = bool(self._words(clause) & _POLITE)
+        return not clause.past and (polite or not clause.has(Kind.QUESTION))
+
+    def _hands_over(self, clause: _Clause) -> bool:
+        return self._may_be(clause, Kind.GIVE, Kind.LEAVE, Kind.TAKE)
+
+    def _names_spot(self, clause: _Clause) -> bool:
+        return self._may_be(clause, Kind.SPOT)
+
+    def _may_be(self, clause: _Clause, *kinds: Kind) -> bool:
+        return any(
+            mark.kind is kind or self._reading.may_be(mark, kind)
+            for mark in clause.marks
+            for kind in kinds
+        )
 
     def _hands_to_family(self, clause: _Clause) -> bool:
         takes = [mark for mark in clause.marks if mark.kind is Kind.TAKE]
-        gives = clause.has(Kind.GIVE) or any(self._reading.gives(mark) for mark in clause.marks)
+        gives = clause.has(Kind.GIVE) or any(
+            self._reading.may_be(mark, Kind.GIVE) for mark in clause.marks
+        )
         if clause.has(Kind.KIN) and takes:
             return True
         if clause.has(Kind.VOCATIVE) and any(mark.value is not None for mark in takes):
@@ -224,15 +383,129 @@ class _Message:
 
     # Requests
 
+    def _asks_for_parcel(self, clause: _Clause) -> bool:
+        """ "Bhej do" and "I still want it", but no question, refusal or story about the past."""
+        polite = bool(self._words(clause) & _POLITE)
+        if clause.has(Kind.IF, Kind.TOPIC) or (
+            not polite and (clause.asked or clause.has(Kind.QUESTION))
+        ):
+            return False
+        if clause.hints(Hint.THING) or _wants(clause) & {
+            *_REFUSALS,
+            Want.DISCOUNT,
+            Want.HUMAN,
+        }:
+            return False  # "refund bhejo", "OTP bhejo"
+        past = [i for i, mark in enumerate(clause.marks) if mark.kind is Kind.PAST]
+        told = {clause.marks[i].value for i in past} <= {Hint.CAME, Hint.NOT_CAME}
+        for position, mark in enumerate(clause.marks):
+            if past and (not told or position < past[-1]):
+                continue  # "nobody came, send it again" is a wish, "did you send it" is not
+            if mark.value is Hint.SEND and not self._is_negated(clause, position):
+                return True
+            if mark.value is Hint.HAVE and not self._is_negated(clause, position):
+                return all(other.kind in _WITH_HAVE for other in clause.marks)
+        return False
+
+    def _is_negated(self, clause: _Clause, position: int) -> bool:
+        """Whether a "not" belongs to this verb, and not to a day or to "I am not at home"."""
+        beside = {Kind.FILLER, Kind.TO, Kind.VOCATIVE, Kind.KIN, Kind.VAGUE, Kind.CALL, *_STRANGE}
+        at = position - 1
+        while clause.kind_at(at) in beside and self._reading.words(clause.marks[at]) not in _IS:
+            at -= 1
+        if clause.kind_at(at) in _NEGATIONS:
+            return True
+        at = position + 1
+        while clause.kind_at(at) is Kind.FILLER:
+            at += 1
+        return clause.kind_at(at) is Kind.NAHI
+
+    def _says_nobody_came(self, clause: _Clause) -> bool:
+        """A claim about an attempt. "The message did not come" is none."""
+        if clause.has(Kind.IF, Kind.WANT, Kind.PAY) or clause.hints(Hint.THING):
+            return False
+        words, about_call = self._words(clause), clause.has(Kind.CALL)
+        for position, mark in enumerate(clause.marks):
+            called = about_call and self._reading.words(mark) in _DID
+            if mark.value is Hint.NOT_CAME:
+                before = clause.marks[max(position - 1, 0) : position]
+                if not any(self._reading.words(other) in _ME for other in before):
+                    return True
+            elif mark.value is Hint.CAME or called:
+                denied = self._denial_beside(clause, position)
+                if denied is None or (called and words & _ME):
+                    continue
+                before = clause.marks[max(denied - 1, 0) : denied]
+                if not any(self._reading.words(other) in _ME for other in before):
+                    return True
+        return False
+
+    def _denial_beside(self, clause: _Clause, position: int) -> int | None:
+        """Where the "not" of "nobody came" or "aaya hi nahi" stands."""
+        passed = {Kind.FILLER, Kind.TO, Kind.VOCATIVE, Kind.UNKNOWN, Kind.DAY, Kind.SLOT, Kind.CALL}
+        at = position - 1
+        while clause.kind_at(at) in passed and self._reading.words(clause.marks[at]) not in _IS:
+            at -= 1
+        if clause.kind_at(at) in _NEGATIONS:
+            return at
+        if clause.kind_at(at) is Kind.MOVE and clause.kind_at(at - 1) is Kind.NO:
+            return at - 1  # "no courier came"
+        at = position + 1
+        while clause.kind_at(at) in (Kind.FILLER, Kind.PAST):
+            at += 1
+        return at if clause.kind_at(at) is Kind.NAHI else None
+
+    def _is_only_a_topic(self) -> bool:
+        """Clearly about something else. When in doubt this is False, and we ask again."""
+        if self._marks[0].kind in (Kind.YES, Kind.AGREE) or any(
+            mark.kind in _NOT_A_TOPIC for mark in self._marks
+        ):
+            return False
+        for clause in self._clauses:
+            if clause.hints(Hint.PARCEL, Hint.SEND):
+                return False
+            if not clause.has(Kind.TOPIC):
+                if clause.has(Kind.YES, Kind.NO, Kind.NOT, Kind.NAHI, Kind.LATER, Kind.VAGUE):
+                    return False  # "no, it is raining" answers our question
+                continue
+            days = [mark for mark in clause.marks if mark.kind is Kind.DAY]
+            asks = clause.asked or clause.past or clause.has(Kind.QUESTION)
+            # "Kal baarish hai to parso": the weather is only the reason for another day.
+            if not asks and (len(days) > 1 or clause.has(Kind.SLOT, Kind.OCLOCK)):
+                return False
+        return True
+
+    def _shops(self, clause: _Clause) -> bool:
+        words = self._words(clause)
+        if not words & _GOODS or words & _NOT_SHOPPING:
+            return False
+        if clause.hints(Hint.PARCEL, Hint.SEND, Hint.ARRIVES, Hint.CAME):
+            return False  # "mera phone kab aayega" may be what we deliver
+        good, which = words & _GOOD, words & _WHICH
+        return bool(
+            words & _ADVISE or (good and (which or words & _TELL)) or (which and words & _BUY)
+        )
+
+    def _only_shops(self) -> bool:
+        """ "Best mobile batao". Any word about the delivery beside it wins."""
+        others = [clause for clause in self._clauses if not self._shops(clause)]
+        return len(others) < len(self._clauses) and not any(
+            clause.has(*_NOT_A_TOPIC, *_NEGATIONS, Kind.YES, Kind.NO, Kind.AGREE, Kind.LATER)
+            or clause.hints(Hint.PARCEL, Hint.SEND)
+            for clause in others
+        )
+
     def _want(self, *, timed: bool) -> Want | None:
-        wants = {want for clause in self._clauses for want in _wants(clause)}
+        wants = {want for clause in self._clauses for want in _wants(clause, self._offered)}
         if self._names_pincode():
             wants.add(Want.ADDRESS)
         if timed and self._has_if:
-            wants.discard(Want.RETURN)  # "come tomorrow, otherwise cancel" is about tomorrow
+            wants -= _REFUSALS  # "come tomorrow, otherwise cancel" is about tomorrow
         return next((want for want in _WANTS_BY_WEIGHT if want in wants), None)
 
     def _names_pincode(self) -> bool:
+        if any(self._shops(clause) for clause in self._clauses):
+            return False  # "best phone under 20000"
         for found in _DIGITS.finditer(self._text):
             if _OTHER_NUMBER.search(self._text[max(found.start() - 30, 0) : found.start()]):
                 continue
@@ -246,13 +519,18 @@ class _Message:
 
     # Doubt
 
-    def _unplaced(self, *, settled: bool) -> bool:
+    def _unplaced(self, *, settled: bool, placed: set[Kind]) -> bool:
         """True when a word is left that could change the meaning."""
         has_slot = self._has(Kind.SLOT)
+        subject = _SUBJECT.get(self._offered, set()) if self._offered else set()
         for clause in self._clauses:
             if clause.past and not settled:
                 return True
             for position, mark in enumerate(clause.marks):
+                if mark.kind in placed | subject or (
+                    placed and self._reading.may_be(mark, Kind.SPOT)
+                ):
+                    continue
                 if mark.kind in _ALWAYS_UNKNOWN or (mark.kind in _UNKNOWN_ALONE and not settled):
                     return True
                 if not settled and self._is_a_person(clause, position):
@@ -260,6 +538,8 @@ class _Message:
                 if mark.kind is Kind.NUMBER and not (has_slot and self._is_hour(mark)):
                     return True
                 if mark.kind is Kind.WANT and _is_refused(clause, position):
+                    if self._offered is Action.RTO and mark.value is Want.RETURN:
+                        continue
                     return True
         return self._has(Kind.BUT) and not settled
 
@@ -402,15 +682,19 @@ def _cut_after_past(marks: list[Mark]) -> list[list[Mark]]:
 
 def _speaks_of_delivery(clause: _Clause) -> bool:
     """Whether a day in this clause is a wish: not the past, and not today's cricket score."""
-    if clause.past:
+    if clause.past or clause.only_asks:
         return False
+    if clause.has(Kind.TOPIC) and not clause.hints(Hint.PARCEL, Hint.SEND):
+        return False  # "kal mausam kaisa rahega"
+    if clause.hints(Hint.LET_BE) and not clause.has(Kind.MOVE):
+        return False  # "don't disturb me in the afternoon"
     if clause.has(Kind.MOVE):
         return True
     if clause.has(Kind.CALL) and not clause.has(Kind.BEFORE):
         return False  # "call me tomorrow" is not a delivery day
     if clause.has(Kind.QUESTION):
         return False
-    return not clause.has(Kind.UNKNOWN) or (clause.has(Kind.DAY) and clause.has(Kind.SLOT))
+    return not clause.has(*_STRANGE) or (clause.has(Kind.DAY) and clause.has(Kind.SLOT))
 
 
 def _negate(clause: _Clause) -> None:
@@ -472,7 +756,7 @@ def _is_refused(clause: _Clause, position: int) -> bool:
     return any(negation.start != mark.start for negation in pairs)
 
 
-def _wants(clause: _Clause) -> set[Want]:
+def _wants(clause: _Clause, offered: Action | None = None) -> set[Want]:
     wants: set[Want] = set()
     negated = clause.has(Kind.NOT, Kind.NAHI)
     for position, mark in enumerate(clause.marks):
@@ -480,7 +764,10 @@ def _wants(clause: _Clause) -> set[Want]:
             continue
         if _is_refused(clause, position):
             continue
-        if mark.value is Want.RETURN:
+        if mark.value is Want.NOT_ORDERED and clause.has(Kind.ADDRESS):
+            wants.add(Want.ADDRESS)  # "this address is not mine"
+            continue
+        if mark.value in _REFUSALS:
             pair = clause.kind_at(position - 1) in _NEGATIONS and (
                 clause.marks[position - 1].start == mark.start
             )
@@ -489,7 +776,8 @@ def _wants(clause: _Clause) -> set[Want]:
             if clause.past and clause.has(Kind.QUESTION):
                 continue  # "why was it cancelled" is a complaint
         wants.add(mark.value)
-    if clause.has(Kind.PAY) and clause.has(Kind.ONLINE) and not (negated or clause.past):
+    pays = clause.has(Kind.PAY) or offered is Action.PAYMENT_MODE  # then "online" says it all
+    if pays and clause.has(Kind.ONLINE) and not (negated or clause.past):
         wants.add(Want.PAY_ONLINE)
     if clause.has(Kind.AGENT) and not (negated or clause.past or clause.has(Kind.MOVE)):
         wants.add(Want.HUMAN)
@@ -510,7 +798,7 @@ def _is_about_something_else(clause: _Clause, position: int) -> bool:
 # Hindi word lists hold these too, but they say nothing about the language.
 _ENGLISH_TOO = (
     "use bus bar log shift den price rate problem time pin week waste band extra kind man "
-    "call panni book collect receive accept fellow night"
+    "call panni book collect receive accept fellow night run pass"
 )
 
 
@@ -547,3 +835,12 @@ def _language(reading: Reading) -> Language | None:
     if counts[Language.HINGLISH]:
         return Language.HINGLISH
     return Language.ENGLISH if counts[Language.ENGLISH] else None
+
+
+_READABLE = ("LATIN", "DEVANAGARI", "TAMIL")
+
+
+def _is_foreign(text: str) -> bool:
+    letters = [char for char in text if unicodedata.category(char)[0] in "LM"]
+    strange = [c for c in letters if not unicodedata.name(c, "").startswith(_READABLE)]
+    return len(strange) * 2 > len(letters)

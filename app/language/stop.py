@@ -123,6 +123,12 @@ def asks_to_stop(tokens: Sequence[Token]) -> bool:
     return about_messages and any(_BARE_HALT.fullmatch(text) for text in texts)
 
 
+def begins_with_stop(tokens: Sequence[Token]) -> bool:
+    """ "STOP kal shaam": our own keyword, and then more. Only a person can say what is meant."""
+    words = [token.word for token in tokens if token.type != "sign"]
+    return len(words) > 1 and _is_bare_stop(words[:1]) and words[1] != "by"
+
+
 def _is_bare_stop(words: Sequence[str]) -> bool:
     plain = [re.sub(r"(.)\1+", r"\1", word) for word in words]
     stops = [
