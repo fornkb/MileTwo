@@ -69,6 +69,7 @@ from app.db.models import (
     Message,
     Outbox,
     Proposal,
+    Shipment,
     TurnUsage,
 )
 from app.ingest.cases import case_context
@@ -374,6 +375,17 @@ class ChatStore:
     async def may_speak(self, turn: Turn) -> bool:
         async with short_transaction(self._engine) as connection:
             return await self._may_speak(connection, turn) is not None
+
+    async def has_stopped(self, turn: Turn) -> bool:
+        """Whether a STOP came in while we worked. Asked last, right before an answer leaves."""
+        async with short_transaction(self._engine) as connection:
+            shipment = (
+                await connection.execute(select(Shipment).where(Shipment.id == turn.shipment_id))
+            ).one()
+            state = await connection.scalar(
+                select(Conversation.state).where(Conversation.id == turn.conversation_id)
+            )
+            return state == State.OPTED_OUT or await is_suppressed(connection, shipment)
 
     async def said_in(self, turn: Turn, number: int) -> tuple[list[str], Payload | None]:
         """What we answered in that turn, for a delivery that is proven to be a repeat.

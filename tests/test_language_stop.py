@@ -180,3 +180,79 @@ def test_does_not_opt_out(text: str) -> None:
 
 def test_a_message_that_is_only_stop_holds_nothing_unknown() -> None:
     assert not understand("STOP").unknown
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I want to stop receiving messages, come tomorrow",
+        "please don't send me another message, deliver tomorrow",
+        "how do I stop receiving these messages",
+        "don't send me a single message",
+        "I no longer want to receive messages",
+        "please opt me out and deliver tomorrow",
+        "I cannot unsubscribe",
+        "why can't I unsubscribe",
+        "not interested unsubscribe",
+        "no please unsubscribe",
+        "unsubscribe kar do na",
+        "mujhe unsubscribe karna hai",
+        "mujhe aur message mat bhejna, kal shaam ko aana",
+        "मुझे अनसब्सक्राइब करना है",
+        "मुझे और मैसेज नहीं चाहिए, कल आ जाना",
+        "எனக்கு மெசேஜ் வேண்டாம், நாளைக்கு வாங்க",
+        "enakku message venam, naalaikku vaanga",
+        "unsubscribe pannunga",
+    ],
+)
+def test_a_wish_for_a_delivery_does_not_hide_the_opt_out(text: str) -> None:
+    assert understand(text).stop
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "don't opt out",
+        "do not opt me out",
+        "I do NOT want to unsubscribe",
+        "I never asked to unsubscribe",
+        "don't unsubscribe me, come tomorrow",
+        "I don't want to stop receiving messages",
+        "don't stop messaging me",
+        "do not remove my number",
+        "why did I stop receiving messages",
+        "unsubscribe mat karo",
+        "mujhe unsubscribe nahi karna hai",
+        "opt out nahi karna",
+        "messages band mat karna, kal aana",
+        "अनसब्सक्राइब मत करो",
+        "अनसब्सक्राइब नहीं करना है",
+        "unsubscribe வேண்டாம்",
+        "unsubscribe பண்ணாதீங்க",
+        "unsubscribe panna vendam",
+        "unsubscribe pannadheenga",
+        "மெசேஜ் நிறுத்தாதீங்க",
+    ],
+)
+def test_who_wants_to_keep_our_messages_is_not_opted_out(text: str) -> None:
+    heard = understand(text)
+    assert not heard.stop
+    assert not heard.maybe_stop
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "stop mat karo",
+        "stop na karo",
+        "don't want unsubscribe",
+        "you never stop messaging me",
+        "stop messaging mat karo",
+        "unsubscribe mat karo kal shaam ko aana",
+        "unsubscribe nahi ho raha",
+    ],
+)
+def test_a_denial_that_can_mean_both_is_for_a_person(text: str) -> None:
+    heard = understand(text)
+    assert not heard.stop
+    assert heard.maybe_stop

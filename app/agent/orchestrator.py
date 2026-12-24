@@ -336,9 +336,11 @@ class Orchestrator:
             )
             if turn.silent:
                 return []
-            if turn.repeats is not None:
-                return await self._answer_again(turn, words)
-            return await self._answer(turn, words)
+            again = turn.repeats is not None
+            texts = await (self._answer_again if again else self._answer)(turn, words)
+            # Parts of the answer were checked when they were made, and a STOP overtakes this
+            # queue. Nothing may follow its acknowledgement.
+            return [] if texts and await self._store.has_stopped(turn) else texts
 
     async def _stop(
         self,

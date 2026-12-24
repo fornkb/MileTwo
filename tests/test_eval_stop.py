@@ -126,6 +126,32 @@ async def test_stop_while_a_lost_reply_is_being_checked(database: URL) -> None:
         assert len(world.keys(awb)) == 1
 
 
+async def test_an_answer_that_is_late_does_not_follow_the_acknowledgement(
+    database: URL, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The payment is proven and its receipt taken. Then STOP overtakes the rest of the answer."""
+    async with JudgeWorld.running(database, live=True) as world:
+        awb = world.new_parcel(language="en")
+        chat = await world.offered(awb, "I will pay online, come tomorrow evening")
+        agent = world.app.state.services.agent
+        next_question, reached, go_on = agent._next_question, asyncio.Event(), asyncio.Event()
+
+        async def held_up(*args: object) -> list[str]:
+            reached.set()
+            await go_on.wait()
+            texts: list[str] = await next_question(*args)
+            return texts
+
+        monkeypatch.setattr(agent, "_next_question", held_up)
+        paying = asyncio.create_task(world.judge.say(chat, "yes"))
+        await asyncio.wait_for(reached.wait(), 5)
+        assert len((await world.judge.say(chat, "STOP")).texts) == 1
+        go_on.set()
+        late = await paying
+        assert (late.status, late.texts) == (200, [])
+        assert world.events(awb) == ["PAYMENT_LINK_SENT", "CUSTOMER_OPTED_OUT"]
+
+
 async def test_suppression_is_stored_before_the_tms_is_told(database: URL) -> None:
     async with JudgeWorld.running(database, live=True) as world:
         awb = world.new_parcel()
