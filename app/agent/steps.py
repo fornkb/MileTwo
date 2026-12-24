@@ -39,6 +39,10 @@ class Draft:
     def names_place(self) -> bool:
         return bool(self.house or self.landmark or self.pincode)
 
+    def without_place(self) -> "Draft":
+        """The customer gave the new address up."""
+        return replace(self, house=None, landmark=None, city=None, pincode=None)
+
     @property
     def place_complete(self) -> bool:
         return bool(self.house and self.landmark and self.pincode)

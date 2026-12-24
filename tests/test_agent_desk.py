@@ -2,9 +2,11 @@
 
 import asyncio
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import insert, select
+from sqlalchemy.exc import OperationalError
 
 from app.agent.desk import DeskRefused
 from app.core.tenants import Source
@@ -157,6 +159,79 @@ async def test_a_slow_write_is_confirmed_once_and_told_later(
     async with world.engine.connect() as connection:
         written = (await connection.execute(select(Outbox))).one()
     assert (written.action, written.state) == ("payment_mode", "SUCCEEDED")
+
+
+async def lose_the_write(world: World, chat: Chat) -> None:
+    world.tms.faults.next("write", Fault.ERROR_BEFORE)
+    world.tms.faults.next("read", None, *[Fault.ERROR_BEFORE] * 40)
+    await say(world, chat, "haan")
+    assert await last_template(world, chat) == "confirming"
+
+
+async def let_the_worker_finish(world: World, fake_clock: FakeClock) -> None:
+    world.tms.faults = FaultPlan()
+    leader = await world.lead()
+    for _ in range(8):
+        fake_clock.advance(300)
+        await world.services._writes(leader)
+
+
+@pytest.mark.parametrize("words", ["nahi", "nahi, parso subah", "parso subah aana"])
+async def test_a_refusal_during_an_uncertain_booking_is_answered_later(
+    world: World, fake_clock: FakeClock, words: str
+) -> None:
+    """Nobody repeats a message here, so our last words must not be "we'll message you"."""
+    chat = await world.open_chat(await world.tenant(Source.DEMO))
+    await say(world, chat, "kal shaam")
+    await lose_the_write(world, chat)
+    await say(world, chat, words)
+    await let_the_worker_finish(world, fake_clock)
+    assert await last_template(world, chat) == "not_booked_yet"
+    if "parso" in words:
+        offer = await say(world, chat, "haan")
+        assert "24 Dec" in offer[0], "the new time was kept"
+
+
+async def test_an_address_during_an_uncertain_payment_is_asked_about_later(
+    world: World, fake_clock: FakeClock
+) -> None:
+    chat = await world.open_chat(await world.tenant(Source.DEMO))
+    await say(world, chat, "online payment karna hai")
+    await lose_the_write(world, chat)
+    await say(world, chat, "Flat 12B near Clock Tower 999001")
+    await let_the_worker_finish(world, fake_clock)
+    assert await last_template(world, chat) == "confirm_address"
+
+
+async def test_a_repeat_finishes_an_answer_that_broke_off(
+    world: World, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The result was told, then the database failed. The wish behind it still counts."""
+    chat = await world.open_chat(await world.tenant(Source.DEMO))
+    await say(world, chat, "online payment karna hai")
+    world.tms.faults.next("write", Fault.DROP_AFTER)
+    world.tms.faults.next("read", None, *[Fault.ERROR_BEFORE] * 40)
+    await say(world, chat, "haan")
+    world.tms.faults = FaultPlan()
+    fake_clock.advance(120)
+
+    async def wish() -> list[str]:
+        return await world.services.agent.receive(
+            chat.conversation_id, "wapas le jao", source=Source.DEMO, client_event_id="e2"
+        )
+
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            world.services.agent._store,
+            "apply",
+            AsyncMock(side_effect=OperationalError("made up", {}, Exception("closed"))),
+        )
+        with pytest.raises(OperationalError):
+            await wish()
+    again = await wish()
+    assert len(again) == 2, "the result once more, and the question about the return"
+    assert await last_template(world, chat) == "confirm_rto"
+    assert await wish() == again
 
 
 # --- What a brand allows, checked again before the write

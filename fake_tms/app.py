@@ -323,7 +323,7 @@ class FakeTms:
         if not today <= day <= last:
             raise TmsError(422, "BAD_DATE", f"date must be between {today} and {last}")
         if day.weekday() == 6:
-            raise TmsError(422, "BAD_DATE", "Provisional: Sunday inside the window, see E5")
+            raise TmsError(422, "SUNDAY", "No deliveries on Sunday")
         slot = body.get("slot")
         if slot not in SLOTS:
             raise TmsError(422, "BAD_SLOT", "slot must be morning, afternoon or evening")

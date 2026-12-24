@@ -9,7 +9,7 @@ from app.core.rules import Slot
 from app.language.lexicon import Hint, Kind
 from app.language.normalize import normalize
 from app.language.reader import LANGUAGES_OF_WORD, Mark, Reading, fold, read
-from app.language.stop import TAMIL_DO_NOT, asks_to_stop, begins_with_stop
+from app.language.stop import TAMIL_DO_NOT, asks_to_stop, may_ask_to_stop
 from app.language.types import DayWords, Language, Note, Understood, Want
 from app.tms.types import Action
 
@@ -172,7 +172,7 @@ class _Message:
         named = day is not None or slot is not None
         stop, abuse = asks_to_stop(self._reading.tokens), self._has(Kind.ABUSE)
         explained = stop or abuse or want is Want.RETURN  # "stop calling me", "stop delivery"
-        maybe_stop = not explained and begins_with_stop(self._reading.tokens)
+        maybe_stop = not explained and may_ask_to_stop(self._reading.tokens)
         no, thanks = self._no(), self._has(Kind.THANKS)
         nothing_else = all(mark.kind in _SMALL_TALK | _PLAIN_NO for mark in self._marks)
         deliver = any(self._asks_for_parcel(clause) for clause in self._clauses)

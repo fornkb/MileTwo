@@ -36,6 +36,31 @@ from app.language.understand import understand
         *("band karo", "band kar do please", "बंद करो", "நிறுத்து", "நிறுத்துங்கள்", "niruthunga"),
         *("don't call or message again", "message aur call mat karo", "don't send any texts"),
         *("bar bar message mat bhejo yaar", "இனிமேல் மெசேஜ் அனுப்பாதீங்க"),
+        *(
+            "S.T.O.P",
+            "s t o p",
+            "Ｓｔｏｐ",
+            "ST0P",
+            "🛑",
+            "STOP bhai",
+            "stop yaar",
+            "stop plzz",
+            "stop now",
+        ),
+        *("please stop sending me these", "please stop writing to me", "quit messaging me"),
+        *("cease all messages", "stop sending me this stuff", "kindly stop texting us"),
+        *("मैसेज रोकिए", "रोकिए मैसेज", "message roko", "messages rok dijiye"),
+        *("மெசேஜ் அனுப்ப கூடாது", "செய்தி அனுப்பக்கூடாது", "message anuppa koodathu"),
+        *(
+            "no messages",
+            "no messages please",
+            "no further sms",
+            "I want no more messages on this number",
+            "remove my number",
+            "leave me alone",
+        ),
+        *("I told you, don't message me", "remove me", "delete my number from your list"),
+        *("message mat karo call karo", "मैसेज मत करो कॉल करो"),  # we can only write
     ],
 )
 def test_opts_out(text: str) -> None:
@@ -48,10 +73,20 @@ def test_opts_out(text: str) -> None:
     "text",
     [
         *("STOP kal shaam", "stop Flat 12 MG Road", "Stop sending to my old flat", "stop 411001"),
-        *("स्टॉप कल शाम", "ஸ்டாப் நாளை மாலை"),
+        *("स्टॉप कल शाम", "ஸ்டாப் நாளை மாலை", "please stop kal shaam"),
+        # Not to somebody else, not now, or not to the old number: is that an opt-out?
+        *("don't text the guard", "guard ko message mat karna", "गार्ड को मैसेज मत करना"),
+        *("courier ko bolo message na kare, call kare", "don't message my wife"),
+        *("Don't send message to old number, send to new number", "don't message me at night"),
+        *(
+            "raat ko message mat karo",
+            "don't message me before 10",
+            "purane number pe message mat karo",
+        ),
+        "you don't message me",
     ],
 )
-def test_our_keyword_with_more_behind_it_is_for_a_person(text: str) -> None:
+def test_what_may_be_an_opt_out_is_for_a_person(text: str) -> None:
     heard = understand(text)
     assert heard.maybe_stop
     assert not heard.stop
@@ -106,6 +141,36 @@ def test_other_uses_of_the_keyword_are_not_doubtful(text: str) -> None:
         ),
         *("dukaan band hai", "gaadi band karo", "கடை நிறுத்து", "don't call before 5"),
         *("call or message me tomorrow", "haan band"),
+        # They miss our messages, they do not refuse them.
+        *(
+            "no message came from the courier",
+            "I got no messages from the courier",
+            "no sms received",
+        ),
+        *(
+            "why no message",
+            "you never message before coming",
+            "you guys don't message before coming",
+        ),
+        *(
+            "there was no message",
+            "I got no more messages",
+            "koi message nahi aaya",
+            "no message yet",
+        ),
+        *(
+            "remove this number and add new one",
+            "take my number",
+            "don't just message me, come tomorrow",
+        ),
+        *("leave me alone parcel at gate", "don't leave me alone with this"),
+        *(
+            "call mat karo message karo",
+            "call band karo message karo",
+            "phone mat karo message bhejo",
+        ),
+        *("delivery roko message karo", "message rokna mat", "message mat roko"),
+        *("मैसेज मत रोको", "कॉल मत करो मैसेज करो", "call pannadhinga message pannunga"),
     ],
 )
 def test_does_not_opt_out(text: str) -> None:

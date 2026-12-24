@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.engine import URL
 
 from app.agent.records import speak
@@ -159,6 +160,14 @@ async def test_a_no_cannot_take_back_a_booking_that_may_have_landed(world: Judge
     assert len(world.keys(awb)) == 1
 
 
+async def results_told(world: JudgeWorld) -> list[str]:
+    async with world.engine.connect() as connection:
+        query = select(Message.template).where(
+            Message.kind == "outcome", Message.delivery_state == "delivered"
+        )
+        return [str(template) for template in (await connection.execute(query)).scalars()]
+
+
 @pytest.mark.parametrize("words", ["nahi mat aana", "nahi, parso subah"])
 async def test_a_refused_booking_that_got_lost_is_not_sent_again(
     world: JudgeWorld, words: str
@@ -172,7 +181,7 @@ async def test_a_refused_booking_that_got_lost_is_not_sent_again(
     reply = await world.say_until_known(conversation_id, words)
     assert len(reply.texts) == 1
     assert len(world.keys(awb)) == 1, "only the request that got lost"
-    assert await world.count(Message, Message.kind == "outcome") == 0
+    assert await results_told(world) == []
     if "parso" in words:
         assert names(reply.text, 23, "morning")
         await world.judge.say(conversation_id, "haan")
@@ -198,9 +207,9 @@ async def test_the_worker_respects_a_refusal_too(world: JudgeWorld, saved: bool)
     await world.until(settled, "the worker finds out what happened")
     assert len(world.keys(awb)) == 1
     assert await world.state(conversation_id) == ("NEEDS_HUMAN" if saved else "COLLECTING")
-    assert await world.count(Message, Message.kind == "outcome") == int(saved)
     after = await world.judge.say(conversation_id, "nahi")
     assert len(after.texts) == (2 if saved else 1)
+    assert await results_told(world) == (["booked"] if saved else [])
     assert world.bookings(awb) == int(saved)
 
 

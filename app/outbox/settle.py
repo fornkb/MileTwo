@@ -174,6 +174,9 @@ async def _close_chat(
         return
     final = ending is Ending.SUCCEEDED and action in FINAL_ACTIONS
     refused = CUSTOMER_CHANGED in (reason, conversation.unresolved_reason)
+    # The courier is not to blame for a write that the customer refused.
+    told = Ending.CANCELLED if refused and ending is Ending.FAILED else ending
+    template, words = text(action, payload, told, conversation.language)
     changes: dict[str, Any] = {"state": "COLLECTING", "unresolved_reason": None}
     if suppressed:
         # The STOP came from another parcel of this customer and did not touch this chat.
@@ -184,6 +187,8 @@ async def _close_chat(
         changes = {"state": "RESOLVED", "outcome": action.value, "resolved_at": now}
         if refused:  # the change of mind came too late, so a person has to look at it
             changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": "change_after_outcome"}
+    elif ending is Ending.FAILED:
+        changes["last_question"] = template  # it asks for something else
     await connection.execute(
         update(Conversation)
         .where(Conversation.id == conversation.id)
@@ -191,9 +196,8 @@ async def _close_chat(
     )
     if suppressed or current_actor(conversation) != locked.write.actor:
         return
-    if refused and ending in (Ending.CANCELLED, Ending.FAILED):
-        return  # no news for them: they said no, and nothing was booked
-    template, words = text(action, payload, ending, conversation.language)
+    if refused and ending is Ending.CANCELLED:
+        return  # never sent, and the answer to their "no" is on its way
     await add_message(
         connection,
         keyring,

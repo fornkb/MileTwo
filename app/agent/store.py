@@ -28,6 +28,7 @@ from app.agent.records import (
 )
 from app.agent.states import State, check_move
 from app.agent.steps import (
+    Draft,
     NewOffer,
     PendingOffer,
     Reply,
@@ -295,11 +296,14 @@ class ChatStore:
         async with short_transaction(self._engine) as connection:
             return await self._may_speak(connection, turn) is not None
 
-    async def said_in(self, turn: Turn, number: int) -> list[str]:
-        """What we answered in that turn, for a delivery that is proven to be a repeat."""
+    async def said_in(self, turn: Turn, number: int) -> tuple[list[str], Payload | None]:
+        """What we answered in that turn, for a delivery that is proven to be a repeat.
+
+        The payload is that of a finished write, if its result is all we said.
+        """
         async with short_transaction(self._engine) as connection:
             if await self._may_speak(connection, turn) is None:
-                return []
+                return [], None
             rows = await connection.execute(
                 select(Message)
                 .where(
@@ -310,7 +314,29 @@ class ChatStore:
                 )
                 .order_by(Message.seq)
             )
-            return [read_message(self._keyring, row) for row in rows]
+            said = list(rows)
+            result_of = None
+            if said and all(row.kind == "outcome" for row in said):
+                query = select(Outbox).where(Outbox.id == said[-1].outbox_id)
+                result_of = payload_of(self._keyring, (await connection.execute(query)).one())
+            return [read_message(self._keyring, row) for row in said], result_of
+
+    async def keep_draft(self, turn: Turn, seen: Situation, draft: Draft) -> None:
+        """New details that came while a write is open. They are asked about after it."""
+        if draft == seen.draft:
+            return
+
+        async def once() -> None:
+            async with short_transaction(self._engine) as connection:
+                if await self._may_speak(connection, turn) is not None:
+                    sealed = seal_draft(self._keyring, turn.conversation_id, draft)
+                    await connection.execute(
+                        update(Conversation)
+                        .where(Conversation.id == turn.conversation_id)
+                        .values(draft=sealed)
+                    )
+
+        await repeat_lost_races(self._clock, turn.deadline + 1, once)
 
     async def say_confirming(self, turn: Turn, write_id: UUID) -> str | None:
         """Our own chats may wait for the result. Say so once for each write."""

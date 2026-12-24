@@ -63,7 +63,15 @@ _ASKED: dict[str, Asked] = {
 ADDRESS_QUESTIONS = frozenset(_ASKED) | {"confirm_address", "confirm_address_city"}
 """After these a message may hold an address, so no model ever sees it."""
 _ONE_PART = frozenset({"ask_house", "ask_landmark", "ask_pin", "ask_pincode"})
-_REPEATABLE = _ONE_PART | {"ask_address", "ask_address_change"}
+_REPEATABLE = _ONE_PART | {
+    "ask_address",
+    "ask_address_change",
+    "address_refused",
+    "pincode_unchecked",
+}
+_ASKS_WHAT_IS_WRONG = frozenset({"ask_address_change", "address_refused"})
+_SHOWS_ADDRESS = frozenset({"confirm_address", "confirm_address_city"})
+_NEEDS_ANOTHER_PLACE = frozenset({"pincode_unserved", "offer_human_address", "address_refused"})
 _OFFERS_A_PERSON = frozenset({"offer_human", "offer_human_address", "action_unavailable"})
 _DESK_KNOWS = frozenset({"handover", "noted", "maybe_stop", "change_to_desk", "second_change"})
 _NOT_NOW = frozenset({"ask_when", "no_promise", "not_changed_yet"})
@@ -95,6 +103,8 @@ def decide(
     """
     if chat.superseded:
         return Reply("already_handled", chat.state, chat.reason)
+    if heard.maybe_stop:
+        return _maybe_stop(chat, heard, received)
     if chat.finished:
         return _after_outcome(chat, heard, received)
     if chat.state is State.NEEDS_HUMAN and not _resumes(chat, heard):
@@ -112,12 +122,12 @@ def decide(
         return _to_desk(chat, heard, received, "wants_human")
     if heard.odd_note:
         return _to_desk(chat, heard, received, "courier_instruction")
-    if heard.maybe_stop:
-        return _to_desk(chat, heard, received, "maybe_opt_out", template="maybe_stop")
     if chat.offer is not None and _agrees(chat.offer.payload, heard, received):
         if chat.offer.shown_turn <= saw:
             return Book(chat.offer)
         return _ask_again(chat)  # two quick messages: this yes was sent before the offer
+    if _pays_online_and_more(chat, heard):
+        return _prepaid(chat, draft=with_details(chat, heard, received))
     if heard.address is not None or heard.want is Want.ADDRESS:
         return _address(chat, heard, received, now)
     if heard.names_time or (heard.note and heard.want is None) or _doubtful_no(chat, heard):
@@ -177,10 +187,15 @@ def after_pincode(chat: Situation, checked: Draft, served: bool | None) -> Reply
     return NewOffer(_question(chat, payload), payload, draft=checked)
 
 
-def after_change(chat: Situation, changed: Payload, now: datetime) -> Reply | NewOffer | None:
+def after_change(
+    chat: Situation, changed: Payload, now: datetime
+) -> Reply | NewOffer | CheckPincode | None:
     """A new address or payment mode books no delivery (E6, E7). Ask for that separately."""
     if chat.finished or not chat.case_open or chat.state is not State.COLLECTING:
         return None
+    place = _place_first(chat, chat.draft)
+    if place is not None:
+        return place
     if chat.draft.names_time and Action.REATTEMPT in chat.actions:
         step = _offer(chat, Understood(), now, now)
         return step if isinstance(step, NewOffer) else None
@@ -195,6 +210,8 @@ def contradicts(payload: Payload, heard: Understood, received: datetime) -> bool
     In doubt the answer is yes. Then we ask again, which is better than a booking that was
     refused. "Tomorrow evening, not morning" repeats a booking for tomorrow evening.
     """
+    if heard.maybe_stop:
+        return True
     same_wish = heard.want in _SAME_WISH.get(type(payload), ())
     other_wish = heard.want not in (None, Want.DISCOUNT) and not same_wish
     if isinstance(payload, Reattempt):
@@ -206,9 +223,9 @@ def contradicts(payload: Payload, heard: Understood, received: datetime) -> bool
     if isinstance(payload, Return):
         wants_it = heard.names_time or heard.deliver or heard.note or heard.address is not None
         return bool(wants_it or other_wish or (heard.no and not same_wish))
-    if isinstance(payload, AddressChange):
-        return heard.no or not _same_place(payload, heard.address)
-    return heard.no
+    if heard.no or heard.want in _RETURN_WISHES:
+        return True
+    return isinstance(payload, AddressChange) and not _same_place(payload, heard.address)
 
 
 def says_more(payload: Payload, heard: Understood, received: datetime) -> bool:
@@ -216,7 +233,14 @@ def says_more(payload: Payload, heard: Understood, received: datetime) -> bool:
     if contradicts(payload, heard, received):
         return True
     other_wish = heard.want is not None and heard.want not in _SAME_WISH.get(type(payload), ())
-    return heard.names_time or heard.note is not None or other_wish
+    place = heard.address is not None and not isinstance(payload, AddressChange)
+    return heard.names_time or heard.note is not None or heard.odd_note or other_wish or place
+
+
+def with_details(chat: Situation, heard: Understood, received: datetime) -> Draft:
+    """What we know, with everything this message adds to it."""
+    known = _with_time(known_details(chat), heard, received)
+    return known if heard.address is None else _with_place(chat, known, heard.address)
 
 
 # --- Agreement
@@ -271,18 +295,19 @@ def _same_city(one: str, other: str) -> bool:
 
 
 def _time_named(chat: Situation, heard: Understood, received: datetime, now: datetime) -> Step:
-    """Usually a new offer. While an address is open, the time is kept and comes after it.
-
-    A booking ends the case, so a time that jumps the queue would lose the address.
-    """
-    place = chat.offer is not None and isinstance(chat.offer.payload, AddressChange)
-    payment = chat.offer is not None and isinstance(chat.offer.payload, PaymentChange)
-    asking = chat.last_question in _ONE_PART and chat.draft.names_place
-    if not heard.no and (place or asking or (payment and heard.yes)):
-        remembered = _with_time(known_details(chat), heard, received)
-        if remembered == known_details(chat):
+    """Usually a new offer. While an address or a payment is open, the time only gets noted."""
+    known = known_details(chat)
+    remembered = _with_time(known, heard, received)
+    if heard.no and _shows_address(chat) and not _doubtful_no(chat, heard):
+        return Reply("ask_address_change", State.COLLECTING, draft=remembered)
+    offered = chat.offer.payload if chat.offer is not None else None
+    paying = heard.yes or heard.want is Want.PAY_ONLINE
+    waits = isinstance(offered, AddressChange) or (isinstance(offered, PaymentChange) and paying)
+    if not heard.no and (waits or _open_place(chat, known)):
+        if remembered == known:
             return _unclear(chat, heard)  # said before, and our question is still open
-        return replace(_ask_again(chat), draft=remembered)
+        if waits:
+            return replace(_ask_again(chat), draft=remembered)
     return _offer(chat, heard, received, now)
 
 
@@ -296,6 +321,9 @@ def _offer(chat: Situation, heard: Understood, received: datetime, now: datetime
     if Action.REATTEMPT not in chat.actions:
         return _to_desk(chat, heard, received, "action_not_allowed")
     known = _with_time(known_details(chat), heard, received)
+    place = _place_first(chat, known)
+    if place is not None:
+        return place
     lead = None
     if known.note == SECURITY_NOTE and not chat.paid:
         known, lead = replace(known, note=None), "security_unpaid"
@@ -332,18 +360,46 @@ def _address(chat: Situation, heard: Understood, received: datetime, now: dateti
     known = _with_place(chat, known, parts)
     if parts.bad_pincode:
         return Reply("ask_pincode", State.COLLECTING, draft=known)
-    if known.place_complete:
-        return CheckPincode(known)
     if not known.names_place:
         return Reply("ask_address", State.COLLECTING, draft=known)
+    return _next_part(known)
+
+
+def _next_part(known: Draft) -> Reply | CheckPincode:
+    if known.place_complete:
+        return CheckPincode(known)
     missing = "ask_house" if not known.house else "ask_landmark"
     if known.house and known.landmark:
         missing = "ask_pin"
     return Reply(missing, State.COLLECTING, draft=known)
 
 
+def _open_place(chat: Situation, known: Draft) -> bool:
+    """A new address that is neither saved nor given up."""
+    return known.names_place and Action.ADDRESS in chat.actions - chat.done
+
+
+def _place_first(chat: Situation, known: Draft) -> Reply | CheckPincode | None:
+    """Every offer of a time asks this first. A booking ends the case, so it would lose the
+    address, and the courier would go to the old one."""
+    if not _open_place(chat, known):
+        return None
+    if chat.offer is None and chat.last_question in _ASKS_WHAT_IS_WRONG:
+        return Reply(chat.last_question or "", State.COLLECTING, draft=known)
+    if chat.offer is None and chat.last_question in _NEEDS_ANOTHER_PLACE:
+        return Reply("ask_address", State.COLLECTING, draft=known.without_place())
+    return _next_part(known)
+
+
+def _shows_address(chat: Situation) -> bool:
+    """The last thing they saw is an address that is not saved yet."""
+    if chat.offer is not None:
+        return isinstance(chat.offer.payload, AddressChange)
+    return chat.last_question in _SHOWS_ADDRESS and Action.ADDRESS not in chat.done
+
+
 def _with_place(chat: Situation, known: Draft, parts: AddressParts) -> Draft:
-    another = chat.last_question in ("pincode_unserved", "offer_human_address")
+    another = chat.last_question in _NEEDS_ANOTHER_PLACE
     if another and parts.house and parts.house != known.house:
         known = replace(known, house=None, landmark=None, city=None)  # a different address
     return replace(
@@ -358,12 +414,26 @@ def _with_place(chat: Situation, known: Draft, parts: AddressParts) -> Draft:
 # --- Payment and return
 
 
-def _prepaid(chat: Situation) -> Step:
+def _pays_online_and_more(chat: Situation, heard: Understood) -> bool:
+    """ "Online payment, and come tomorrow": a draft can hold the time and the address, but not
+    the payment. So the payment is asked about first."""
+    if heard.want is not Want.PAY_ONLINE or chat.payment_mode != "COD":
+        return False
+    if chat.offer is not None and isinstance(chat.offer.payload, PaymentChange):
+        return False
+    possible = chat.actions - chat.done
+    if heard.address is not None and Action.ADDRESS not in possible:
+        return False  # the desk has to know about that address
+    more = heard.names_time or heard.note is not None or heard.address is not None
+    return more and Action.PAYMENT_MODE in possible
+
+
+def _prepaid(chat: Situation, *, draft: Draft | None = None) -> Step:
     if chat.payment_mode != "COD" or Action.PAYMENT_MODE in chat.done:
         return Reply("already_prepaid", State.COLLECTING)
     if Action.PAYMENT_MODE not in chat.actions:
         return _not_offered(chat)
-    return NewOffer("confirm_prepaid", PaymentChange())
+    return NewOffer("confirm_prepaid", PaymentChange(), draft=draft)
 
 
 def _return(chat: Situation, want: Want) -> Step:
@@ -393,18 +463,19 @@ def _plain_no(chat: Situation, heard: Understood, received: datetime, now: datet
         payload = chat.offer.payload
         if isinstance(payload, Reattempt):
             return Reply("ask_change", State.COLLECTING)
-        if isinstance(payload, AddressChange):
-            return Reply("ask_address_change", State.COLLECTING)
-        return Reply("kept", State.COLLECTING)
-    last = chat.last_question
+        if not isinstance(payload, AddressChange):
+            return _place_first(chat, chat.draft) or Reply("kept", State.COLLECTING)
+    if _shows_address(chat):
+        return Reply("ask_address_change", State.COLLECTING)
+    last, given_up = chat.last_question, known_details(chat).without_place()
     if last == "opener_refused":  # "do you still want it?"
         return _return(chat, Want.RETURN)
-    if last in _ONE_PART:
+    if last in _ONE_PART or last == "ask_address_change":
         return _unclear(chat, heard)  # "no landmark": we do need one
-    if last in ("ask_address", "opener_address", *_OFFERS_A_PERSON):
-        return Reply("not_changed_yet", State.COLLECTING)
+    if last in ("ask_address", "opener_address", "address_refused", *_OFFERS_A_PERSON):
+        return Reply("not_changed_yet", State.COLLECTING, draft=given_up)
     if last == "pincode_unserved":
-        return _not_offered(chat)
+        return replace(_not_offered(chat), draft=given_up)
     if last == "ask_change" and chat.draft.names_time:
         return _offer(chat, Understood(), received, now)  # nothing to change after all
     if last in (*_NOT_NOW, "kept") and heard.unknown:
@@ -432,7 +503,7 @@ def _yes_to_a_question(
     if last in _ONE_PART:
         return _unclear(chat, heard)
     if last in _ASKED and Action.ADDRESS not in chat.done:
-        return Reply("ask_address", State.COLLECTING)
+        return Reply("ask_address", State.COLLECTING, draft=chat.draft.without_place())
     return _offer(chat, heard, received, now)
 
 
@@ -502,10 +573,15 @@ def _to_desk(
     template: str = "handover",
 ) -> Reply:
     """Whoever takes over finds every detail that the customer already gave."""
-    known = _with_time(known_details(chat), heard, received)
-    if heard.address is not None:
-        known = _with_place(chat, known, heard.address)
+    known = with_details(chat, heard, received)
     return Reply(template, State.NEEDS_HUMAN, reason, draft=known)
+
+
+def _maybe_stop(chat: Situation, heard: Understood, received: datetime) -> Reply:
+    """At any time, also after a booking. The text says how to opt out for certain."""
+    if chat.state is State.NEEDS_HUMAN and chat.last_question == "maybe_stop":
+        return Reply("noted", State.NEEDS_HUMAN, chat.reason)
+    return _to_desk(chat, heard, received, "maybe_opt_out", template="maybe_stop")
 
 
 def _resumes(chat: Situation, heard: Understood) -> bool:
@@ -525,7 +601,7 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
         if isinstance(chat.booked, Return):
             return _desk_again(chat, "handover", "asks_refund")
         return Reply("no_discount", chat.state, chat.reason)
-    if _asks_for_change(chat, heard, received):
+    if heard.odd_note or _asks_for_change(chat, heard, received):
         if isinstance(chat.booked, Reattempt):
             return _desk_again(chat, "change_to_desk", "change_after_outcome", about=chat.booked)
         return _desk_again(chat, "handover", "change_after_outcome")

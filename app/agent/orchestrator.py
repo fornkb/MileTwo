@@ -43,6 +43,7 @@ from app.agent.policy import (
     known_day,
     reoffer,
     says_more,
+    with_details,
 )
 from app.agent.states import State
 from app.agent.steps import (
@@ -67,7 +68,7 @@ from app.language.understand import understand
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
 from app.outbox.enqueue import Confirmation, Enqueued, Refused, enqueue_confirmed
-from app.outbox.settle import drop_outcome, take_outcome
+from app.outbox.settle import CUSTOMER_CHANGED, Ending, drop_outcome, take_outcome
 from app.tms.client import TmsClient
 from app.tms.limiter import UnknownCredential
 from app.tms.pincodes import Pincodes
@@ -359,8 +360,9 @@ class Orchestrator:
         acknowledgement = await self._store.take_acknowledgement(taken.turn)
         return [acknowledgement] if acknowledgement else []
 
-    async def _answer(self, turn: Turn, words: _Words) -> list[str]:
-        told: list[str] = []
+    async def _answer(self, turn: Turn, words: _Words, told: list[str] | None = None) -> list[str]:
+        """`told` was said before in this turn, so it stands before the answer."""
+        told = told or []
         taken_back = False
         for _ in range(_MAX_LOOKS):
             view = await self._store.look(turn)
@@ -378,8 +380,12 @@ class Orchestrator:
                 if news is None:
                     continue  # we must be silent, or the customer had refused it
                 if news.open:
-                    return news.texts
-                told = news.texts
+                    # Nobody repeats a message in our own chats, so keep what is new in it.
+                    await self._store.keep_draft(
+                        turn, view.chat, with_details(view.chat, heard, turn.received)
+                    )
+                    return told + news.texts
+                told = told + news.texts
                 if not says_more(view.writing, heard, turn.received):
                     return told + await self._next_question(turn, view.writing, news)
                 continue
@@ -483,6 +489,8 @@ class Orchestrator:
         if view is None or view.write is not None or action_of(changed) not in view.chat.done:
             return []
         step = after_change(view.chat, changed, self._clock.now())
+        if isinstance(step, CheckPincode):
+            step = await self._check_pincode(turn, view.chat, step)
         if step is None:
             return []
         text = await self._store.apply(turn, view.chat, step)
@@ -498,6 +506,10 @@ class Orchestrator:
             done = await self._dispatcher.run(write, lane=Lane.INTERACTIVE, seconds=seconds)
         else:
             done = await self._dispatcher.status(write)
+        if done.state == Ending.FAILED and done.reason == CUSTOMER_CHANGED:
+            # They refused it and it never happened. The answer to their message says enough.
+            await drop_outcome(self._engine, write)
+            return None
         if done.resolved:
             text = await take_outcome(self._engine, self._keyring, self._clock, write)
             return _Told([text]) if text else None
@@ -525,8 +537,14 @@ class Orchestrator:
         assert turn.repeats is not None  # noqa: S101 - checked by the caller
         if turn.repeats != turn.number:
             return []
-        said = await self._store.said_in(turn, turn.repeats)
-        return said or await self._answer(turn, words)
+        said, result_of = await self._store.said_in(turn, turn.repeats)
+        view = await self._store.look(turn) if result_of is not None else None
+        if result_of is None or view is None:
+            return said or await self._answer(turn, words)
+        # Only a result was told. Something may have failed before the rest of the answer.
+        if says_more(result_of, words.read(view), turn.received):
+            return await self._answer(turn, words, said)
+        return said + await self._next_question(turn, result_of, _Told(said))
 
     def _time_left(self, deadline: float) -> float:
         return deadline - self._clock.monotonic()
