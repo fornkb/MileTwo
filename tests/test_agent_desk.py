@@ -76,7 +76,7 @@ async def test_a_person_cannot_promise_money(world: World, promise: str) -> None
             await connection.execute(select(Event).where(Event.type == "promise_blocked"))
         ).one()
     assert event.data["code"] == blocked.value.code
-    assert event.actor == "operator"
+    assert event.actor == f"operator:{ANITA}"
     assert promise not in logs.getvalue() + str(event.data)
     await tell(world, chat, "The courier will come tomorrow evening.")
     assert await world.messages(chat) == [("reply", "delivered")]
@@ -111,7 +111,7 @@ async def test_two_people_cannot_take_the_same_chat(world: World) -> None:
             return refused.code
         return "taken"
 
-    assert sorted(await asyncio.gather(one(ANITA), one(BALU))) == ["changed_meanwhile", "taken"]
+    assert sorted(await asyncio.gather(one(ANITA), one(BALU))) == ["already_taken", "taken"]
     second = BALU if (await world.chat_row(chat)).operator_id == ANITA else ANITA
     with pytest.raises(DeskRefused, match="already_taken"):
         await take(world, chat, second)

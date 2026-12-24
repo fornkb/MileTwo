@@ -38,6 +38,9 @@ class Ending(StrEnum):
 CUSTOMER_CHANGED = "customer_changed"
 """The customer took their yes back. On an open write it means: check it, never send it again."""
 
+DONE_AFTER_TAKEOVER = "done_after_takeover"
+"""A change was proven while a person took the chat over. The customer has not heard of it."""
+
 OutcomeText = Callable[[Action, Payload, Ending, str | None], tuple[str, str]]
 """(action, payload, ending, language) -> (template name, text). See app/agent/wording.py."""
 
@@ -173,6 +176,7 @@ async def _close_chat(
     if conversation is None or conversation.state != "WRITING":
         return
     final = ending is Ending.SUCCEEDED and action in FINAL_ACTIONS
+    taken = current_actor(conversation) != locked.write.actor
     refused = CUSTOMER_CHANGED in (reason, conversation.unresolved_reason)
     # The courier is not to blame for a write that the customer refused.
     told = Ending.CANCELLED if refused and ending is Ending.FAILED else ending
@@ -187,6 +191,12 @@ async def _close_chat(
         changes = {"state": "RESOLVED", "outcome": action.value, "resolved_at": now}
         if refused:  # the change of mind came too late, so a person has to look at it
             changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": "change_after_outcome"}
+        elif taken:  # nobody told the customer, so the person who took over has to
+            changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": DONE_AFTER_TAKEOVER}
+    elif conversation.owner == "HUMAN":
+        untold = DONE_AFTER_TAKEOVER if taken else None
+        reason_now = untold if ending is Ending.SUCCEEDED else "not_done"
+        changes = {"state": "NEEDS_HUMAN", "unresolved_reason": reason_now}
     elif ending is Ending.FAILED:
         changes["last_question"] = template  # it asks for something else
     await connection.execute(
@@ -194,7 +204,7 @@ async def _close_chat(
         .where(Conversation.id == conversation.id)
         .values(**changes, version=Conversation.version + 1, updated_at=now)
     )
-    if suppressed or current_actor(conversation) != locked.write.actor:
+    if suppressed or taken:
         return
     if refused and ending is Ending.CANCELLED:
         return  # never sent, and the answer to their "no" is on its way
@@ -251,7 +261,7 @@ async def take_outcome(
                 shipment_id=locked.shipment.id,
                 conversation_id=message.conversation_id,
                 outbox_id=outbox_id,
-                actor="ai",
+                actor=locked.write.actor,
                 at=now,
                 code=message.template,
             )

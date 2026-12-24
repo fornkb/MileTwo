@@ -174,7 +174,15 @@ class Services:
                 model,
                 budget_seconds=settings.write_budget_seconds,
             ),
-            desk=Desk(engine, keyring, clock),
+            desk=Desk(
+                engine,
+                keyring,
+                clock,
+                tenants,
+                dispatcher,
+                pincodes,
+                budget_seconds=settings.write_budget_seconds,
+            ),
             access=Access(
                 engine,
                 clock,

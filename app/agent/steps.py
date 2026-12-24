@@ -54,6 +54,7 @@ class PendingOffer:
     digest: str
     shown_turn: int
     payload: Payload
+    agreed_turn: int | None = None  # the customer's yes to an offer that a person made
 
 
 @dataclass(frozen=True, slots=True)

@@ -267,15 +267,23 @@ class Orchestrator:
     # --- A customer message
 
     async def receive(
-        self, conversation_id: UUID, text: str, *, source: str, client_event_id: str | None = None
+        self,
+        conversation_id: UUID,
+        text: str,
+        *,
+        source: str,
+        client_event_id: str | None = None,
+        seen: int | None = None,
     ) -> list[str]:
         """Only this turn's replies, in order. Raises NotSettled or UnknownConversation.
 
         `client_event_id` marks a delivery that may be a repeat. Without it, the same text
         again is a new message, because customers do say yes twice.
+        `seen` is the number of the last message on their screen, for pages that know it.
         """
+        words = _Words(text)
         return await self._take(
-            conversation_id, _Words(text), understand(text), source, client_event_id, by="rules"
+            conversation_id, words, understand(text), source, client_event_id, seen, by="rules"
         )
 
     async def press(
@@ -286,12 +294,13 @@ class Orchestrator:
         source: str,
         offer_id: UUID | None = None,
         client_event_id: str | None = None,
+        seen: int | None = None,
     ) -> list[str]:
         """A tap goes the same way as a message. `offer_id` is the offer beside a yes button."""
         chosen = BUTTONS[button]
         words = _Words(chosen.label, pressed=chosen.means, offer_id=offer_id)
         return await self._take(
-            conversation_id, words, chosen.means, source, client_event_id, by="buttons"
+            conversation_id, words, chosen.means, source, client_event_id, seen, by="buttons"
         )
 
     async def _take(
@@ -301,6 +310,7 @@ class Orchestrator:
         heard: Understood,
         source: str,
         client_event_id: str | None,
+        seen: int | None,
         *,
         by: str,
     ) -> list[str]:
@@ -322,6 +332,8 @@ class Orchestrator:
                 deadline=deadline,
                 by=by,
                 refuses=words.refuse,
+                reads=words.read,
+                seen=seen,
             )
             if turn.silent:
                 return []

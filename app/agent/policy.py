@@ -29,14 +29,15 @@ from app.language.types import AddressParts, Understood, Want
 from app.tms.types import Action
 
 # The desk was asked only because the chat got stuck. A clear request may still continue it.
-_AI_MAY_RESUME = frozenset({"unclear", "no_reply", "too_far", "off_topic"})
+PAUSED_REASON = "paused"
+_AI_MAY_RESUME = frozenset({"unclear", "no_reply", "too_far", "off_topic", PAUSED_REASON})
 _FIT_TEMPLATE = {Fit.SUNDAY: "sunday", Fit.TOO_FAR: "too_far", Fit.SLOT_OVER: "slot_over"}
-_RETURN_WISHES = {
+RETURN_WISHES = {
     Want.RETURN: "CUSTOMER REQUESTED RETURN",
     Want.NOT_ORDERED: "CUSTOMER SAYS NOT ORDERED",
 }
 _SAME_WISH: dict[type[Payload], frozenset[Want]] = {
-    Return: frozenset(_RETURN_WISHES),
+    Return: frozenset(RETURN_WISHES),
     AddressChange: frozenset({Want.ADDRESS}),
     PaymentChange: frozenset({Want.PAY_ONLINE}),
 }
@@ -134,7 +135,7 @@ def decide(
         return _time_named(chat, heard, received, now)
     if heard.want is Want.PAY_ONLINE:
         return _prepaid(chat)
-    if heard.want in _RETURN_WISHES:
+    if heard.want in RETURN_WISHES:
         return _return(chat, heard.want)
     if heard.want is Want.DISCOUNT:
         return _with_lead(chat, "no_discount", "no_promise")
@@ -156,6 +157,11 @@ def decide(
     if heard.off_topic:
         return _off_topic(chat)
     return _unclear(chat, heard)
+
+
+def offer_of(chat: Situation, payload: Payload) -> NewOffer:
+    """The question that asks for a yes to exactly this payload."""
+    return NewOffer(_question(chat, payload), payload)
 
 
 def reoffer(chat: Situation, expired: Reattempt, now: datetime) -> NewOffer:
@@ -223,7 +229,7 @@ def contradicts(payload: Payload, heard: Understood, received: datetime) -> bool
     if isinstance(payload, Return):
         wants_it = heard.names_time or heard.deliver or heard.note or heard.address is not None
         return bool(wants_it or other_wish or (heard.no and not same_wish))
-    if heard.no or heard.want in _RETURN_WISHES:
+    if heard.no or heard.want in RETURN_WISHES:
         return True
     return isinstance(payload, AddressChange) and not _same_place(payload, heard.address)
 
@@ -440,7 +446,7 @@ def _return(chat: Situation, want: Want) -> Step:
     """One short question. No persuasion."""
     if Action.RTO not in chat.actions:
         return _not_offered(chat)
-    return NewOffer("confirm_rto", Return(reason=_RETURN_WISHES[want]))
+    return NewOffer("confirm_rto", Return(reason=RETURN_WISHES[want]))
 
 
 def _not_offered(

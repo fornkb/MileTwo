@@ -14,7 +14,7 @@ from uuid import UUID
 from sqlalchemy import Row, exists, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from app.agent.policy import ADDRESS_QUESTIONS, action_of
+from app.agent.policy import ADDRESS_QUESTIONS, PAUSED_REASON, action_of, decide
 from app.agent.records import (
     final_write,
     note,
@@ -26,11 +26,12 @@ from app.agent.records import (
     seal_draft,
     speak,
 )
+from app.agent.situation import read_situation
 from app.agent.states import State, check_move
 from app.agent.steps import (
+    Book,
     Draft,
     NewOffer,
-    PendingOffer,
     Reply,
     Situation,
     known_details,
@@ -42,8 +43,8 @@ from app.clock import Clock
 from app.core.locks import lock_conversation, lock_shipment
 from app.core.messages import add_message, message_context
 from app.core.proposals import put_proposal, withdraw_offer
-from app.core.rules import Payload, parse_payload
-from app.core.tenants import Source, load_brand_policy, load_tenant
+from app.core.rules import Payload
+from app.core.tenants import Source, TenantContext, load_brand_policy, load_tenant
 from app.crypto import Keyring
 from app.db.engine import repeat_lost_races, short_transaction
 from app.db.models import (
@@ -70,6 +71,7 @@ from app.tms.types import Action
 logger = logging.getLogger(__name__)
 
 _CONFIRMING = "confirming"
+DEMO_MODEL_CALLS = 20  # for one visitor
 
 
 class UnknownConversation(Exception):
@@ -124,6 +126,9 @@ class News:
     turn: Turn
 
 
+type Reads = Callable[[View], Understood]
+"""What the customer's words mean beside the chat they were written in."""
+
 type Refuses = Callable[[Payload, str | None, datetime], bool]
 """Do the customer's words speak against this open write? Second: our last question."""
 
@@ -159,12 +164,16 @@ class ChatStore:
         deadline: float,
         by: str = "rules",
         refuses: Refuses | None = None,
+        reads: Reads | None = None,
+        seen: int | None = None,
     ) -> Turn:
         """Store the message and give it its number. From here on it cannot get lost.
 
         `ahead` counts the messages that were still waiting for an answer when it came in.
         A "no" to a write that is still open counts from this commit on. Otherwise the worker
         could send that write again before we get to the answer.
+        `seen` is the number of the last message on the customer's screen, if the page says so.
+        A yes cannot mean an offer that arrived while they were typing.
         """
 
         async def once() -> Turn:
@@ -180,21 +189,29 @@ class ChatStore:
                     if refuses is not None and chat.state == State.WRITING:
                         await self._mark_refusal(connection, chat, refuses, received)
                     outbound = await self._store_inbound(
-                        connection, shipment, chat, text, heard, client_event_id, now, by
+                        connection, tenant, shipment, chat, text, heard, client_event_id, now, by
                     )
-                number = chat.turns + 1 if earlier is None else chat.turns
+                    chat = await lock_conversation(connection, chat.tenant_id, chat.id)
+                number = chat.turns
+                saw = await _last_turn_seen(connection, chat.id, number - 1 - ahead, seen)
+                suppressed = await is_suppressed(connection, shipment)
+                if earlier is None and not suppressed:
+                    if chat.owner != "AI":
+                        await self._hear_for_the_owner(
+                            connection, shipment, chat, heard, reads, saw, received, now, by
+                        )
+                    elif tenant.mode == "paused":
+                        await self._leave_to_the_desk(connection, chat, heard, now)
                 return Turn(
                     tenant_id=chat.tenant_id,
                     shipment_id=shipment.id,
                     conversation_id=chat.id,
                     number=number,
-                    saw=number - 1 - ahead,
+                    saw=saw,
                     received=received,
                     deadline=deadline,
                     source=tenant.source,
-                    silent=await is_suppressed(connection, shipment)
-                    or chat.owner != "AI"
-                    or tenant.mode == "paused",
+                    silent=suppressed or chat.owner != "AI" or tenant.mode == "paused",
                     repeats=earlier,
                     outbound=outbound,
                 )
@@ -214,7 +231,7 @@ class ChatStore:
                 finished = final_write(proven)
                 write = await _write_with_news(connection, chat.id)
                 return View(
-                    chat=await self._situation(connection, shipment, chat, proven),
+                    chat=await read_situation(connection, self._keyring, shipment, chat, proven),
                     write=write.id if write is not None else None,
                     writing=payload_of(self._keyring, write),
                     outcome=finished.id if finished is not None else None,
@@ -450,8 +467,9 @@ class ChatStore:
                 shipment, chat = await self._lock(connection, conversation_id, source)
                 earlier = await _same_event(connection, conversation_id, client_event_id)
                 if earlier is None:
+                    tenant = await load_tenant(connection, self._keyring, chat.tenant_id)
                     await self._store_inbound(
-                        connection, shipment, chat, text, heard, client_event_id, now, by
+                        connection, tenant, shipment, chat, text, heard, client_event_id, now, by
                     )
                 stopped = await record_stop(
                     connection,
@@ -547,6 +565,65 @@ class ChatStore:
             return None
         return shipment, chat
 
+    async def _hear_for_the_owner(
+        self,
+        connection: AsyncConnection,
+        shipment: Row[Any],
+        chat: Row[Any],
+        heard: Understood,
+        reads: Reads | None,
+        saw: int,
+        received: datetime,
+        now: datetime,
+        by: str,
+    ) -> None:
+        """A person owns this chat, so nothing is answered here. Note what it means for them.
+
+        Only a clear yes to their open offer lets that person execute it, by the same rules
+        that the automation follows. Any other wish afterwards takes the yes back.
+        """
+        if chat.state in (State.RESOLVED, State.CLOSED):
+            if not _only_polite(heard):
+                await remember(
+                    connection,
+                    chat,
+                    now,
+                    state=State.NEEDS_HUMAN,
+                    unresolved_reason="new_message",
+                )
+            return
+        if chat.state != State.AWAITING_CONFIRMATION or reads is None:
+            return
+        proven = await proven_writes(connection, chat.case_id)
+        situation = await read_situation(connection, self._keyring, shipment, chat, proven)
+        offer = situation.offer
+        if offer is None:
+            return
+        meant = reads(View(situation, None, None, None))
+        step = decide(situation, meant, saw=saw, received=received, now=now)
+        if isinstance(step, Book):
+            # After "or would Friday be better?" a typed yes can mean either. A button cannot.
+            doubtful = by == "rules" and await _said_since(connection, offer.id)
+            if offer.agreed_turn is not None or doubtful:
+                return
+            await _set_agreement(connection, offer.id, chat.turns)
+            await note(connection, "offer_agreed", chat, now, actor="customer", via=by)
+        elif offer.agreed_turn is not None and not _only_polite(meant):
+            await _set_agreement(connection, offer.id, None)
+            await note(connection, "agreement_ended", chat, now, actor="customer", via=by)
+
+    async def _leave_to_the_desk(
+        self, connection: AsyncConnection, chat: Row[Any], heard: Understood, now: datetime
+    ) -> None:
+        """While the automation is paused nobody answers, so the message must reach a person."""
+        if chat.state in (State.WRITING, State.NEEDS_HUMAN) or _only_polite(heard):
+            return
+        await withdraw_offer(connection, now, chat.id)
+        await remember(
+            connection, chat, now, state=State.NEEDS_HUMAN, unresolved_reason=PAUSED_REASON
+        )
+        await note(connection, "handed_over", chat, now, reason=PAUSED_REASON)
+
     async def _mark_refusal(
         self, connection: AsyncConnection, chat: Row[Any], refuses: Refuses, received: datetime
     ) -> None:
@@ -567,6 +644,7 @@ class ChatStore:
     async def _store_inbound(
         self,
         connection: AsyncConnection,
+        tenant: TenantContext,
         shipment: Row[Any],
         chat: Row[Any],
         text: str,
@@ -579,7 +657,9 @@ class ChatStore:
         case = (await connection.execute(select(Case).where(Case.id == chat.case_id))).one()
         policy = await load_brand_policy(connection, chat.tenant_id, case.brand)
         spoken = heard.language if heard.language in policy.languages else None
-        projection = self._projection(shipment, chat, case, text, heard, by)
+        projection = self._projection(tenant, shipment, chat, case, text, heard, by)
+        if projection.text is not None and await _used_up(connection, tenant):
+            projection = Projection(None, "demo_limit")
         await connection.execute(
             update(Conversation)
             .where(Conversation.id == chat.id)
@@ -623,6 +703,7 @@ class ChatStore:
 
     def _projection(
         self,
+        tenant: TenantContext,
         shipment: Row[Any],
         chat: Row[Any],
         case: Row[Any],
@@ -633,8 +714,10 @@ class ChatStore:
         """What a model would see. Decided here, once, and stored beside the message."""
         if by != "rules" or heard.stop or not heard.unknown:
             return Projection(None, "clear")
-        if not self._ai_enabled:
+        if not self._ai_enabled or not tenant.ai_enabled:
             return Projection(None, "ai_off")
+        if tenant.mode == "paused":
+            return Projection(None, "paused")
         if chat.owner != "AI" or chat.state in (State.NEEDS_HUMAN, State.RESOLVED, State.WRITING):
             return Projection(None, "not_needed")
         if chat.last_question in ADDRESS_QUESTIONS or heard.address is not None:
@@ -734,54 +817,66 @@ class ChatStore:
             to_state=step.state,
         )
 
-    async def _situation(
-        self,
-        connection: AsyncConnection,
-        shipment: Row[Any],
-        chat: Row[Any],
-        proven: list[Row[Any]],
-    ) -> Situation:
-        case = (await connection.execute(select(Case).where(Case.id == chat.case_id))).one()
-        policy = await load_brand_policy(connection, chat.tenant_id, case.brand)
-        finished = final_write(proven)
-        return Situation(
-            version=chat.version,
-            state=State(chat.state),
-            language=Language(chat.language or Language.ENGLISH),
-            brand=case.brand,
-            city=case.city,
-            payment_mode=case.payment_mode,
-            actions=frozenset(Action(each) for each in policy.actions),
-            languages=frozenset(Language(each) for each in policy.languages),
-            tone=policy.tone,
-            offer=await self._pending_offer(connection, chat.id),
-            draft=open_draft(self._keyring, chat),
-            done=frozenset(Action(write.action) for write in proven),
-            finished=finished is not None,
-            booked=payload_of(self._keyring, finished),
-            case_open=case.status == "open",
-            superseded=shipment.active_case_id != chat.case_id,
-            unclear_turns=chat.unclear_turns,
-            redirects=chat.redirects,
-            last_question=chat.last_question,
-            reason=chat.unresolved_reason,
-        )
 
-    async def _pending_offer(
-        self, connection: AsyncConnection, conversation_id: UUID
-    ) -> PendingOffer | None:
-        row = (
-            await connection.execute(
-                select(Proposal).where(
-                    Proposal.conversation_id == conversation_id, Proposal.status == "PENDING"
+def _only_polite(heard: Understood) -> bool:
+    """Nothing, or just thanks. It changes nothing that was agreed before."""
+    return heard.empty or heard == Understood(thanks=True, language=heard.language)
+
+
+async def _set_agreement(connection: AsyncConnection, proposal_id: UUID, turn: int | None) -> None:
+    await connection.execute(
+        update(Proposal).where(Proposal.id == proposal_id).values(agreed_turn=turn)
+    )
+
+
+async def _said_since(connection: AsyncConnection, proposal_id: UUID) -> bool:
+    """Did we say anything after the message that shows this offer?"""
+    shown = (
+        select(Message.conversation_id, Message.seq)
+        .join(Proposal, Proposal.shown_message_id == Message.id)
+        .where(Proposal.id == proposal_id)
+        .subquery()
+    )
+    return bool(
+        await connection.scalar(
+            select(
+                exists().where(
+                    Message.conversation_id == shown.c.conversation_id,
+                    Message.seq > shown.c.seq,
+                    Message.sender != "customer",
+                    Message.delivery_state == "delivered",
                 )
             )
-        ).one_or_none()
-        if row is None:
-            return None
-        raw = self._keyring.open(row.payload, f"proposals.payload:{row.id}")
-        payload = parse_payload(Action(row.action), raw)
-        return PendingOffer(row.id, row.digest, row.shown_turn, payload)
+        )
+    )
+
+
+async def _last_turn_seen(
+    connection: AsyncConnection, conversation_id: UUID, saw: int, seen: int | None
+) -> int:
+    if seen is None:
+        return saw
+    unseen = await connection.scalar(
+        select(func.min(Message.turn)).where(
+            Message.conversation_id == conversation_id,
+            Message.seq > seen,
+            Message.sender != "customer",
+            Message.delivery_state == "delivered",
+        )
+    )
+    return saw if unseen is None else min(saw, unseen - 1)
+
+
+async def _used_up(connection: AsyncConnection, tenant: TenantContext) -> bool:
+    """One visitor may not use up the free model quota that all others share."""
+    if tenant.source is not Source.DEMO:
+        return False
+    calls = await connection.scalar(
+        select(func.count()).where(
+            TurnUsage.tenant_id == tenant.id, TurnUsage.provider.is_not(None)
+        )
+    )
+    return int(calls or 0) >= DEMO_MODEL_CALLS
 
 
 async def _write_with_news(connection: AsyncConnection, conversation_id: UUID) -> Row[Any] | None:
