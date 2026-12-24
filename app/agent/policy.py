@@ -24,7 +24,7 @@ from app.agent.steps import (
 )
 from app.core.rules import SECURITY_NOTE, AddressChange, Payload, PaymentChange, Reattempt, Return
 from app.language.address import Asked, city_name
-from app.language.dates import Fit, make_offer, resolve_day
+from app.language.dates import Fit, make_offer, names_day, resolve_day
 from app.language.types import AddressParts, Understood, Want
 from app.tms.types import Action
 
@@ -127,6 +127,8 @@ def decide(
         if chat.offer.shown_turn <= saw:
             return Book(chat.offer)
         return _ask_again(chat)  # two quick messages: this yes was sent before the offer
+    if chat.offer is not None and _agrees(chat.offer.payload, _without_extras(heard), received):
+        return _unclear(chat, heard)  # "yes, tomorrow after 11 pm", "yes, Friday 22 Dec"
     if _pays_online_and_more(chat, heard):
         return _prepaid(chat, draft=with_details(chat, heard, received))
     if heard.address is not None or heard.want is Want.ADDRESS:
@@ -270,10 +272,16 @@ def _agrees(payload: Payload, heard: Understood, received: datetime) -> bool:
     return heard.plain_yes and not (isinstance(payload, Return) and heard.deliver)
 
 
+def _without_extras(heard: Understood) -> Understood:
+    """The yes that would be left if we dropped what our offer does not say. We never do."""
+    return replace(heard, condition=False, other_days=())
+
+
 def _same_time(payload: Reattempt, heard: Understood, received: datetime) -> bool:
     """True also when no time is named at all."""
     same_day = heard.day is None or resolve_day(heard.day, received) == payload.date
-    return same_day and heard.slot in (None, payload.slot)
+    fits = all(names_day(other, payload.date, received) for other in heard.other_days)
+    return same_day and fits and heard.slot in (None, payload.slot)
 
 
 def _same_place(payload: AddressChange, parts: AddressParts | None) -> bool:
@@ -607,7 +615,7 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
         if isinstance(chat.booked, Return):
             return _desk_again(chat, "handover", "asks_refund")
         return Reply("no_discount", chat.state, chat.reason)
-    if heard.odd_note or _asks_for_change(chat, heard, received):
+    if heard.odd_note or heard.condition or _asks_for_change(chat, heard, received):
         if isinstance(chat.booked, Reattempt):
             return _desk_again(chat, "change_to_desk", "change_after_outcome", about=chat.booked)
         return _desk_again(chat, "handover", "change_after_outcome")

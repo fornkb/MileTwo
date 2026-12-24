@@ -37,6 +37,7 @@ class DayWords:
     weekday: int | None = None  # Monday 0
     day: int | None = None  # "24 Dec" or "24 tarikh"
     month: int | None = None  # only together with `day`
+    year: int | None = None  # only together with `month`
     beyond: bool = False  # "next week": later than we can book, without a date
 
 
@@ -76,6 +77,10 @@ class Understood:
     never_came: bool = False  # says that no courier came. Noted for the client, decides nothing
     odd_note: bool = False  # an instruction for the courier that no fixed note covers
     foreign: bool = False  # written in a script that we cannot read
+    # "Friday" in "Friday 22 Dec". Whether both can be true depends on the date.
+    other_days: tuple[DayWords, ...] = ()
+    # Beside a time or a wish: "after 11 pm", "but call me". No offer of ours can hold this.
+    condition: bool = False
     address: AddressParts | None = field(default=None, repr=False)  # see address.py
     # Set only from a model's answer. A model can never agree to an offer or record a STOP.
     guessed: bool = False
@@ -99,6 +104,7 @@ class Understood:
             or self.unknown
             or self.off_topic
             or self.odd_note
+            or self.condition
             or self.foreign
             or self.address
         )

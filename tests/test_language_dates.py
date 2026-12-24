@@ -7,7 +7,7 @@ import pytest
 
 from app.clock import IST
 from app.core.rules import Reattempt, Slot, why_not_now
-from app.language.dates import Fit, Offer, make_offer, resolve_day
+from app.language.dates import Fit, Offer, make_offer, names_day, resolve_day
 from app.language.types import DayWords
 
 MORNING, AFTERNOON, EVENING = Slot.MORNING, Slot.AFTERNOON, Slot.EVENING
@@ -104,3 +104,28 @@ def test_every_offer_can_be_booked() -> None:
             offer = make_offer(day, slot, now, beyond=beyond)
             refused = why_not_now(Reattempt(date=offer.date, slot=offer.slot), now)
             assert refused is None, (now, day, slot, beyond, offer)
+
+
+@pytest.mark.parametrize(
+    ("words", "fits"),
+    [
+        (DayWords(weekday=1), True),
+        (DayWords(weekday=4), False),
+        (DayWords(offset=1), True),
+        (DayWords(offset=2), False),
+        (DayWords(day=22), True),
+        (DayWords(day=22, month=12), True),
+        (DayWords(day=22, month=12, year=2026), True),
+        (DayWords(day=22, month=12, year=2027), False),
+        (DayWords(beyond=True), False),
+    ],
+)
+def test_two_names_for_one_day_must_agree(words: DayWords, fits: bool) -> None:
+    tuesday = date(2026, 12, 22)
+    assert names_day(words, tuesday, datetime(2026, 12, 21, 10, 0, tzinfo=IST)) is fits
+
+
+def test_a_named_year_counts() -> None:
+    now = datetime(2026, 12, 21, 10, 0, tzinfo=IST)
+    assert resolve_day(DayWords(day=22, month=12, year=2027), now) == date(2027, 12, 22)
+    assert resolve_day(DayWords(day=31, month=2, year=2027), now) is None

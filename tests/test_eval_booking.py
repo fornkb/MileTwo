@@ -79,6 +79,23 @@ async def test_t8_a_yes_with_a_change_is_a_new_offer(world: JudgeWorld) -> None:
     assert world.booked(awb) == ("2026-12-22", "evening")
 
 
+@pytest.mark.parametrize(
+    "words",
+    ["yes tomorrow after 11pm", "yes Friday 22 Dec evening", "yes tomorrow evening, call me"],
+)
+async def test_a_yes_with_a_loose_end_shows_the_same_offer_again(
+    world: JudgeWorld, words: str
+) -> None:
+    awb = world.new_parcel(language="en")
+    conversation_id = await world.offered(awb, "tomorrow evening")
+    again = await world.judge.say(conversation_id, words)
+    assert names(again.text, 22, "evening"), again.text
+    assert "reattempt" not in world.traffic(awb)
+    assert (await world.judge.say(conversation_id, "yes")).texts
+    assert world.booked(awb) == ("2026-12-22", "evening")
+    assert world.bookings(awb) == 1
+
+
 async def test_a_yes_in_front_of_a_request_is_a_request(world: JudgeWorld) -> None:
     awb = world.new_parcel()
     conversation_id = await world.offered(awb, "parso subah")

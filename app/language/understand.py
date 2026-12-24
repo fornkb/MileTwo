@@ -5,10 +5,10 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from app.core.rules import Slot
+from app.core.rules import SLOT_ENDS, Slot
 from app.language.lexicon import Hint, Kind
 from app.language.normalize import normalize
-from app.language.reader import LANGUAGES_OF_WORD, Mark, Reading, fold, read
+from app.language.reader import LANGUAGES_OF_WORD, Mark, Reading, fold, read, readings_of
 from app.language.stop import TAMIL_DO_NOT, asks_to_stop, may_ask_to_stop
 from app.language.types import DayWords, Language, Note, Understood, Want
 from app.tms.types import Action
@@ -53,6 +53,13 @@ _UNKNOWN_ALONE = {  # clear beside a day or a request, but "yes, but later" is n
 }
 # "Friday ke baad", "after Friday": some later day, so the customer has to name it.
 _AFTER = {"baad", "bad", "ke baad", "k baad", "बाद", "के बाद", "பிறகு", "அப்புறம்", "apram"}
+# Beside a time these cut the slot down. "Kal shaam tak" only means "tomorrow evening".
+_LIMITS_BEFORE = {"after", "before"}
+_LIMITS_AFTER = _AFTER | {"pehle", "pahle", "phle", "पहले", "முன்", "முன்னாடி", "munnadi"}
+_HOUR_LIMITS_BEFORE = _LIMITS_BEFORE | {"by", "till", "until", "past", "since", "from"}
+_HOUR_LIMITS_AFTER = _LIMITS_AFTER | {"tak", "तक", "வரை", "varai", "onwards", "sharp"}
+# ASSUMPTION, like SLOT_ENDS: nobody brings a parcel before 8 or after 20 o'clock.
+_SLOT_STARTS = {Slot.MORNING: 8, Slot.AFTERNOON: 12, Slot.EVENING: 16}
 _CASE_WORDS = {"ko", "ke", "ki", "ka", "se", "को", "के", "की", "का", "से", "kitta"}
 _OTHER_NUMBER = re.compile(
     r"\b(?:otp|id|awb|order)\W*(?:(?:no|number|id|is|hai)\W*)*$", re.IGNORECASE
@@ -164,7 +171,7 @@ class _Message:
         self._has_if = any(mark.kind is Kind.IF for mark in self._marks)
 
     def facts(self) -> Understood:
-        day, slot, unclear = self._time()
+        day, other_days, slot, unclear = self._time()
         note = self._note()
         odd_note = note is None and self._odd_note()
         want = self._want(timed=day is not None or slot is not None)
@@ -208,6 +215,8 @@ class _Message:
             and (self._only_shops() or (self._has(Kind.TOPIC) and self._is_only_a_topic())),
             never_came=never_came,
             odd_note=odd_note,
+            other_days=other_days,
+            condition=self._limits_time(slot) or (settled and note is None and self._calls()),
             foreign=_is_foreign(self._text),
         )
 
@@ -223,8 +232,11 @@ class _Message:
 
     # Day and slot
 
-    def _time(self) -> tuple[DayWords | None, Slot | None, bool]:
-        """The wish that is left after past days, negations and corrections."""
+    def _time(self) -> tuple[DayWords | None, tuple[DayWords, ...], Slot | None, bool]:
+        """The wish that is left after past days, negations and corrections.
+
+        The second value holds the other names of that day, as in "Friday 22 Dec".
+        """
         days = _Choice()
         slots = _Choice()
         some_later_day = False
@@ -260,9 +272,44 @@ class _Message:
         )
         return (
             day if isinstance(day, DayWords) else None,
+            tuple(d for d in days.kept if isinstance(d, DayWords) and d != day) if day else (),
             slot if isinstance(slot, Slot) else None,
             unclear,
         )
+
+    def _limits_time(self, slot: Slot | None) -> bool:
+        """ "After 11 pm", "raat 10 baje ke baad": an evening delivery does not promise that."""
+        if slot is None:
+            return False
+        for clause in self._clauses:
+            for mark in () if clause.past else clause.marks:
+                hours = mark.hours
+                if mark.kind is Kind.NUMBER and self._is_hour(mark):
+                    hours = (readings_of(int(self._reading.words(mark))),)
+                elif mark.kind not in (Kind.SLOT, Kind.OCLOCK):
+                    continue
+                if not all(_is_within(slot, hour) for hour in hours):
+                    return True
+                if self._has_limit(mark, exact=len(hours) == 1):
+                    return True
+        return False
+
+    def _has_limit(self, mark: Mark, *, exact: bool) -> bool:
+        ahead = _HOUR_LIMITS_BEFORE if exact else _LIMITS_BEFORE
+        behind = _HOUR_LIMITS_AFTER if exact else _LIMITS_AFTER
+        after = mark.end
+        while self._word_at(after) in _CASE_WORDS:
+            after += 1
+        inside = set(self._reading.words(mark).split())  # "7 baje ke baad" is one mark
+        return (
+            (mark.start > 0 and self._word_at(mark.start - 1) in ahead)
+            or self._word_at(after) in behind
+            or not inside.isdisjoint(behind)
+        )
+
+    def _calls(self) -> bool:
+        """ "But call me": a wish that no offer shows, so a yes must not hide it."""
+        return any(clause.has(Kind.CALL) and not clause.past for clause in self._clauses)
 
     def _means_later(self, clause: _Clause, position: int) -> bool:
         before = clause.marks[position - 1 : position]
@@ -589,6 +636,10 @@ class _Choice:
             self._interrupted = True
 
 
+def _is_within(slot: Slot, hour: Sequence[int]) -> bool:
+    return any(_SLOT_STARTS[slot] <= reading <= SLOT_ENDS[slot].hour for reading in hour)
+
+
 def _only(values: Sequence[object]) -> object | None:
     return values[0] if len(values) == 1 else None
 
@@ -630,7 +681,7 @@ def _settle(reading: Reading) -> list[Mark]:
             kind = Kind.SLOT
         elif kind is Kind.AM:
             kind = Kind.FILLER
-        marks[position] = Mark(kind, value, mark.start, mark.end)
+        marks[position] = Mark(kind, value, mark.start, mark.end, mark.hours)
     return marks
 
 

@@ -42,6 +42,11 @@ def resolve_day(words: DayWords, received_at: datetime) -> date | None:
         return today + timedelta(days=(words.weekday - today.weekday()) % 7)
     if words.day is None:
         return None
+    if words.year is not None and words.month is not None:
+        try:
+            return date(words.year, words.month, words.day)
+        except ValueError:
+            return None
     # "20 Dec" said on 21 Dec is a slip about yesterday, not a wish for next year.
     first = today if words.month is None else today - _JUST_PASSED
     for ahead in range(_LEAP_CYCLE_DAYS):
@@ -49,6 +54,15 @@ def resolve_day(words: DayWords, received_at: datetime) -> date | None:
         if day.day == words.day and words.month in (None, day.month):
             return day
     return None  # no such date, for example 31 February
+
+
+def names_day(words: DayWords, day: date, received_at: datetime) -> bool:
+    """Whether these words can stand beside this date. A Friday can be any Friday."""
+    if words.weekday is not None:
+        return words.weekday == day.weekday()
+    if words.day is not None and words.month is None:
+        return words.day == day.day
+    return resolve_day(words, received_at) == day
 
 
 def make_offer(

@@ -23,7 +23,7 @@ from app.console.quick_replies import (
 from app.core.rules import AddressChange, Payload, PaymentChange, Reattempt, Return, Slot
 from app.language import texts
 from app.language.address import find_address
-from app.language.dates import resolve_day
+from app.language.dates import names_day, resolve_day
 from app.language.texts import say_button
 from app.language.types import Language, Understood
 from app.language.understand import understand
@@ -68,7 +68,9 @@ def test_a_typed_day_label_means_its_date_all_year(language: Language) -> None:
             heard = understand(label)
             assert heard.day is not None, label
             assert resolve_day(heard.day, now) == day, label
-            assert replace(heard, day=None, language=None) == Understood(), label
+            assert all(names_day(other, day, now) for other in heard.other_days), label
+            rest = replace(heard, day=None, other_days=(), language=None)
+            assert rest == Understood(), label
             assert heard.language in (None, language), label
             assert find_address(label, asked=None).parts is None, label
 

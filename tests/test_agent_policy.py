@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 
 from app.agent.policy import (
+    action_of,
     after_change,
     after_pincode,
     asked_for,
@@ -30,6 +31,7 @@ from app.agent.steps import (
 from app.clock import IST
 from app.core.rules import AddressChange, Payload, PaymentChange, Reattempt, Return, Slot
 from app.language.types import AddressParts, DayWords, Language, Understood, Want
+from app.language.understand import understand
 from app.tms.types import Action
 
 MONDAY = datetime(2026, 12, 21, 10, 0, tzinfo=IST)
@@ -571,3 +573,98 @@ def _all_questions() -> frozenset[str]:
     from app.language.texts import KEYS
 
     return KEYS
+
+
+# --- A yes with something else in it
+
+TUESDAY_EVENING = offer().payload
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "yes tomorrow evening",
+        "yes Tuesday 22 Dec evening",
+        "yes 22/12/2026 evening",
+        "yes 22 Dec 2026 evening",
+        "yes 6pm",
+        "yes tomorrow 5 to 7 pm",
+        "yes tomorrow evening at 6",
+        "haan kal shaam ko bhej do",
+        "haan kal shaam 6 baje",
+        "haan kal shaam tak",
+        "हाँ कल शाम 6 बजे",
+        "ஆமா நாளைக்கு சாயங்காலம்",
+        "aama naalaikku saayangalam",
+    ],
+)
+def test_a_yes_may_repeat_the_offer_in_other_words(text: str) -> None:
+    pending = offer()
+    assert step(chat(offer=pending), understand(text)) == Book(pending)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "yes Friday 22 Dec evening",
+        "haan friday 22 dec shaam",
+        "हाँ शुक्रवार 22 दिसंबर शाम",
+        "yes tomorrow 23 Dec evening",
+        "yes tomorrow after 11pm",
+        "yes 11 pm",
+        "yes tomorrow evening at 11",
+        "yes after 6pm",
+        "yes tomorrow by 5pm",
+        "haan raat 10 baje ke baad",
+        "haan kal shaam 7 baje ke baad",
+        "haan kal shaam 6 baje se pehle",
+        "haan kal raat 9 baje tak",
+        "हाँ कल रात 10 बजे के बाद",
+        "yes tomorrow evening but call me",
+        "haan kal shaam, call kar lena",
+        "हाँ कल शाम लेकिन कॉल करना",
+        "ஆமா நாளைக்கு சாயங்காலம் கால் பண்ணுங்க",
+        "yes tomorrow evening only if it is free",
+        "yes 22/12/2027 evening",
+        "yes 22 Dec 2027 evening",
+        "yes 22/12/25 evening",
+    ],
+)
+def test_a_detail_that_the_offer_does_not_hold_never_books(text: str) -> None:
+    said = step(chat(offer=offer()), understand(text))
+    assert isinstance(said, Reply | NewOffer), said
+
+
+def test_the_offer_is_shown_once_more_and_then_a_person_helps() -> None:
+    heard = understand("yes tomorrow after 11pm")
+    first = step(chat(offer=offer()), heard)
+    assert isinstance(first, Reply)
+    assert (first.state, first.about, first.unclear) == (
+        State.AWAITING_CONFIRMATION,
+        TUESDAY_EVENING,
+        True,
+    )
+    again = step(chat(offer=offer(), unclear_turns=1), heard)
+    assert isinstance(again, Reply)
+    assert again.state is State.NEEDS_HUMAN
+
+
+def test_another_year_gets_an_offer_for_a_day_that_exists() -> None:
+    said = step(chat(offer=offer()), understand("yes 22/12/2027 evening"))
+    assert isinstance(said, NewOffer)
+    assert said.template == "too_far"
+    assert said.payload == Reattempt(date=date(2026, 12, 24), slot=Slot.EVENING)
+
+
+@pytest.mark.parametrize("payload", [PLACE, PaymentChange()], ids=["address", "payment"])
+def test_a_call_that_we_cannot_note_is_not_lost_in_another_yes(payload: Any) -> None:
+    text = "yes, change the address, but call me" if payload is PLACE else "yes pay online, call me"
+    heard = understand(text, offered=action_of(payload))
+    assert not isinstance(step(chat(offer=shown(payload)), heard), Book)
+
+
+def test_what_a_booking_cannot_hold_reaches_a_person_afterwards() -> None:
+    done = chat(State.RESOLVED, finished=True, booked=TUESDAY_EVENING)
+    said = step(done, understand("haan kal shaam, call kar lena"))
+    assert isinstance(said, Reply)
+    assert (said.state, said.reason) == (State.NEEDS_HUMAN, "change_after_outcome")

@@ -36,6 +36,7 @@ _FARTHEST = 30
 _NOON = 12
 _HOURS = 24
 _FIRST_MORNING_HOUR = 8
+_CENTURY = 2000
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +55,7 @@ class Mark:
     value: object = None
     start: int = 0
     end: int = 0  # both count tokens
+    hours: tuple[tuple[int, ...], ...] = ()  # each hour that is named, in all its readings
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,10 +194,11 @@ class _Reader:
 
     def _date(self, at: int) -> list[Mark]:
         if self._tokens[at].type == "date":
-            day, month = (int(part) for part in re.split(r"[/.-]", self._words[at])[:2])
+            day, month, *rest = (int(part) for part in re.split(r"[/.-]", self._words[at]))
             if not (1 <= day <= _LAST_DAY and 1 <= month <= _MONTHS):
                 return []
-            return [Mark(Kind.DAY, DayWords(day=day, month=month), at, at + 1)]
+            year = rest[0] + (_CENTURY if rest[0] < _CENTURY else 0) if rest else None
+            return [Mark(Kind.DAY, DayWords(day=day, month=month, year=year), at, at + 1)]
         after_month, month_name = self._role(at, Kind.MONTH)
         if month_name and (number := self._number(after_month, _LAST_DAY)):
             end, _ = self._role(after_month + 1, Kind.ORDINAL)
@@ -217,10 +220,12 @@ class _Reader:
         return [Mark(Kind.DAY, DayWords(day=number), at, end)] if label else []
 
     def _month_day(self, number: int, month: Entry, start: int, end: int) -> Mark:
+        year = None
         if re.fullmatch(r"20\d\d", "".join(self._words[end : end + 1])):
+            year = int(self._words[end])
             end += 1
         assert isinstance(month.value, int)  # noqa: S101
-        return Mark(Kind.DAY, DayWords(day=number, month=month.value), start, end)
+        return Mark(Kind.DAY, DayWords(day=number, month=month.value, year=year), start, end)
 
     def _ordinal(self, number: int, start: int, end: int) -> Mark:
         """ "24th" is a date, "2nd floor" and "4th Sharma street" are not."""
@@ -245,20 +250,31 @@ class _Reader:
             if self._tokens[at].type != "clock":
                 return []
         if half is None or half.kind is Kind.OCLOCK:
+            hours = tuple(readings_of(hour) for hour in (first, last) if hour is not None)
             if first > _NOON:
-                return [Mark(Kind.SLOT, _slot_at(first), at, end)]
-            return [Mark(Kind.OCLOCK, _likely_slot(first), at, end)]
+                return [Mark(Kind.SLOT, _slot_at(first), at, end, hours)]
+            return [Mark(Kind.OCLOCK, _likely_slot(first), at, end, hours)]
         pm = half.kind is Kind.PM
+        until = () if last is None else ((_full_hour(last, pm=pm),),)
         if last is not None and pm and first % _NOON > last % _NOON:
             pm = False  # "11 to 1 pm" starts before noon
-        hour = first if first > _NOON else first % _NOON + (_NOON if pm else 0)
-        return [Mark(Kind.SLOT, _slot_at(hour), at, end)]
+        hour = _full_hour(first, pm=pm)
+        return [Mark(Kind.SLOT, _slot_at(hour), at, end, ((hour,), *until))]
 
     def _hour(self, at: int) -> int | None:
         if at < len(self._tokens) and self._tokens[at].type == "clock":
             hour = int(re.split(r"[:.]", self._words[at])[0])
             return hour if hour < _HOURS else None
         return self._number(at, _HOURS - 1)
+
+
+def _full_hour(hour: int, *, pm: bool) -> int:
+    return hour if hour > _NOON else hour % _NOON + (_NOON if pm else 0)
+
+
+def readings_of(hour: int) -> tuple[int, ...]:
+    """ "7" can be in the morning or in the evening."""
+    return (hour,) if hour > _NOON else (hour, hour % _NOON + _NOON)
 
 
 def _likely_slot(hour: int) -> Slot:
