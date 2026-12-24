@@ -151,6 +151,14 @@ _SITE = re.compile(
     r"(?P<path>(?:\s?/(?:\s?[^\s/]+)?|\s(?:slash|स्लैश|ஸ்லாஷ்)(?:\s[^\s/]+)?|[?#:][^\s/]+)*)",
     re.IGNORECASE,
 )
+# "canary @ mail . example", "canary at mail dot example": any host, however it is spaced.
+_HOST = rf"{_LETTER}[\w\-{_MARKS}]*"
+_SPACED_CONTACT = re.compile(
+    rf"{_NOT_BEFORE}(?P<local>{_ALNUM}+(?:\s?(?:[.\-+_]|\bdot\b|\bunderscore\b)\s?{_ALNUM}+)*)"
+    r"(?:\s?(?P<sign>@)\s?|\s(?:at the rate(?: of)?|at|एट|ऐट|अट|ஏட்|அட்)\s)"
+    rf"(?P<host>{_HOST})(?:(?P<dot>{_DOT})(?P<top>{_HOST})(?:{_DOT}(?:com|in|net|org|co|uk)\b)*)?",
+    re.IGNORECASE,
+)
 _FIRST_LABEL = re.compile(rf"({_LABEL})(?:\s\.\s?|\.\s)")
 _GOES_ON = re.compile(  # after "in": an ordinary sentence, not a link
     r"\s(?:the|a|an|my|our|your|this|that|early|late|evening|morning|afternoon|night|noon|case|"
@@ -203,6 +211,7 @@ def _mask_codes(text: str) -> str:
     text = _AT_TIME.sub(" at ", text)
     text = _WRITTEN_CONTACT.sub(_written_contact, text)
     text = _SPOKEN_CONTACT.sub(_spoken_contact, text)
+    text = _SPACED_CONTACT.sub(_spaced_contact, text)
     text = _HANDLE.sub(_tag("NAME"), text)
     text = _LINKS.sub(_tag("LINK"), text)
     text = _SITE.sub(_site, text)
@@ -224,13 +233,31 @@ def _written_contact(found: re.Match[str]) -> str:
     return _tag("EMAIL" if "." in host or re.match(_MAIL_HOSTS, host) else "ID")
 
 
-def _spoken_contact(found: re.Match[str]) -> str:
+def _spoken_contact(found: re.Match[str], label: Label | None = None) -> str:
     """ "rahul 99 at gmail dot com": an unknown word in front may still be a part of it."""
     before = found.string[: found.start()].split(" ")[-2:]
     word = before[0] if len(before) == 2 and not before[1] else ""
     if word and not word.endswith((":", "]")) and not _is_ordinary(word.strip(".,:;-!?\n")):
         raise _Refused("contact_unclear")
-    return _tag("EMAIL" if found["mail"] else "ID")
+    return _tag(label or ("EMAIL" if found["mail"] else "ID"))
+
+
+def _spaced_contact(found: re.Match[str]) -> str:
+    """ "meet me @ gate . come fast" is no address. If it could be one, the message stays here."""
+    host, top = _is_plain(found["host"]), found["top"]
+    strange = not host and not _is_ordinary(found["local"])
+    if top is None:
+        if found["sign"] and strange:
+            raise _Refused("contact_unclear")
+        return found[0]
+    ends = re.fullmatch(f"{_TOPS}|in|co", top, re.IGNORECASE) is not None
+    if host and _is_plain(top) and not ends:
+        return found[0]
+    if found["dot"].strip() != "." or not _is_plain(top) or (ends and found["sign"]):
+        return _spoken_contact(found, "EMAIL")
+    if found["sign"] or strange:  # "@ mail . kal aana": where does it end?
+        raise _Refused("contact_unclear")
+    return found[0]
 
 
 def _site(found: re.Match[str]) -> str:
@@ -1195,6 +1222,12 @@ _CALLED_CUE = _cue(
     "peyar, peyar, insta, insta id, instagram, instagram id, telegram, telegram id, facebook, "
     "facebook id, twitter, twitter id, snapchat, snapchat id"
 )
+# "Zubin mera naam hai", "Zubin is my name": the name can stand in front as well.
+_OWN_NAME_CUE = _cue(
+    "my name, the name, mera naam, mera name, मेरा नाम, मेरा नेम, என் பெயர், என் பேர், என் பேரு, "
+    "என்னோட பெயர், என்னோட பேர், என்னோட பேரு, en peyar, en peyer, en peru, en per, en paeru, "
+    "ennoda peru, ennoda peyar, ennoda per"
+)
 _GIVE_TO_CUE = _cue(
     "give to, give it to, hand to, hand over to, hand it to, handover to, hand it over to, "
     "leave with, leave it with, talk to, speak to, contact, ask, tell, inform"
@@ -1226,12 +1259,13 @@ _NAME_END_CUE = re.compile(
 )
 _I_AM = re.compile(r"(?:^|(?<= ))(?:main|mai|mein|naan|nan|मैं|நான்)(?= )")
 _I_AM_END = _words("hu hoon hun hun bol baat speaking here हूं बोल than thaan dhaan தான்")
-_HERE_CUE = _cue("here, this side")
+_HERE_CUE = _cue("here, this side, hoon, hu, hun, हूं")
 _WITH_ENDING = re.compile(
     r"(\w{3,})kitt?[ae]|([\u0b80-\u0bff]{2,})(?:கிட்ட|கிட்டே|யிடம்|ிடம்)|(\w{3,}[^i\W])ji"
 )
 _WHEN_KINDS = frozenset({Kind.DAY, Kind.SLOT, Kind.YES, Kind.NO, Kind.NAHI, Kind.NOT, Kind.MOVE})
 _LINKERS = _words("is hai h hain : - = , @ ka है தான் ku")
+_BEFORE_NAME_CUE = _LINKERS | _words("to toh hi thaan than dhaan தான் ही तो")
 _DASHES = frozenset("-~–—")
 _WIDTH = re.compile(r"\d+(?:ft|feet|foot)")  # "50ft road"
 _NAME_LIMIT = 3
@@ -1634,6 +1668,12 @@ def _mark_names(line: _Line) -> None:
     for cue in (_CALLED_CUE, _GIVE_TO_CUE):
         for _, end in line.find(cue):
             line.mark(after(line.after_linkers(end)), "NAME")
+    for first, end in line.find(_OWN_NAME_CUE):
+        if not after(line.after_linkers(end)) and line.labels[end - 1] is None:
+            at = first - 1
+            while line.word(at) in _BEFORE_NAME_CUE:
+                at -= 1
+            line.mark(before(at), "NAME")
     for _, end in line.find(_WITH_KIN_CUE):
         taken = after(end)
         beyond = taken[-1] + 1 if taken else end

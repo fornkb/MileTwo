@@ -160,6 +160,13 @@ block mat karo mujhe
 near by koi nahi hai lene wala
 room me hu, 5 min me aata hu
 shop band hai aaj, kal khulegi
+meet me @ gate . come fast
+kal shaam ko aana mera naam sahi hai
+yes my name is on the parcel, come tomorrow
+parcel pe mera naam hai, kal bhejo
+ghar pe hoon kal aana
+मेरा नाम सही है कल आना
+என் பெயர் சரி நாளைக்கு வாங்க
 school ke time pe mat aana
 park me baitha hu, aa jao jaldi
 """.strip().split("\n")
@@ -168,6 +175,37 @@ park me baitha hu, aa jao jaldi
 CANARIES = """
 mera naam Zubin hai kal bhejna|zubin
 mera naam zoobin hai kal bhejna|zoobin
+Zubin mera naam hai kal bhejna|zubin
+kal shaam ko aana, zubin mera naam hai|zubin
+kal aana zubin mera naam|zubin
+zubin hi mera naam hai, kal aana|zubin
+zubin hai mera naam kal shaam bhejna|zubin
+zubin is my name, come tomorrow evening|zubin
+zubin is the name, tomorrow evening please|zubin
+zubin hoon kal aana|zubin
+zubin hu, kal shaam ko bhejna|zubin
+ज़ुबिन मेरा नाम है, कल भेजना|बिन
+ज़ुबिन है मेरा नाम कल आना|बिन
+ஜூபின் என் பெயர், நாளைக்கு வாங்க|பின்
+ஜூபின் தான் என் பேரு நாளைக்கு வாங்க|பின்
+zubin en peyar naalaikku vaanga|zubin
+zubin thaan en peru naalaikku vaanga|zubin
+my email zubin @ qmail . example kal aana|zubin
+my email zubin @ qmail . example kal aana|qmail
+zubin @ qmail.example pe mail karo|zubin
+mail karo zubin @qmail . example kal|zubin
+zubin dot c at qmail dot example, kal aana|zubin
+zubin at the rate qmail dot example kal shaam ko aana|zubin
+mail karo kal, zubin at qmail . example|zubin
+zubin . c @ mail . qmail . example kal|zubin
+zubin @ qmail . in kal aana|zubin
+zubin at qmail dot co dot in kal shaam|zubin
+zubin @ qbank kal aana|zubin
+zubin @qbank kal aana|zubin
+zubin एट qmail डॉट example कल आना|zubin
+zubin एट जीमेल डॉट कॉम कल आना|zubin
+मेरा ईमेल zubin @ qmail . example कल शाम|zubin
+என் மெயில் zubin @ qmail . example நாளைக்கு வாங்க|zubin
 मेरा नाम ज़ुबिन है, कल भेजना|बिन
 என் பெயர் ஜூபின், நாளைக்கு வாங்க|பின்
 z u b i n here, kal bhejo|z u b
@@ -674,7 +712,10 @@ def test_empty_details_hide_nothing(known: Known) -> None:
 
 @pytest.mark.parametrize(
     "piece",
-    ["a ", "1 ", "near ", "a,", "- ", "@", "a.b.", "dot ", "Aa ", "z u b i ", "[", "\n", "🙏"],
+    [
+        *("a ", "1 ", "near ", "a,", "- ", "@", "a.b.", "dot ", "Aa ", "z u b i ", "[", "\n", "🙏"),
+        *("a @ ", "a @ b . ", "a at b dot ", "a.", "xu mera naam "),
+    ],
 )
 def test_a_hostile_message_cannot_hold_the_server(piece: str) -> None:
     started = time.perf_counter()
@@ -695,6 +736,9 @@ def test_a_hostile_message_cannot_hold_the_server(piece: str) -> None:
         "/ ",
         "a.com / ",
         "a_",
+        "a @ b . ",
+        "a at b dot ",
+        "a+",
         "_",
         "oneone",
     ],
