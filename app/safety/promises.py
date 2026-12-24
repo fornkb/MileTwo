@@ -183,7 +183,9 @@ _BACK = (
 )
 _CHARGE = r"(?:charges?|fees?|cost|shulk|kattanam|चार्ज|शुल्क|फीस|கட்டணம்|சார்ஜ்)"
 _FEE = rf"(?:{_CHARGE}|delivery|shipping|डिलीवरी|டெலிவரி)"
-_FREE = r"(?:free|fri|फ्री|ஃப்ரீ|பிரீ|ப்ரீ)"
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)"
+# "delivery Fri 25 Dec" names a Friday.
+_FREE = rf"(?:free|fri(?! \d{{1,2}} {_MONTH})|फ्री|ஃப்ரீ|பிரீ|ப்ரீ)"
 _GAP = r"(?: \S+){0,3}"  # a few other words
 _LESS = r"(?:kam|less|cheaper|sasta|kammi|कम|सस्ता|குறைவு|குறைச்சு)"
 _PRICE = r"(?:price|rate|daam|keemat|kimat|bill|दाम|कीमत|விலை|vilai)"

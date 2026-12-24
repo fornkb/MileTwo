@@ -63,7 +63,7 @@ from app.core.tenants import Source, TenantContext, Tenants
 from app.crypto import Keyring
 from app.db.engine import repeat_lost_races
 from app.language.address import Asked, find_address
-from app.language.types import Understood
+from app.language.types import Understood, Want
 from app.language.understand import understand
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
@@ -145,6 +145,8 @@ class _Words:
         found = find_address(self.text, asked=asked)
         offered = action_of(payload) if payload is not None else None
         whole = understand(self.text, offered=offered)
+        if found.unclear:  # an old or a refused address: ask for the one that counts
+            return replace(whole, want=Want.ADDRESS, yes=False, empty=False)
         if found.parts is None:
             return whole
         rest = understand(found.rest, offered=offered)

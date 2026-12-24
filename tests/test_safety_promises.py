@@ -1,11 +1,16 @@
 """No message of ours may offer money, however the offer is spelled."""
 
 import time
+from datetime import date, timedelta
 
 import pytest
 
+from app.agent.wording import outcome_text
+from app.core.rules import Reattempt, Slot
 from app.language import texts
+from app.outbox.settle import Ending
 from app.safety.promises import PromiseBlocked, find_promise, guard
+from app.tms.types import Action
 
 OFFERS = """
 I will give you a discount
@@ -361,3 +366,18 @@ def test_a_long_text_is_checked_quickly(piece: str) -> None:
     started = time.perf_counter()
     find_promise((piece * 4000)[:4000])
     assert time.perf_counter() - started < 5
+
+
+@pytest.mark.parametrize("language", ["en", "hi-Latn", "hi", "ta"])
+def test_no_date_makes_our_own_booking_text_an_offer(language: str) -> None:
+    """ "delivery Fri 25 Dec" was read as "free delivery", so every Friday booking failed."""
+    for days in range(366):
+        for slot in Slot:
+            payload = Reattempt(date=date(2026, 12, 20) + timedelta(days=days), slot=slot)
+            _, text = outcome_text(Action.REATTEMPT, payload, Ending.SUCCEEDED, language)
+            assert find_promise(text) is None, text
+
+
+def test_free_delivery_in_another_spelling_is_still_an_offer() -> None:
+    assert find_promise("fri delivery milegi") == "free"
+    assert find_promise("delivery fri me") == "free"

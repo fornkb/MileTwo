@@ -10,6 +10,7 @@ import pytest
 
 from app.core.rules import Slot
 from app.language.address import Asked, Found, city_name, find_address
+from app.language.two_places import which_is_unclear
 from app.language.types import AddressParts, DayWords, Want
 from app.language.understand import understand
 
@@ -590,3 +591,38 @@ def test_long_message_stays_fast(piece: str, asked: Asked | None) -> None:
     started = time.process_time()
     find_address(text, asked=asked)
     assert time.process_time() - started < 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "14 Lotus Enclave near SBI Bank Pune 411045 is my old address",
+        "I don't live at 14 Lotus Enclave Pune 411045 anymore",
+        "I moved from 14 Lotus Enclave Mumbai to 22 Rose Villa Pune 411045",
+        "22 Rose Villa Pune 411045, not 14 Lotus Enclave Mumbai 400001",
+        "14 Lotus Enclave Mumbai 400001 galat hai, 22 Rose Villa Pune 411045 sahi hai",
+        "14 Lotus Enclave 411045 pe mat bhejna",
+        "do not go to flat 12, come to flat 14",
+        "मकान नंबर 14, नेहरू नगर, पुणे 411045 मेरा पुराना पता है",
+        "கதவு எண் 14, நேரு தெரு, சென்னை 600001 என் பழைய முகவரி",
+        "door no 14 nehru theru chennai 600001 ku anuppa vendam",
+    ],
+)
+def test_an_address_that_may_be_the_wrong_one_is_not_taken(text: str) -> None:
+    found = find_address(text)
+    assert found.parts is None
+    assert found.rest == text
+
+
+def test_we_ask_when_nothing_says_which_address() -> None:
+    assert find_address("22 Rose Villa Pune 411045, 14 Lotus Enclave Mumbai 400001").unclear
+    assert find_address("Flat 12, MG Road, Pune 411045 or 411046").unclear
+    assert not find_address("kal shaam ko aana").unclear
+
+
+@pytest.mark.parametrize("piece", ["not 12 MG Road ", "old address ", "from 12 to ", "flat 12 "])
+def test_the_check_for_two_addresses_stays_fast(piece: str) -> None:
+    text = (piece * 1000)[:4000]
+    started = time.perf_counter()
+    which_is_unclear(text, text, pincodes=1, cities=1)
+    assert time.perf_counter() - started < 0.5

@@ -18,6 +18,7 @@ from app.language.lexicon import ACROSS_AFTER, ACROSS_BEFORE, NEAR_AFTER, NEAR_B
 from app.language.normalize import normalize
 from app.language.reader import Mark, Reading, fold, read
 from app.language.stop import asks_to_stop
+from app.language.two_places import which_is_unclear
 from app.language.types import AddressParts, DayWords, Want
 from app.language.understand import understand
 
@@ -27,10 +28,14 @@ type Asked = Literal["house", "landmark", "pincode", "all"]
 
 @dataclass(frozen=True, slots=True)
 class Found:
-    """`rest` is the message without the address, so that "Sunday Market" is no day."""
+    """`rest` is the message without the address, so that "Sunday Market" is no day.
+
+    `unclear` means that there is an address, but perhaps an old or a refused one.
+    """
 
     parts: AddressParts | None
     rest: str = field(repr=False)
+    unclear: bool = False
 
 
 def find_address(text: str, *, asked: Asked | None = None) -> Found:
@@ -41,7 +46,12 @@ def find_address(text: str, *, asked: Asked | None = None) -> Found:
         return Found(None, text)
     search = _Search(clean, reading, asked)
     parts = search.parts()
-    return Found(parts, search.rest()) if parts else Found(None, text)
+    if parts is None:
+        return Found(None, text)
+    pincodes, cities = search.counts()
+    if which_is_unclear(text, parts.house, pincodes=pincodes, cities=cities):
+        return Found(None, text, unclear=True)
+    return Found(parts, search.rest())
 
 
 def city_name(name: str) -> str | None:
@@ -579,6 +589,7 @@ class _Search:
         self._numbered: dict[range, bool] = {}  # asked for at every "ke paas"
         self._house_text: list[str] = []
         self._landmarks: list[str] = []
+        self._all_cities: set[str] = set()
 
     def parts(self) -> AddressParts | None:
         """Finds everything once. `rest` is only right after this."""
@@ -611,6 +622,11 @@ class _Search:
             bad_pincode=bad,
         )
         return found if found != AddressParts() else None
+
+    def counts(self) -> tuple[int, int]:
+        """How many different pincodes and cities the message holds, also refused ones."""
+        pins = {word.text for word in self._words if word.number is _Number.PIN}
+        return len(pins), len(self._all_cities)
 
     # Small questions about one word
 
@@ -803,6 +819,7 @@ class _Search:
             size, name = self._city_at(i)
             span = range(i, i + size)
             if name and self._stands_as_city(span):
+                self._all_cities.add(name)
                 if self._is_refused(span[0], span[-1]):
                     self._refuse(span[0], span[-1])
                 else:
