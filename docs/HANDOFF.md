@@ -3,6 +3,23 @@
 Newest first.
 
 ```text
+Phase 5B | 24 Dec 2026 IST | PARTIAL: server side passes locally and on the sandbox. UI BLOCKED: no approved design (docs/ui-decisions.md is missing). No live deployment | 5ab376e on branch phase-5b-desk-backend, on top of phase-4-outcomes-ai, not pushed
+Scope: demo and staff sessions, customer chat API, queue, case with timeline, handover card, take-over, offers by a person, give-back, change feed, metrics, settings, Sync now, demo parcels. No screens, components or styles. Files: app/console, app/agent/{desk,store,demo_limits}.py, app/api/{session,desk,desk_actions,chat,demo,ops}.py, tools/smoke_desk.py, tests/test_{api,console,desk}_*.
+Schema: 0004 (desk_sessions, sync_runs). Config: STAFF_ACCESS and DEMO_TMS_API_KEY are now used, CLIENT_IP_HEADER is new and off. Decisions 52 to 60.
+Access: a visitor gets an own demo tenant for 6 hours. Staff sign in with a personal code, see our own parcels and change only those. A customer has only the link to one chat. Everything else answers 404. Judge chats stay apart. Table in ARCHITECTURE.md.
+Checks on 5ab376e: check ok | test 6,644 Python + 4 web passed, in six groups side by side | faults ok: T1 1,000 bookings, 0 duplicates, T2, T4 at most 27 calls in 60 s, real clock at most 15.1 s | leak-test 0 leaks | eval 300 of 300 private samples (tuned on them, so no accuracy), 0 safety violations | build ok, 129 app files | smoke 27 of 27, 89 of 512 MiB | smoke-desk --fake 28 of 28. T5, T6, T13, T15: tests/test_desk_races.py. All five reasons by typing and by button: tests/test_api_chat.py.
+Sandbox on 5ab376e, 23:45 to 23:53 IST: smoke-desk 28 of 28 (five parcels ready in 2.5 s, refresh of them 62 s because it goes last), smoke-eval 10 of 10.
+Metric fixture, counted by hand in tests/test_console_metrics.py: 9 parcels, 8 contacted (88.9%), 7 of 8 replied (87.5%), 5 of 9 resolved (55.6%), 2 of 8 rearranged (25.0%), 7 of 9 contacted in 30 minutes (77.8%), median failed attempt to end 50 min. Nothing to divide by gives N/A. Deliveries and cost say unavailable.
+Reviewer path, API only: POST /api/demo/session, GET /api/desk/cases?tab=all, POST /api/demo/chats/{id}/link, write in the chat, GET /api/desk/cases/{case_id}, take-over, offers, yes in the chat, confirm. smoke-desk plays all of it.
+NOT RUN: deployment and live checks (no Render or Supabase account), browser and mobile tests (no screens), real model providers (no keys), CI on phases 2 to 5.
+Open risks: the demo limit per address is off until its header is checked on the host. No channel yet sends a real customer their link. Rows of ended demos stay in the database. Someone who leaves with chats open blocks them for others. Button labels in hi-Latn, hi and ta need a native speaker. Short Hindi dates typed back are not understood, the buttons work.
+For the screens: key messages by seq, show STOP apart from the quick replies, send offer_id with a yes, treat "confirming" as not done, reload the case on 409. Phase 6 must put results/latest.json into the image and fill the Report model in app/console/reports.py.
+Owner decision before pushing: three made-up phrases from phase 4 equal private sample turns and are still in unpushed local history.
+Next session: 5A, the design conversation. Then the screens of 5B. Gate: docs/ui-decisions.md is APPROVED, then python -m tools.tasks check, test. Read app/api/desk.py, desk_actions.py, chat.py, demo.py.
+Walkthrough: main decision is that a person needs the customer's own yes too, through the same gate as the automation. Real failures: Sync now said "1 of 5 failed" when a parcel only waited for a free call. Two reviews found 15 defects, for example a message through an old link that was lost, and silence after a give-back. AI wrote code, tests and docs with three helpers and two reviewers. Owner review of all of it is still needed.
+```
+
+```text
 Phase 4 | 24 Dec 2026 IST | PARTIAL: local gate passes, no live deployment, no real model call | 8319100 on branch phase-4-outcomes-ai, not pushed
 Scope: address, prepaid, return and desk actions, first messages, quiet hours, texts in app/templates.yaml, masked classifier (Gemini, then Groq, then rules), promise guard, doubtful STOP, sample replay, leak test. Files: app/{agent,ai,language,safety,outbox,jobs}, app/templates.yaml, tools, tests.
 Schema: still 0003. Decisions 38 to 51 in docs/decisions.md.
