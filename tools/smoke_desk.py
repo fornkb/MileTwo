@@ -1,7 +1,9 @@
 """Play two demo visitors, a customer and a person at the desk against the running app.
 
     python -m tools.tasks smoke-desk --allow-sandbox-writes [--url https://deployed-host]
+    python -m tools.tasks smoke-desk --fake
 
+--fake needs no network. It uses our own copy of the TMS, so it proves less.
 Without --url it creates one sandbox tenant, starts our app as a real process on a throwaway
 local database and gives it that tenant as the demo key. With --url the deployed app uses its
 own demo key and this tool knows none. Either way it only does what a visitor's browser can do.
@@ -27,6 +29,8 @@ import httpx
 from app.clock import SystemClock, ist_date
 from app.tms.budget import RollingBudget
 from app.tms.origin import SANDBOX_ORIGIN
+from fake_tms.app import create_fake_tms
+from fake_tms.transport import serve
 from tools.probe import STATE_DIR, Json, ProbeClient, ProbeStopped
 from tools.smoke_eval import LocalApp, MemoryState, deployed_origin, has_date, local_app, pick_days
 
@@ -309,10 +313,18 @@ def _clean(app: LocalApp, *secrets: str) -> bool:
     return not any(text in log for text in (*secrets, PROMISE, "Demo customer"))
 
 
-async def main_async(url: str | None, tms: str = SANDBOX_ORIGIN) -> int:
+async def run_fake(report: Report) -> None:
+    async with serve(create_fake_tms(SystemClock(), seeded=0)) as tms:
+        await run_local(tms, report)
+
+
+async def main_async(url: str | None, *, fake: bool = False) -> int:
     report = Report()
     try:
-        await (play(url, report) if url is not None else run_local(tms, report))
+        if url is not None:
+            await play(url, report)
+        else:
+            await (run_fake(report) if fake else run_local(SANDBOX_ORIGIN, report))
     except (Stuck, httpx.TransportError, KeyError) as error:
         reason = str(error) if isinstance(error, Stuck) else type(error).__name__
         report.expect(f"stopped early: {reason}", False)
@@ -320,6 +332,7 @@ async def main_async(url: str | None, tms: str = SANDBOX_ORIGIN) -> int:
     summary = {
         "at": stamp.isoformat(timespec="seconds"),
         "target": "deployed service" if url else "local process",
+        "tms": "fake" if fake else "sandbox",
         "passed": report.passed,
         "checks": report.checks,
         "seconds": report.seconds,
@@ -335,12 +348,16 @@ async def main_async(url: str | None, tms: str = SANDBOX_ORIGIN) -> int:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.smoke_desk", description=__doc__)
-    parser.add_argument("--allow-sandbox-writes", action="store_true", required=True)
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("--allow-sandbox-writes", action="store_true")
+    where.add_argument("--fake", action="store_true", help="use our own copy of the TMS")
     parser.add_argument("--url", type=deployed_origin, help="test this deployed service instead")
     options = parser.parse_args(argv)
+    if options.fake and options.url:
+        parser.error("--fake cannot be used with --url")
     loop = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     try:
-        return asyncio.run(main_async(options.url), loop_factory=loop)
+        return asyncio.run(main_async(options.url, fake=options.fake), loop_factory=loop)
     except ProbeStopped as stopped:
         print(f"Stopped: {stopped}")
         return 2

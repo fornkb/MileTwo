@@ -70,7 +70,13 @@ def wait_for(probe: Callable[[], bool], seconds: float) -> float | None:
     return None
 
 
-def public_checks(http: httpx.Client, report: Report, *, hooks_enabled: bool = False) -> None:
+def public_checks(
+    http: httpx.Client,
+    report: Report,
+    *,
+    hooks_enabled: bool = False,
+    without_secrets: bool = False,
+) -> None:
     health = http.get("/healthz")
     report.expect("GET /healthz", health.status_code == 200 and health.json() == {"status": "ok"})
     ready = http.get("/readyz")
@@ -88,6 +94,18 @@ def public_checks(http: httpx.Client, report: Report, *, hooks_enabled: bool = F
         reply = http.get(path)
         is_json = reply.headers["content-type"].startswith("application/json")
         report.expect(f"{path} is a JSON 404", reply.status_code == 404 and is_json)
+    for path in ("/api/session", "/api/desk/cases", "/api/desk/metrics", "/api/ops/sync"):
+        report.expect(f"{path} needs a session", http.get(path).status_code == 401)
+    link = http.get("/chat/not-a-real-link")
+    report.expect(
+        "a chat page tells no other site about its link",
+        link.status_code == 200 and link.headers.get("referrer-policy") == "no-referrer",
+    )
+    opened = http.get("/api/chat/not-a-real-link")
+    refusal = (opened.status_code, opened.json()["error"]["code"])
+    # The local container has no secrets on purpose, so there it cannot know any link.
+    expected = (503, "try_again") if without_secrets else (404, "unknown_chat")
+    report.expect("a wrong chat link opens nothing", refusal == expected, refusal)
     if not hooks_enabled:
         for body in (b'{"awb":"X","tms_api_key":"not-a-key"}', b"{not json"):
             reply = http.post("/api/eval/conversations", content=body)
@@ -101,7 +119,7 @@ def local_checks(report: Report) -> None:
         with httpx.Client(base_url=f"http://127.0.0.1:{APP_PORT}", timeout=5) as http:
             took = wait_for(lambda: status_of(http, "/readyz") == 200, 40)
             report.expect("fresh database migrates and becomes ready", took is not None, f"{took}s")
-            public_checks(http, report)
+            public_checks(http, report, without_secrets=True)
             memory_check(report)
             database_outage(http, report)
             graceful_stop(report)
