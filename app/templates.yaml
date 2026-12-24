@@ -579,6 +579,44 @@ slots:
   afternoon: {en: afternoon, hi-Latn: dopahar, hi: दोपहर, ta: மதியம்}
   evening: {en: evening, hi-Latn: shaam, hi: शाम, ta: மாலை}
 
+# Answers that a customer can tap. Whoever types a label instead must be understood the same way,
+# so a test reads every label with the rules. If it fails, change the label.
+buttons:
+  labels:
+    "yes": {en: "Yes", hi-Latn: "Haan", hi: "हाँ", ta: "ஆம்"}
+    "no": {en: "No", hi-Latn: "Nahi", hi: "नहीं", ta: "இல்லை"}
+    morning: {en: Morning, hi-Latn: Subah, hi: सुबह, ta: காலை}
+    afternoon: {en: Afternoon, hi-Latn: Dopahar, hi: दोपहर, ta: மதியம்}
+    evening: {en: Evening, hi-Latn: Shaam, hi: शाम, ta: மாலை}
+    pay_online:
+      en: Pay online
+      hi-Latn: Online payment karein
+      hi: ऑनलाइन भुगतान करें
+      ta: ஆன்லைன் கட்டணம்
+    fix_address:
+      en: Change address
+      hi-Latn: Address change karein
+      hi: पता बदलें
+      ta: முகவரியை மாற்றவும்
+    return_order:
+      en: Return the order
+      hi-Latn: Order wapas bhej dein
+      hi: ऑर्डर वापस भेज दें
+      ta: ஆர்டரை திருப்பி அனுப்புங்கள்
+    human:
+      en: Talk to a person
+      hi-Latn: Kisi insaan se baat karein
+      hi: किसी व्यक्ति से बात करें
+      ta: ஒருவரிடம் பேச வேண்டும்
+    stop: {en: STOP, hi-Latn: STOP, hi: STOP, ta: STOP}
+  # Monday first. The short Hindi names of "days" are also names of people, so alone before a
+  # date they are not understood.
+  weekdays:
+    en: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+    hi-Latn: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+    hi: [सोमवार, मंगलवार, बुधवार, गुरुवार, शुक्रवार, शनिवार, रविवार]
+    ta: [திங்கள், செவ்வாய், புதன், வியாழன், வெள்ளி, சனி, ஞாயிறு]
+
 # The name of each language, in the language of the reply.
 language_names:
   en: {en: English, hi-Latn: English, hi: अंग्रेज़ी, ta: ஆங்கிலம்}

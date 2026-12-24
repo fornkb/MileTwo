@@ -305,6 +305,42 @@ class TmsClient:
             retry_after=reply.retry_after,
         )
 
+    # --- The sandbox
+
+    async def create_sandbox_ndr(
+        self,
+        cred: Credential,
+        *,
+        reason_code: str,
+        language: str,
+        customer_name: str,
+        lane: Lane,
+        deadline: float | None = None,
+    ) -> NdrRow:
+        """One new synthetic parcel with a failed delivery. Only for the public demo.
+
+        One attempt, never repeated here. A lost reply may leave a parcel on the sandbox that
+        nobody uses, and a later call simply creates another one. That harms nobody.
+        """
+        if await self.reserve(cred, lane, deadline=deadline) is None:
+            raise TmsReadFailed(Failure.BUDGET)
+        body = {"reason_code": reason_code, "language": language, "customer_name": customer_name}
+        reply = await self._send(
+            cred,
+            "POST",
+            "/v1/sandbox/ndr",
+            partial(_model, NdrRow),
+            content=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+            deadline=deadline,
+            timeout=READ_TIMEOUT_SECONDS,
+        )
+        if isinstance(reply, _Answer):
+            return reply.value
+        raise TmsReadFailed(
+            reply.failure, status=reply.status, code=reply.code, retry_after=reply.retry_after
+        )
+
     # --- Shared
 
     async def _read[T](

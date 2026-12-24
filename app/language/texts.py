@@ -56,6 +56,15 @@ type _Days = Annotated[tuple[_Word, ...], Field(min_length=7, max_length=7)]
 type _Months = Annotated[tuple[_Word, ...], Field(min_length=12, max_length=12)]
 
 
+class Buttons(BaseModel):
+    """Answers to tap. Each label must also work when typed: tests/test_quick_replies.py."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    labels: dict[str, _Words]
+    weekdays: Annotated[dict[Language, _Days], AfterValidator(_every_language)]
+
+
 class Wording(BaseModel):
     """The whole file. A missing, unknown or unequal part is refused, so the app does not start."""
 
@@ -68,6 +77,7 @@ class Wording(BaseModel):
     days: Annotated[dict[Language, _Days], AfterValidator(_every_language)]
     months: Annotated[dict[Language, _Months], AfterValidator(_every_language)]
     slots: dict[Slot, _Words]
+    buttons: Buttons | None = None  # checked by _buttons, because our own file must have them
     language_names: Annotated[dict[Language, _Words], AfterValidator(_every_language)]
     list_and: _Words
 
@@ -91,7 +101,14 @@ def _load() -> Wording:
     return Wording.model_validate(yaml.safe_load(_FILE.read_text(encoding="utf-8")))
 
 
+def _buttons(wording: Wording) -> Buttons:
+    if wording.buttons is None:
+        raise ValueError("missing buttons")
+    return wording.buttons
+
+
 _WORDING = _load()
+_BUTTONS = _buttons(_WORDING)
 _TEXTS: Mapping[str, Mapping[Language, str]] = {
     **_WORDING.messages,
     **{key: dict.fromkeys(Language, line) for key, line in _WORDING.extra_lines.items()},
@@ -135,6 +152,16 @@ def say_date(day: date, language: Language) -> str:
 
 def say_slot(slot: Slot, language: Language) -> str:
     return _WORDING.slots[slot][language]
+
+
+def say_button(name: str, language: Language) -> str:
+    return _BUTTONS.labels[name][language]
+
+
+def say_button_day(day: date, language: Language) -> str:
+    """Like `say_date`, but with names of the week that we also understand when typed."""
+    names, months = _BUTTONS.weekdays[language], _WORDING.months[language]
+    return f"{names[day.weekday()]} {day.day} {months[day.month - 1]}"
 
 
 def say_languages(allowed: Sequence[Language], language: Language) -> str:
