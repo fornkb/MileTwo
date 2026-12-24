@@ -222,7 +222,7 @@ The database allows one successful write of each kind for a case. A second new a
 
 ### 50. When it is unclear which address counts, we ask (phase 4)
 
-"X is my old address", "not X but Y" or two addresses without a word between them have endless forms. `app/language/two_places.py` only notices such a message. Then nothing is taken and we ask for the new address. Simple corrections ("411045 nahi 411046") are still read. A larger reader that sorted them out was tried and dropped, because it added 500 lines that were hard to explain. Known limit: "mera office X me hai lekin Y" can still join two addresses in one line. The customer sees the address before it is saved.
+"X is my old address", "not X but Y" or two addresses without a word between them have endless forms. `app/language/two_places.py` only notices such a message. Then nothing is taken and we ask for the new address. Simple corrections ("411045 nahi 411046") are still read. A larger reader that sorted them out was tried and dropped, because it added 500 lines that were hard to explain. Two pincodes with a house number between them also count as unclear. Known limit: two house numbers with only one pincode stay in one line, because "Flat 302, 14 Station Road" is one address. The customer sees the address before it is saved.
 
 ### 51. What masking cannot see (phase 4)
 

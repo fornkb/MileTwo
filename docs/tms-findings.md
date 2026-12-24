@@ -110,7 +110,7 @@ New here: the TMS refuses a made-up key when we read a shipment with it. Until n
 
 ## Phase 4 judge check
 
-`smoke-eval` on 24 Dec 2026, about 11:18 IST, commit 574e3be, own throwaway tenant, real clock, AI off, app as a local process. 10 of 10 scenarios: booking with a correction, start again, STOP before and after a booking, errors 401 and 404, restart, address with a corrected pincode (`ADDRESS_UPDATED`), online payment (`PAYMENT_LINK_SENT`), return (`RTO_CONFIRMED`) and a check of the app log. Longest answers: start 0.45 s, booking 3.94 s, first answer after a restart 7.09 s. Later commits changed rules, masking and the promise guard, and this check was not repeated on them.
+`smoke-eval` on 24 Dec 2026, 12:25 IST, commit 8319100, own throwaway tenant, real clock, AI off, app as a local process. 10 of 10 scenarios: booking with a correction, start again, STOP before and after a booking, errors 401 and 404, restart, address with a corrected pincode (`ADDRESS_UPDATED`), online payment (`PAYMENT_LINK_SENT`), return (`RTO_CONFIRMED`) and a check of the app log. Longest answers: start 1.25 s, booking 0.81 s, first answer after a restart 6.99 s. An earlier run at 11:18 IST on 574e3be also passed 10 of 10, with 3.94 s as its longest booking.
 
 ## Unresolved
 
