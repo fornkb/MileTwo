@@ -218,7 +218,7 @@ def contradicts(payload: Payload, heard: Understood, received: datetime) -> bool
     In doubt the answer is yes. Then we ask again, which is better than a booking that was
     refused. "Tomorrow evening, not morning" repeats a booking for tomorrow evening.
     """
-    if heard.maybe_stop:
+    if heard.maybe_stop or heard.condition:
         return True
     same_wish = heard.want in _SAME_WISH.get(type(payload), ())
     other_wish = heard.want not in (None, Want.DISCOUNT) and not same_wish

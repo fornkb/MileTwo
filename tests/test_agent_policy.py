@@ -48,6 +48,7 @@ PLACE = AddressChange(line1="Flat 0", landmark="Test Temple", city="Testville", 
 PARTS = AddressParts(house="Flat 0", landmark="Test Temple", pincode="999001")
 KNOWN_PLACE = Draft(house="Flat 0", landmark="Test Temple", pincode="999001")
 RETURN = Return(reason="CUSTOMER REQUESTED RETURN")
+TUESDAY_EVENING = offer().payload
 
 
 def shown(payload: Payload) -> PendingOffer:
@@ -532,6 +533,16 @@ def test_what_changes_a_running_write(
     assert says_more(payload, other, MONDAY)
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["yes tomorrow after 11pm", "haan kal shaam, call kar lena", "yes Friday 22 Dec evening"],
+)
+def test_a_loose_end_during_a_booking_is_never_just_a_retry(text: str) -> None:
+    heard = understand(text)
+    assert contradicts(TUESDAY_EVENING, heard, MONDAY)
+    assert says_more(TUESDAY_EVENING, heard, MONDAY)
+
+
 def test_a_different_wish_during_an_address_write_is_answered_after_it() -> None:
     later = Understood(day=TOMORROW)
     assert not contradicts(PLACE, later, MONDAY)
@@ -576,8 +587,6 @@ def _all_questions() -> frozenset[str]:
 
 
 # --- A yes with something else in it
-
-TUESDAY_EVENING = offer().payload
 
 
 @pytest.mark.parametrize(

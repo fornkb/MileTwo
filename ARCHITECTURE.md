@@ -138,7 +138,7 @@ stateDiagram-v2
   UNCERTAIN --> SUCCEEDED: a fresh read shows this exact change
   UNCERTAIN --> IN_FLIGHT: a fresh read shows no change, same key and body
   IN_FLIGHT --> FAILED: definite refusal, never uncertain before
-  UNCERTAIN --> REVIEW: 10 worker passes or 30 minutes
+  UNCERTAIN --> REVIEW: 10 worker passes or 30 minutes, or 30 seconds if we may not send again
   PENDING --> REVIEW: the same limits, or a parcel that cannot take the change
   PENDING --> CANCELLED: STOP, change of mind, takeover, expiry or 30 minutes without a send
 ```

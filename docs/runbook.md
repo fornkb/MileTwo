@@ -32,7 +32,7 @@ Nothing here needs customer data. Run the queries against `DATABASE_URL`.
 
 | Question | Where to look |
 |---|---|
-| Is a write stuck? | `select state, action, count(*) from recovery.outbox group by 1, 2`. `UNCERTAIN` resolves by itself. `REVIEW` needs a person |
+| Is a write stuck? | `select state, action, count(*) from recovery.outbox group by 1, 2`. `UNCERTAIN` resolves by itself. `REVIEW` needs a person: check the parcel on the TMS and act there. It blocks a second booking, and no button lifts that yet |
 | What to do with `REVIEW` | Compare the parcel in the TMS with the confirmed offer. Never send the write again by hand. The row keeps blocking a second booking on purpose |
 | Did the TMS get every STOP? | `opt_out` rows that are not `SUCCEEDED`, and the event `opt_out_sync_alert`. The customer is already silent on our side |
 | Are new failures found in time? | `select completed_at, last_total, worst_lag_seconds, missed_targets, worst_pass_seconds from recovery.tms_scans` |

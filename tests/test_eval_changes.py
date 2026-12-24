@@ -72,6 +72,8 @@ async def test_a_double_yes_does_not_confirm_the_replacement_of_an_old_offer(
         ("nahi", "subah", ("2026-12-22", "morning")),
         ("nahi, parso subah", None, ("2026-12-23", "morning")),
         ("haan lekin subah", None, ("2026-12-22", "morning")),
+        ("haan kal shaam 7 baje ke baad", None, ("2026-12-22", "evening")),
+        ("haan kal shaam, call kar lena", None, ("2026-12-22", "evening")),
         ("nahi mat aana, thanks", "parso subah", ("2026-12-23", "morning")),
         ("don't cancel", None, ("2026-12-22", "evening")),
         ("no reply?", None, ("2026-12-22", "evening")),

@@ -120,7 +120,7 @@ Clear phrases in English, Hinglish, Hindi and Tamil are recognised by local rule
 
 ### 29. What counts as a yes (phase 3)
 
-Only a plain yes to the exact offer shown last, received after it was shown. "Haan, kal shaam" counts if it repeats the offer. A yes with any change is a new offer. A no withdraws the offer, so a later bare yes books nothing. The details stay as a draft, so "subah" after a no keeps the day.
+Only a plain yes to the exact offer shown last, received after it was shown. "Haan, kal shaam" counts if it repeats the offer. A yes with any change is a new offer. A no withdraws the offer, so a later bare yes books nothing. The details stay as a draft, so "subah" after a no keeps the day. A yes that holds more than the offer says is not plain: another year, a weekday that does not fit the date, an hour outside the slot, "after 6 pm", "but call me". Then the same offer is shown once more, and the second time a person helps (decision 61).
 
 "After it was shown" is strict. A review showed why: a double "haan" on an expired offer made us show a new time, and the second "haan", sent before anyone had seen that time, booked it. Comparing times was not enough, because an offer has its time before it is stored. Now every message counts how many others of its chat were still unanswered when it arrived, and it cannot confirm what those answers say. A yes that is sent while our reply is on its way through the network still counts. We cannot see that from here.
 
@@ -140,7 +140,7 @@ Queueing, the wait for a call slot, calls, checks and retries share one limit of
 
 ### 33. A change of mind takes back a booking that has not left (phase 3)
 
-After a 503 the write may still be waiting, for example because the TMS asked us to slow down. At first every later message joined it, so "nahi" sent the booking that the customer had just refused. Now a no, another time or another wish cancels the write under the same lock that every send needs. If the request may have left already, only the TMS can tell what is true. Then the write is marked: we read it back but never send it again. If nothing was booked, the chat goes on. If it was booked after all, we say so and the desk gets the change.
+After a 503 the write may still be waiting, for example because the TMS asked us to slow down. At first every later message joined it, so "nahi" sent the booking that the customer had just refused. Now a no, another time or another wish cancels the write under the same lock that every send needs. If the request may have left already, only the TMS can tell what is true. Then the write is marked: we read it back but never send it again. If it was booked after all, we say so and the desk gets the change. If no read shows it within 30 seconds, a person takes over and the write goes on blocking a second one. Until phase 5 the chat went on at that point and could book again. A read can be behind, so that could have become two bookings (decision 61).
 
 In doubt a message counts as a change. "Don't cancel" or "no reply?" shows the same offer again, and the customer confirms once more. That is better than a booking that was refused.
 
@@ -182,7 +182,7 @@ Gemini is asked first, then Groq, once each, with at most 6 seconds for both. If
 
 ### 41. Masking says no when it is unsure (phase 4)
 
-Known names, numbers and places of the parcel are replaced, then everything that looks like a phone, a code, a mail address, a link, an address or an introduced name. If a rest stays unclear, the message is not sent at all. Unfamiliar words alone are no reason to hold it back. Known gap: a name that we do not know, written in lower case or in Hindi or Tamil script without words such as "I am" around it, can still reach a provider. The free tier of Gemini may use inputs to improve Google's products.
+Known names, numbers and places of the parcel are replaced, then everything that looks like a phone, a code, a mail address, a link, an address or an introduced name. If a rest stays unclear, the message is not sent at all. Unfamiliar words alone are no reason to hold it back. Known gap: a name that we do not know, written in lower case or in Hindi or Tamil script without words such as "I am" around it, can still reach a provider. Since phase 5 a name is also hidden when it stands before those words ("... mera naam hai"), and so is a mail address on any host with spaces in it. The free tier of Gemini may use inputs to improve Google's products.
 
 ### 42. A doubtful STOP goes to a person (phase 4)
 
@@ -191,6 +191,8 @@ A STOP is stored for good, so it needs words that leave no doubt. A review of ou
 A doubtful STOP is handled at any time, also after a booking. If a write is still uncertain, it is not sent again.
 
 "STOP" with more behind it, such as "STOP kal shaam" or "STOP Flat 12 MG Road", was read as nothing or even as a part of the address. Now the automation ends, the open offer is withdrawn, and the reply says how to opt out for certain. "Stop delivery" is still a return, and "bus stop" is a place.
+
+A denied opt-out is none: "don't unsubscribe me" and "please don't stop messages" ask us to go on. What can be read both ways, such as "STOP mat karo", goes to a person.
 
 ### 43. A refusal counts from the moment it is stored (phase 4)
 
@@ -206,7 +208,7 @@ Once before we show the address, and again before the write if the answer is old
 
 ### 46. Nobody promises money (phase 4)
 
-Every text that is not from the customer passes the same check, also what a person at the desk types. It looks for discounts, refunds, cashback, free delivery and percentages in four languages. Only our own fixed refusals may name these words. A brand name that holds an offer is replaced by neutral words. The check is a list of words and patterns, so a new phrasing can get through. It also blocks a person who types "I can't give a discount".
+Every text that is not from the customer passes the same check, also what a person at the desk types. It looks for discounts, refunds, cashback, free delivery and percentages in four languages. Only our own fixed refusals may name these words. A brand name that holds an offer is replaced by neutral words. Since phase 5 it also stops "your order is free", "we deliver for free" and "we will return your payment", but not a free person, a free slot or a payment link. The check is a list of words and patterns, so a new phrasing can get through. It also blocks a person who types "I can't give a discount".
 
 ### 47. When we write first (phase 4)
 
@@ -270,3 +272,17 @@ A second review looked at the moments when the chat changes hands and found eigh
 - A booking was proven while a person had the chat, and that person gave it back. After that the automation stayed silent when the customer asked whether it was booked. Now it says the result.
 - A question that arrived while a booking was being sent was stored but never shown as open. Now the chat goes to a person after the booking.
 - A pause that began just after a yes hid that yes from the desk. Now the chat goes to a person, and the automation makes no new offer during a pause.
+
+### 61. What an outside audit changed (phase 5)
+
+An audit of phases 1 to 4, made in a separate session, showed cases that our own tests had missed. The owner chose five groups to fix now:
+
+- **STOP.** Clear opt-outs that we missed and denied ones that we stored as a STOP. No late answer follows the acknowledgement any more.
+- **A yes with something else in it** (decision 29).
+- **Doubtful bookings.** A write that may have reached the TMS was called failed after 30 seconds of unchanged reads, or after a later 4xx. Both only show that we do not see it. Now it ends with a person and stays locked. One read is still proof that nothing happened: it shows the customer's opt-out, and the TMS takes nothing after an opt-out (E9). A corrected address that is not ours is not overwritten either.
+- **Promises** (decision 46).
+- **Privacy** (decision 41), and phone numbers with dots, slashes or brackets in the remark of the courier.
+
+The price: a customer who changes their mind after an unclear failure waits for a person instead of booking again at once. The app has no button yet with which that person lifts the lock. They check the parcel on the TMS and act there.
+
+Known and not fixed yet: a changed message sent again with the same event ID, a "No" button of an older offer, drift checks that can hold up other background work, the languages of a brand, and opt-outs that only the TMS knows (decision 37).

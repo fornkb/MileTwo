@@ -72,6 +72,7 @@ def from_model(said: Classified, heard: Understood, shown_day: date | None) -> U
         deliver=intent is Intent.RESCHEDULE,
         never_came=said.says_courier_never_came or heard.never_came,
         odd_note=heard.odd_note,
+        condition=heard.condition,
         language=heard.language or _LANGUAGES[said.language],
     )
 
