@@ -19,6 +19,8 @@ services:
       - { key: PHONE_HASH_SECRET, sync: false }
       - { key: TENANT_HASH_SECRET, sync: false }
       - { key: DEMO_SESSION_SECRET, sync: false }
-      # Both are optional. Without the key nothing is read from the TMS.
+      # All optional. Without a key nothing is read from the TMS, or there is no demo.
       - { key: TMS_API_KEY, sync: false }
+      - { key: DEMO_TMS_API_KEY, sync: false }
+      - { key: STAFF_ACCESS, sync: false }
       - { key: WEBHOOK_SECRET, sync: false }

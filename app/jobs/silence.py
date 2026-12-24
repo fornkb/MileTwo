@@ -126,7 +126,9 @@ class SilenceJobs:
                 delivery_state="delivered",
                 now=now,
             )
-            await _plan(connection, HANDOVER, conversation, now, self._handover_after)
+            tenant = await load_tenant(connection, self._keyring, conversation.tenant_id)
+            after = tenant.hand_over_after or self._handover_after
+            await _plan(connection, HANDOVER, conversation, now, after)
             await finish_job(connection, job, "sent", now)
             await _note(connection, "reminder_sent", conversation, now)
 

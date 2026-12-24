@@ -20,6 +20,8 @@ from app.tms.origin import SANDBOX_ORIGIN, resolve_tms_origin
 _MIN_SECRET_LENGTH = 32
 _MIN_DISTINCT_CHARACTERS = 10
 _QUIET_HOURS = re.compile(r"off|([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d")
+_STAFF_NAME = re.compile(r"[a-z][a-z0-9\-]{1,29}")
+_MIN_STAFF_CODE_LENGTH = 24
 _FALLBACK_HOST = "api.groq.com"  # a masked message may go to no other address
 _REQUIRED_IN_PRODUCTION = (
     "app_encryption_key",
@@ -69,6 +71,10 @@ class Settings(BaseSettings):
     # TMS and judge hooks.
     tms_base_url: str = SANDBOX_ORIGIN
     tms_api_key: SecretStr | None = None
+    # A second sandbox key, only for the public demo. Without it there is no demo.
+    demo_tms_api_key: SecretStr | None = None
+    # Who may sign in to the desk: name:code,name:code. Empty means nobody.
+    staff_access: SecretStr | None = None
     eval_hooks_enabled: bool = False
     write_budget_seconds: Annotated[float, Field(gt=0, le=60)] = 15
     tms_full_sweep_minutes: Annotated[int, Field(ge=1)] = 60
@@ -107,6 +113,13 @@ class Settings(BaseSettings):
         return self.render_git_commit or self.app_revision
 
     @property
+    def staff_codes(self) -> dict[str, SecretStr]:
+        if self.staff_access is None:
+            return {}
+        pairs = (entry.partition(":") for entry in self.staff_access.get_secret_value().split(","))
+        return {name.strip(): SecretStr(code.strip()) for name, _, code in pairs}
+
+    @property
     def sqlalchemy_url(self) -> URL | None:
         if self.database_url is None:
             return None
@@ -139,6 +152,23 @@ class Settings(BaseSettings):
             raise ValueError("must be a random value of at least 32 characters")
         return value
 
+    @field_validator("staff_access")
+    @classmethod
+    def _staff_list(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        pairs = [entry.partition(":") for entry in value.get_secret_value().split(",")]
+        names, codes = [name.strip() for name, _, _ in pairs], [code.strip() for *_, code in pairs]
+        if not all(_STAFF_NAME.fullmatch(name) for name in names) or len(set(names)) < len(names):
+            raise ValueError("must be name:code,name:code with different lower-case names")
+        strong = (
+            len(c) >= _MIN_STAFF_CODE_LENGTH and len(set(c)) >= _MIN_DISTINCT_CHARACTERS
+            for c in codes
+        )
+        if not all(strong) or len(set(codes)) < len(codes):
+            raise ValueError("every code must be different, random and at least 24 characters")
+        return value
+
     @field_validator("quiet_hours")
     @classmethod
     def _quiet_hours_format(cls, value: str) -> str:
@@ -168,6 +198,8 @@ class Settings(BaseSettings):
             _ = self.sqlalchemy_url
         except ValueError as exc:
             raise ValueError(f"DATABASE_URL {exc}") from None
+        if self.demo_tms_api_key is not None and self.demo_tms_api_key == self.tms_api_key:
+            raise ValueError("DEMO_TMS_API_KEY must not be the key in TMS_API_KEY")
         if self.is_production:
             self._check_production_secrets()
             self._check_public_url()

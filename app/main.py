@@ -15,7 +15,17 @@ from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 
 from app.ai.types import Classifier
-from app.api import eval_hooks, health, tms_hook
+from app.api import (
+    chat,
+    demo,
+    desk,
+    desk_actions,
+    eval_hooks,
+    health,
+    ops,
+    session,
+    tms_hook,
+)
 from app.api.errors import handle_http_error, handle_validation_error
 from app.api.middleware import RequestBoundary
 from app.api.web import WebApp
@@ -128,6 +138,8 @@ def create_app(
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.include_router(health.router)
+    for console in (session, desk, desk_actions, chat, demo, ops):
+        app.include_router(console.router)
     if settings.webhook_secret is not None:
         app.include_router(tms_hook.router)
     if settings.eval_hooks_enabled:

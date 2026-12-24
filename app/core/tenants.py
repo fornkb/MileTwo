@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import SecretStr
 from sqlalchemy import delete, exists, select
@@ -53,6 +53,9 @@ class TenantContext:
     openers_enabled: bool
     expires_at: datetime | None
     credential: Credential
+    ai_enabled: bool = True
+    remind_after: timedelta | None = None  # None: the value from the environment
+    hand_over_after: timedelta | None = None
 
     def expired(self, now: datetime) -> bool:
         return self.expires_at is not None and self.expires_at <= now
@@ -93,28 +96,8 @@ class Tenants:
         tenant_id = self._keyring.tenant_id(api_key, source)
         now = self._clock.now()
         expires = now + EVAL_LIFETIME if source is Source.EVAL else None
-        sealed = self._keyring.seal(api_key.get_secret_value().encode(), _context(credential_id))
         async with short_transaction(self._engine) as connection:
-            await connection.execute(
-                insert(TmsCredential)
-                .values(
-                    id=credential_id,
-                    partition=partition,
-                    api_key=sealed,
-                    key_version=KEY_VERSION,
-                    created_at=now,
-                )
-                .on_conflict_do_nothing()
-            )
-            actual = await connection.scalar(
-                select(TmsCredential.partition)
-                .where(TmsCredential.id == credential_id)
-                .with_for_update(read=True, key_share=True)  # nobody may forget the key now
-            )
-            if actual is None:
-                raise TenantRefused("key_refused")  # another request learned that just now
-            if actual != partition:
-                raise TenantRefused("key_in_other_partition")
+            await self._keep_key(connection, api_key, partition)
             await connection.execute(
                 insert(Tenant)
                 .values(
@@ -136,6 +119,53 @@ class Tenants:
                 )
             )
             return await load_tenant(connection, self._keyring, tenant_id)
+
+    async def add_visitor(
+        self, connection: AsyncConnection, api_key: SecretStr, *, expires_at: datetime
+    ) -> UUID:
+        """An own demo tenant for one visitor. All visitors share one key and its call budget."""
+        await self._keep_key(connection, api_key, "house")
+        tenant_id = uuid4()
+        await connection.execute(
+            insert(Tenant).values(
+                id=tenant_id,
+                credential_id=self._keyring.credential_id(api_key),
+                partition="house",
+                source=Source.DEMO,
+                mode="autonomous",
+                identity_policy="shipment",
+                openers_enabled=True,
+                created_at=self._clock.now(),
+                expires_at=expires_at,
+            )
+        )
+        return tenant_id
+
+    async def _keep_key(
+        self, connection: AsyncConnection, api_key: SecretStr, partition: str
+    ) -> None:
+        credential_id = self._keyring.credential_id(api_key)
+        sealed = self._keyring.seal(api_key.get_secret_value().encode(), _context(credential_id))
+        await connection.execute(
+            insert(TmsCredential)
+            .values(
+                id=credential_id,
+                partition=partition,
+                api_key=sealed,
+                key_version=KEY_VERSION,
+                created_at=self._clock.now(),
+            )
+            .on_conflict_do_nothing()
+        )
+        actual = await connection.scalar(
+            select(TmsCredential.partition)
+            .where(TmsCredential.id == credential_id)
+            .with_for_update(read=True, key_share=True)  # nobody may forget the key now
+        )
+        if actual is None:
+            raise TenantRefused("key_refused")  # another request learned that just now
+        if actual != partition:
+            raise TenantRefused("key_in_other_partition")
 
     async def forget_refused(self, tenant: TenantContext) -> None:
         """The TMS refused this key. Do not keep it, unless parcels already depend on it."""
@@ -185,6 +215,9 @@ async def load_tenant(
         openers_enabled=row.openers_enabled,
         expires_at=row.expires_at,
         credential=Credential(row.credential_id, SecretStr(key)),
+        ai_enabled=row.ai_enabled,
+        remind_after=_minutes(row.remind_after_minutes),
+        hand_over_after=_minutes(row.hand_over_after_minutes),
     )
 
 
@@ -201,6 +234,10 @@ async def load_brand_policy(
     if row is None:
         return BrandPolicy()
     return BrandPolicy(tuple(row.languages), tuple(row.actions), row.tone)
+
+
+def _minutes(value: int | None) -> timedelta | None:
+    return None if value is None else timedelta(minutes=value)
 
 
 def _context(credential_id: UUID) -> str:

@@ -35,6 +35,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -111,7 +112,14 @@ class Tenant(Base):
             ["credential_id", "partition"],
             [f"{SCHEMA}.tms_credentials.id", f"{SCHEMA}.tms_credentials.partition"],
         ),
-        UniqueConstraint("credential_id", "source"),
+        # Every demo visitor has an own tenant, so nothing of another visitor can be reached.
+        Index(
+            "uq_tenants_one_per_source",
+            "credential_id",
+            "source",
+            unique=True,
+            postgresql_where=text("source <> 'demo'"),
+        ),
         UniqueConstraint("id", "source"),
         UniqueConstraint("id", "credential_id"),
         _one_of("source", "pilot", "demo", "eval"),
@@ -125,9 +133,11 @@ class Tenant(Base):
             name="identity_policy_follows_source",
         ),
         CheckConstraint(
-            "source <> 'eval' OR (mode = 'autonomous' AND NOT openers_enabled)",
+            "source <> 'eval' OR (mode = 'autonomous' AND NOT openers_enabled AND ai_enabled)",
             name="eval_is_autonomous",
         ),
+        CheckConstraint("remind_after_minutes > 0", name="remind_after_minutes_positive"),
+        CheckConstraint("hand_over_after_minutes > 0", name="hand_over_after_minutes_positive"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -137,6 +147,10 @@ class Tenant(Base):
     mode: Mapped[str] = mapped_column(String(16))
     identity_policy: Mapped[str] = mapped_column(String(16))
     openers_enabled: Mapped[bool] = mapped_column(Boolean)
+    ai_enabled: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    # None means the value from the environment.
+    remind_after_minutes: Mapped[int | None] = mapped_column(Integer)
+    hand_over_after_minutes: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime]
     expires_at: Mapped[datetime | None]
 
@@ -205,7 +219,6 @@ class Shipment(Base):
     # Set only when they prove who the customer is. See app/safety/suppression.py.
     customer_subject: Mapped[str | None] = mapped_column(Digest)
     phone_subject: Mapped[str | None] = mapped_column(Digest)
-    demo_session_id: Mapped[UUID | None]
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
 
@@ -287,7 +300,6 @@ class Conversation(Base):
     shipment_id: Mapped[UUID]
     case_id: Mapped[UUID]
     source: Mapped[str] = mapped_column(String(8))
-    demo_session_id: Mapped[UUID | None]
     chat_token_hash: Mapped[str | None] = mapped_column(Digest)
     state: Mapped[str] = mapped_column(String(24))
     owner: Mapped[str] = mapped_column(String(8))
@@ -410,6 +422,9 @@ class Proposal(Base):
         CheckConstraint(
             "status <> 'CONFIRMED' OR confirmed_turn > shown_turn", name="confirmed_after_shown"
         ),
+        CheckConstraint(
+            "agreed_turn IS NULL OR agreed_turn > shown_turn", name="agreed_after_shown"
+        ),
         Index(
             "uq_proposals_one_pending",
             "conversation_id",
@@ -430,6 +445,8 @@ class Proposal(Base):
     shown_turn: Mapped[int] = mapped_column(Integer)
     shown_message_id: Mapped[UUID]
     status: Mapped[str] = mapped_column(String(16))
+    # The customer's yes to an offer that a person made. Only then may that person execute it.
+    agreed_turn: Mapped[int | None] = mapped_column(Integer)
     confirmed_turn: Mapped[int | None] = mapped_column(Integer)
     confirmed_by: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime]
@@ -649,9 +666,15 @@ class Event(Base):
         ),
         Index(None, "tenant_id", "shipment_id", "id"),
         Index(None, "conversation_id", "id"),
+        Index("ix_events_tenant_id_tx_id", "tenant_id", "tx", "id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    # Ids are given out before the commit, so a reader could miss a lower one that commits
+    # later. With the transaction number app/console/changes.py reads in a safe order.
+    tx: Mapped[int] = mapped_column(
+        BigInteger, server_default=text("(pg_current_xact_id()::text)::bigint")
+    )
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.tenants.id"))
     shipment_id: Mapped[UUID | None]
     case_id: Mapped[UUID | None]
@@ -689,6 +712,50 @@ class TurnUsage(Base):
     latency_ms: Mapped[int] = mapped_column(Integer)
     error_category: Mapped[str | None] = mapped_column(String(32))
     at: Mapped[datetime]
+
+
+# --- The desk
+
+
+class DeskSession(Base):
+    """A signed-in browser. The cookie holds a random token, we keep its digest."""
+
+    __tablename__ = "desk_sessions"
+    __table_args__ = (_one_of("kind", "demo", "staff"), UniqueConstraint("token_digest"))
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    # The only tenant that this session may change.
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.tenants.id"))
+    operator: Mapped[str] = mapped_column(String(40))
+    token_digest: Mapped[str] = mapped_column(Digest)
+    created_at: Mapped[datetime]
+    expires_at: Mapped[datetime]
+    ended_at: Mapped[datetime | None]
+
+
+class SyncRun(Base):
+    """One press on Sync now. Others join it while it runs."""
+
+    __tablename__ = "sync_runs"
+    __table_args__ = (
+        Index(None, "tenant_id", "requested_at"),
+        Index(
+            "uq_sync_runs_one_open",
+            "tenant_id",
+            unique=True,
+            postgresql_where=text("finished_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.tenants.id"))
+    requested_by: Mapped[str] = mapped_column(String(80))
+    requested_at: Mapped[datetime]
+    total: Mapped[int | None] = mapped_column(Integer)
+    done: Mapped[int] = mapped_column(Integer)
+    failed: Mapped[int] = mapped_column(Integer)
+    finished_at: Mapped[datetime | None]
 
 
 # --- TMS call budget and reading

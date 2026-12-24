@@ -19,10 +19,14 @@ from app.agent.store import ChatStore
 from app.agent.wording import outcome_text, reminder_text
 from app.ai.classifier import FreeClassifier, build_classifier
 from app.ai.types import Classifier
+from app.api.limits import RecentCalls
 from app.clock import Clock
 from app.config import Settings
+from app.console.access import Access
+from app.console.demo import DEMO_CASE, DemoCases
+from app.console.sync import DEMO_SYNC, Syncs
 from app.core.tenants import Source, TenantContext, Tenants
-from app.crypto import Keyring
+from app.crypto import Keyring, SessionKeys
 from app.db.engine import short_transaction
 from app.db.lease import LeaseToken
 from app.db.models import TurnUsage
@@ -60,6 +64,10 @@ class Services:
     jobs: JobRunner
     agent: Orchestrator
     desk: Desk
+    access: Access | None  # None without DEMO_SESSION_SECRET
+    demo: DemoCases
+    syncs: Syncs
+    staff_attempts: RecentCalls
     started_at: datetime
     pilot: TenantContext | None = None
     ai_use_known: bool = False
@@ -83,7 +91,7 @@ class Services:
         )
         http = build_http(origin, transport=transport)
         client = TmsClient(http, TmsLimiter(engine, clock), clock)
-        house = [settings.tms_api_key] if settings.tms_api_key is not None else []
+        house = [key for key in (settings.tms_api_key, settings.demo_tms_api_key) if key]
         tenants = Tenants(engine, keyring, clock, house_keys=house)
         pincodes = Pincodes(engine, client, keyring, clock)
         dispatcher = Dispatcher(
@@ -115,6 +123,15 @@ class Services:
             ai_enabled=model is not None,
         )
         evidence = EvidenceCheck(engine, client, tenants, keyring, clock)
+        scanner = Scanner(
+            engine,
+            client,
+            keyring,
+            clock,
+            full_sweep_every=timedelta(minutes=settings.tms_full_sweep_minutes),
+        )
+        demo = DemoCases(engine, client, tenants, keyring, clock)
+        syncs = Syncs(engine, scanner, hints, clock)
         return cls(
             settings=settings,
             engine=engine,
@@ -126,13 +143,7 @@ class Services:
             tenants=tenants,
             dispatcher=dispatcher,
             reconciler=Reconciler(engine, client, tenants, keyring, clock, dispatcher),
-            scanner=Scanner(
-                engine,
-                client,
-                keyring,
-                clock,
-                full_sweep_every=timedelta(minutes=settings.tms_full_sweep_minutes),
-            ),
+            scanner=scanner,
             hints=hints,
             pincodes=pincodes,
             classifier=model,
@@ -145,6 +156,8 @@ class Services:
                     "verify_failure": evidence.verify,
                     REMINDER: silence.remind,
                     HANDOVER: silence.hand_over,
+                    DEMO_CASE: demo.create,
+                    DEMO_SYNC: syncs.refresh_demo,
                 },
                 repeatable={REREAD},
             ),
@@ -162,6 +175,19 @@ class Services:
                 budget_seconds=settings.write_budget_seconds,
             ),
             desk=Desk(engine, keyring, clock),
+            access=Access(
+                engine,
+                clock,
+                tenants,
+                SessionKeys(settings.demo_session_secret),
+                demo_key=settings.demo_tms_api_key,
+                staff=settings.staff_codes,
+            )
+            if settings.demo_session_secret is not None
+            else None,
+            demo=demo,
+            syncs=syncs,
+            staff_attempts=RecentCalls(clock, limit=5, seconds=60),
         )
 
     async def pilot_tenant(self) -> TenantContext | None:

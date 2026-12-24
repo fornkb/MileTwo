@@ -44,6 +44,7 @@ def secret_settings(**extra: Any) -> dict[str, Any]:
         "phone_hash_secret": "test-phone-secret-abcdefghijklmnop",
         "tenant_hash_secret": "test-tenant-secret-abcdefghijklmno",
         "webhook_secret": "test-webhook-secret-abcdefghijklmn",
+        "demo_session_secret": "test-session-secret-abcdefghijklmn",
         **extra,
     }
 

@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 from typing import Any, Self
 from uuid import UUID
 
@@ -110,6 +111,33 @@ class Keyring:
     def idempotency_key(self, tenant_id: UUID, ndr_id: str, action: str, revision: int) -> str:
         parts = (str(tenant_id), ndr_id, action, str(revision))
         return "w1-" + _hmac(self._payloads, "idempotency", *parts).hex()
+
+
+class SessionKeys:
+    """Digests for what a browser holds. The tokens are random and never stored."""
+
+    def __init__(self, secret: SecretStr) -> None:
+        self._secret = secret.get_secret_value().encode()
+
+    @staticmethod
+    def new_token() -> str:
+        return secrets.token_urlsafe(32)
+
+    def session_digest(self, token: str) -> str:
+        return _hmac(self._secret, "desk-session", token).hex()
+
+    def chat_digest(self, token: str) -> str:
+        return _hmac(self._secret, "customer-chat", token).hex()
+
+    def csrf_token(self, session_id: UUID) -> str:
+        return _hmac(self._secret, "csrf", str(session_id)).hex()
+
+    def same_code(self, given: str, expected: SecretStr) -> bool:
+        """Compares digests, so neither the length nor a common start can be measured."""
+        one = _hmac(self._secret, "staff-code", given)
+        return hmac.compare_digest(
+            one, _hmac(self._secret, "staff-code", expected.get_secret_value())
+        )
 
 
 def _derive(master: bytes, purpose: str) -> bytes:

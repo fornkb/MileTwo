@@ -218,7 +218,8 @@ class Openings:
             return OpenedChat(conversation_id, [])
         await speak(connection, self._keyring, conversation, kind, template, Said(text, text), now)
         if state is State.OPENED:
-            await opener_delivered(connection, conversation, now, remind_after=self._remind_after)
+            after = tenant.remind_after or self._remind_after
+            await opener_delivered(connection, conversation, now, remind_after=after)
         return OpenedChat(conversation_id, [text])
 
 
