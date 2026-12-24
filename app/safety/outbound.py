@@ -134,16 +134,31 @@ _SPOKEN_CONTACT = re.compile(
     rf"\s?{_AT}\s?(?:(?P<mail>{_MAIL_HOSTS})|{_PAY_HOSTS})\b(?:\s?(?:\.|\bdot\b)\s?[a-z]{{2,3}}\b)*",
     re.IGNORECASE,
 )
-_TLD = "com|in|net|org|co|io|app|ly|gl|link|shop|store|info|xyz|site|online|biz"
-_BRACKETED = re.compile(r"\s*[(\[{<]\s*(dot|at)\s*[)\]}>]\s*", re.IGNORECASE)
+_BRACKETED = re.compile(r"\s*[(\[{<]\s*(dot|at|slash|[.,/]|डॉट|டாட்)\s*[)\]}>]\s*", re.IGNORECASE)
 _WEB = re.compile(r"h(?:tt|xx)ps?\s?:\s?/\s?/\s?\S+", re.IGNORECASE)
 _LINKS = re.compile(
-    r"www\s?\.\s?\S+(?:\s?\.\s?(?:com|in|net|org|co)\b)*"
-    rf"|{_NOT_BEFORE}[\w\-]+(?:\.[\w\-]+)*\.(?:{_TLD})(?:/\S*)?{_NOT_AFTER}"
-    r"|[\w\-.]+\.[a-z]{2,}/\S+"
-    rf"|{_NOT_BEFORE}[\w\-]+ dot (?:com|in|net|org|co)(?: dot in)?{_NOT_AFTER}",
+    r"www\s?\.\s?\S+(?:\s?\.\s?(?:com|in|net|org|co)\b)*|[\w\-.]+\.[a-z]{2,}/\S+", re.IGNORECASE
+)
+# Endings that mean only a link, and endings that are words too: "kal aana.In the evening".
+_TOPS = "com|net|org|ly|gl|gd|xyz|io|biz|कॉम|காம்"
+_WORD_TOPS = "in|co|app|link|shop|store|info|site|online|इन|இன்"
+_PATH_TOPS = "me|to|be|us|live|page|club|pro|cc|tv"  # a link only if a path follows
+_LABEL = rf"{_ALNUM}[\w\-{_MARKS}]*"
+_DOT = r"(?:\s?\.\s?|\s(?:dot|डॉट|டாட்)\s)"
+_SITE = re.compile(
+    rf"{_NOT_BEFORE}(?P<labels>{_LABEL}(?:{_DOT}{_LABEL})*)(?P<dot>\s?,\s?|{_DOT}|\sdot)"
+    rf"(?P<top>{_TOPS}|{_WORD_TOPS}|{_PATH_TOPS}){_NOT_AFTER}"
+    r"(?P<path>(?:\s?/(?:\s?[^\s/]+)?|\s(?:slash|स्लैश|ஸ்லாஷ்)(?:\s[^\s/]+)?|[?#:][^\s/]+)*)",
     re.IGNORECASE,
 )
+_FIRST_LABEL = re.compile(rf"({_LABEL})(?:\s\.\s?|\.\s)")
+_GOES_ON = re.compile(  # after "in": an ordinary sentence, not a link
+    r"\s(?:the|a|an|my|our|your|this|that|early|late|evening|morning|afternoon|night|noon|case|"
+    r"front|some|any|\d+)\b",
+    re.IGNORECASE,
+)
+_HANDLE = re.compile(rf"@_*{_LETTER}\S*")
+_UNDERSCORED = re.compile(rf"{_NOT_BEFORE}_*{_ALNUM}+(?:[._\-]+{_ALNUM}+)+_*")
 _PLUS_CODE = re.compile(r"\b[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{2,3}\b", re.IGNORECASE)
 _HOUSE = re.compile(
     rf"{_NOT_BEFORE}(?:[a-z][-/]?\d{{1,4}}[a-z]?|\d{{1,4}}[-/]?[a-jl-wyz]|[a-z]{{2}}[-/]?\d{{1,4}}[a-z]?)"
@@ -152,20 +167,6 @@ _HOUSE = re.compile(
 )
 _CODE = re.compile(rf"{_NOT_BEFORE}{_ALNUM}+(?:[-_/]{_ALNUM}+)+{_NOT_AFTER}")
 _MIXED = re.compile(rf"(?={_LETTER}*\d)(?=\d*{_LETTER}){_ALNUM}+")
-
-_NUMBER_WORDS = (
-    "zero|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|"
-    "eighty|ninety|double|triple|shunya|ek|do|teen|tin|char|chaar|paanch|panch|chhe|chhah|cheh|che|"
-    "saat|sat|aath|ath|nau|शून्य|जीरो|एक|दो|तीन|चार|पांच|पाँच|छह|छः|छ|सात|आठ|नौ|डबल|"
-    "onnu|rendu|moonu|munu|naalu|nalu|anju|aaru|aru|ezhu|elu|ettu|ombathu|onbathu|onbadhu|poojyam|"
-    "பூஜ்யம்|ஜீரோ|ஒன்று|ஒன்னு|ஒண்ணு|இரண்டு|ரெண்டு|மூன்று|மூணு|நான்கு|நாலு|ஐந்து|அஞ்சு|ஆறு|ஏழு|"
-    "எட்டு|ஒன்பது|டபுள்"
-)
-_NUMBER_WORD = re.compile(rf"(?:{_NUMBER_WORDS})", re.IGNORECASE)
-_SAID_NUMBER = re.compile(
-    rf"{_NOT_BEFORE}(?:{_NUMBER_WORDS}|\d+)(?:[\W_]{{1,3}}(?:{_NUMBER_WORDS}|\d+)){{3,}}{_NOT_AFTER}",
-    re.IGNORECASE,
-)
 
 _RUN = re.compile(rf"\d+(?!{_LETTER})(?:[\W_]{{1,4}}\d+(?!{_LETTER}))*")
 _DATE = (
@@ -202,13 +203,15 @@ def _mask_codes(text: str) -> str:
     text = _AT_TIME.sub(" at ", text)
     text = _WRITTEN_CONTACT.sub(_written_contact, text)
     text = _SPOKEN_CONTACT.sub(_spoken_contact, text)
-    text = re.sub(rf"@{_LETTER}\S*", _tag("NAME"), text)
+    text = _HANDLE.sub(_tag("NAME"), text)
     text = _LINKS.sub(_tag("LINK"), text)
+    text = _SITE.sub(_site, text)
     text = _PLUS_CODE.sub(_tag("ADDRESS"), text)
     text = _CODE.sub(_code, text)
+    text = _UNDERSCORED.sub(_underscored, text)
     text = _HOUSE.sub(_house, text)
     text = _MIXED.sub(_mixed, text)
-    text = _SAID_NUMBER.sub(_said_number, text)
+    text = _mask_said_numbers(text)
     return _RUN.sub(_number_run, text)
 
 
@@ -228,6 +231,42 @@ def _spoken_contact(found: re.Match[str]) -> str:
     if word and not word.endswith((":", "]")) and not _is_ordinary(word.strip(".,:;-!?\n")):
         raise _Refused("contact_unclear")
     return _tag("EMAIL" if found["mail"] else "ID")
+
+
+def _site(found: re.Match[str]) -> str:
+    """ "track . example . in / x" is a link. "kal aana.In the evening" and "haan,kal" are not."""
+    labels, dot, top, path = found["labels"], found["dot"], found["top"], found["path"]
+    kept = 0
+    # "kal aana . example . com": plain words before a dot with a space are a sentence.
+    while (first := _FIRST_LABEL.match(labels, kept)) and _is_plain(first[1]):
+        kept = first.end()
+    plain = all(_is_plain(label) for label in re.split(r"[\s.]+", labels[kept:]))
+    sure = re.fullmatch(_TOPS, top, re.IGNORECASE) is not None
+    has_path = re.search(r"/\s?[^\s/]|\s\w", path) is not None
+    if "," in dot:
+        is_link = not plain and (sure or has_path)
+    elif sure or has_path or dot.strip() != ".":
+        is_link = True
+    elif re.fullmatch(_PATH_TOPS, top, re.IGNORECASE):
+        is_link = False
+    else:
+        loose = dot != "." or top[0].isupper()
+        goes_on = _GOES_ON.match(found.string, found.end()) is not None
+        is_word = plain and top.casefold() not in ("in", "co")  # "kal aana.shop band hai"
+        is_link = not (is_word or (plain and (loose or goes_on)) or (loose and goes_on))
+    if is_link:
+        return labels[:kept] + _tag("LINK")
+    return _SITE.sub(_site, labels) + found[0][len(labels) :]  # one may stand further left
+
+
+def _is_plain(word: str) -> bool:
+    return word.isdigit() or _is_ordinary(word)
+
+
+def _underscored(found: re.Match[str]) -> str:
+    """ "gurpreet_official" is an account. "98123_45678" is a number, for a later step."""
+    is_name = "_" in found[0].strip("_") and re.search(_LETTER, found[0])
+    return _tag("NAME") if is_name else found[0]
 
 
 def _parts(token: str) -> tuple[str, str, str]:
@@ -276,14 +315,6 @@ def _mixed(found: re.Match[str]) -> str:
     ):
         return f"{before} {digits} {after}".strip()  # "9812345678ko"
     return _tag("ID")
-
-
-def _said_number(found: re.Match[str]) -> str:
-    items = re.findall(rf"{_ALNUM}+", found[0])
-    if all(item.isdigit() for item in items):
-        return found[0]  # digits only: the next step is more exact
-    digits = sum(len(item) if item.isdigit() else 1 for item in items)
-    return _tag(_type_of(digits))
 
 
 def _type_of(digits: int) -> Label:
@@ -724,6 +755,349 @@ def _is_ordinary(word: str) -> bool:
     return False
 
 
+# --- Step 4b: numbers that are written as words
+#
+# One word says little ("do" is "two" and "give"), so single words and "do teen" stay. A row of
+# them is a phone number, a pincode or a code, and it is hidden as a whole.
+
+# From 0 up, one entry per number, with its other spellings after a "/". A spelling that only
+# sounds the same ("gyaarah", "bayees") needs no entry.
+_COUNTED: Final = (
+    # English
+    "zero/ziro one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen/eighten nineteen",
+    # Hinglish
+    "shunya/sunya/jeero ek/aik do teen/tin/theen char/chaar paanch/panch chhe/che/cheh/chah/chhah/"
+    "chha/chhai saat/sat aath/ath/aat nau/nao das/dus/dass gyarah/gyara/igyarah barah/bara/baara/"
+    "baarah terah/tera chaudah/chauda/chodah pandrah/pandra/pandhrah/pandarah solah/sola/saulah "
+    "satrah/satra/satarah/sattarah atharah/athara/athra unnis/unees/unnees "
+    "bees/bis/bish ikkis/ikkees/ikees/ekkis bais/baees/baais/bayis teis/teyis/tevis/tehis "
+    "chaubis/chobis/chaubees pachchis/pachis/pachees/pachhis chhabbis/chabbis/chabis "
+    "sattais/satais/sattayis/sattaees atthais/athais/atthaees untis/unatis/untees "
+    "tis/tees/teess ikattis/iktis/ektis/ikatis battis/batis/battees taintis/tetis/tentis/teintis "
+    "chauntis/chautis/chontis paintis/paitis/pentis/peintis/pantis chhattis/chattis/chatis "
+    "saintis/saitis/sentis/seintis adtis/artis/adatis/arhtis/athtis untalis/unchalis/unatalis "
+    "chalis/chaalis/chalees iktalis/ikatalis/ektalis bayalis/byalis/biyalis "
+    "taintalis/tetalis/tentalis/tirtalis/teintalis chauvalis/chavalis/chawalis/chowalis/chauwalis "
+    "paintalis/pentalis/paitalis/peintalis chhiyalis/chiyalis/chhialis "
+    "saintalis/sentalis/saitalis/seintalis adtalis/artalis/adatalis/arhtalis "
+    "unchas/unachas/unanchas pachas/pachaas ikyavan/ikavan/ikkavan/ekyavan/ikyaban/ekavan "
+    "bavan/bawan/baavan tirpan/tirepan/trepan/tripan chauvan/chavan/chawan/chowan/chauwan "
+    "pachpan/pachapan chhappan/chappan/chapan sattavan/satavan/satawan/santavan "
+    "atthavan/athavan/athawan unsath/unasath/unsat "
+    "saath/sath iksath/ikasath/eksath/iksat basath/baasath/basat tirsath/tiresath/tresath/tirsat "
+    "chaunsath/chausath/chonsath/chausat painsath/paisath/pensath/peinsath "
+    "chhiyasath/chiyasath/chhasath/chiyasat sadsath/sarsath/sarhsath/satsath adsath/arsath/arhsath "
+    "unhattar/unahattar/unattar "
+    "sattar/satar ikhattar/ikahattar/ekhattar/ikattar bahattar/behattar/bahtar tihattar/tehattar "
+    "chauhattar/chohattar pachhattar/pachahattar/pichattar/pachettar "
+    "chhihattar/chihattar/chhiyattar/chiyattar satattar/satahattar/sathattar "
+    "athattar/athahattar/athhattar unasi/unyasi/unnasi "
+    "assi/asi/assee ikyasi/ikasi/ikkasi/ekyasi bayasi/byasi/biyasi tirasi/terasi chaurasi/chorasi "
+    "pachasi/pichasi chhiyasi/chiyasi/chhiasi sattasi/satasi atthasi/athasi navasi/nawasi/nauasi "
+    "nabbe/nabe/navve/nubbe ikyanve/ikyanave/ikyanbe/ikanve/ekyanve banve/banave/banbe/bayanve/"
+    "banwe tiranve/tiranave/tiranbe/teranve chauranve/chauranave/chauranbe/choranve "
+    "pachanve/pachanave/pachanbe/pichanve/pichanbe/panchanve/panchanbe "
+    "chhiyanve/chhiyanave/chhiyanbe/chhianve/chianve sattanve/sattanave/sattanbe/santanve "
+    "atthanve/atthanave/atthanbe/anthanve ninyanve/ninyanave/ninyanbe/ninanve/ninnanve/nineanve",
+    # Hindi
+    "शून्य/जीरो एक दो तीन चार पांच/पाच छह/छः/छ/छे/छै सात आठ नौ दस ग्यारह/ग्यारा/इग्यारह बारह/बारा "
+    "तेरह/तेरा चौदह/चौदा पंद्रह/पन्द्रह/पंद्रा/पन्द्रा/पंदरह सोलह/सोला सत्रह/सतरह/सत्तरह/सत्रा "
+    "अठारह/अट्ठारह/अठारा उन्नीस/उनीस/उन्निस "
+    "बीस इक्कीस/इकीस/इक्किस बाईस/बाइस तेईस/तेइस चौबीस/चौबिस पच्चीस/पचीस/पच्चिस "
+    "छब्बीस/छबीस/छब्बिस सत्ताईस/सत्ताइस/सताईस/सताइस अट्ठाईस/अट्ठाइस/अठ्ठाईस/अठाईस/अठाइस "
+    "उनतीस/उन्तीस/उनत्तीस "
+    "तीस इकतीस/इकत्तीस/इक्तीस बत्तीस/बतीस तैंतीस/तेंतीस/तैतीस/तेतीस चौंतीस/चौतीस पैंतीस/पैतीस "
+    "छत्तीस/छतीस सैंतीस/सैतीस अड़तीस उनतालीस/उन्तालीस/उनचालीस "
+    "चालीस/चालिस इकतालीस/इकतालिस बयालीस/ब्यालीस/बियालीस/बयालिस "
+    "तैंतालीस/तेंतालीस/तैतालीस/तेतालीस/तिरतालीस चौवालीस/चवालीस/चौंवालीस/चव्वालीस "
+    "पैंतालीस/पैतालीस/पैंतालिस छियालीस/छयालीस/छ्यालीस/छियालिस सैंतालीस/सैतालीस/सैंतालिस "
+    "अड़तालीस/अड़तालिस उनचास/उन्चास/उनंचास "
+    "पचास इक्यावन/इकावन/इक्यावान बावन तिरपन/तिरेपन/त्रेपन चौवन/चव्वन/चौअन पचपन छप्पन "
+    "सत्तावन/सतावन अट्ठावन/अठ्ठावन/अठावन उनसठ/उन्सठ "
+    "साठ इकसठ बासठ तिरसठ/तिरेसठ/त्रेसठ चौंसठ/चौसठ पैंसठ/पैसठ छियासठ/छयासठ/छाछठ सड़सठ/सरसठ "
+    "अड़सठ उनहत्तर/उन्हत्तर/उनहतर "
+    "सत्तर/सतर इकहत्तर/इकहतर/इखत्तर बहत्तर/बहतर तिहत्तर/तिहतर चौहत्तर/चौहतर "
+    "पचहत्तर/पिचहत्तर/पिछत्तर/पछत्तर/पचहतर छिहत्तर/छियत्तर/छिहतर सतहत्तर/सतत्तर/सतहतर "
+    "अठहत्तर/अट्ठहत्तर/अठत्तर/अठहतर उनासी/उन्यासी/उन्नासी/उनयासी "
+    "अस्सी/असी इक्यासी/इकासी बयासी/ब्यासी/बियासी तिरासी/तेरासी चौरासी पचासी/पिचासी/पच्चासी "
+    "छियासी/छयासी सत्तासी/सतासी अट्ठासी/अठ्ठासी/अठासी नवासी/नौवासी "
+    "नब्बे/नब्बै/नव्वे इक्यानवे/इक्यानबे/इकानवे बानवे/बानबे/बयानवे तिरानवे/तिरानबे "
+    "चौरानवे/चौरानबे पचानवे/पचानबे/पंचानवे/पंचानबे/पिचानवे/पिच्यानवे छियानवे/छियानबे/छयानवे "
+    "सत्तानवे/सत्तानबे/सतानवे/संतानवे अट्ठानवे/अट्ठानबे/अठ्ठानवे/अठानवे/अठानबे/अंठानवे "
+    "निन्यानवे/निन्यानबे/निन्नानवे/निनानवे",
+    # Tamil
+    "பூஜ்யம்/பூஜ்ஜியம்/பூஜியம்/ஜீரோ/சுழியம் ஒன்று/ஒன்னு/ஒண்ணு இரண்டு/ரெண்டு மூன்று/மூணு "
+    "நான்கு/நாலு ஐந்து/அஞ்சு ஆறு ஏழு எட்டு ஒன்பது/ஒம்பது பத்து பதினொன்று/பதினொன்னு/பதினொண்ணு "
+    "பன்னிரண்டு/பன்னெண்டு/பன்னிரெண்டு பதிமூன்று/பதிமூணு பதினான்கு/பதினாலு பதினைந்து/பதினஞ்சு "
+    "பதினாறு பதினேழு பதினெட்டு பத்தொன்பது/பத்தொம்பது",
+    # Tamil in Latin letters
+    "poojyam/pujyam onnu/onu/ondru/onru rendu/irandu/randu moonu/munu/moondru/moonru "
+    "naalu/nalu/naangu/nangu/naanku anju/anchu/ainthu/aindhu aaru/aru ezhu/elu/yezhu/yelu "
+    "ettu/yettu ombathu/onbathu/onbadhu/ombadhu/onpathu pathu/paththu/patthu/pathhu "
+    "pathinonnu/padhinonnu/pathinonu pannendu/panendu/pannirendu/pannirandu "
+    "pathimoonu/padhimoonu/pathimunu pathinaalu/padhinaalu/pathinalu "
+    "pathinanju/padhinanju/pathinainthu pathinaaru/padhinaaru/pathinaru pathinezhu/padhinezhu/"
+    "pathinelu pathinettu/padhinettu pathombathu/pathonbathu/pathombadhu/paththombathu",
+    # English in Hindi and in Tamil letters
+    "जीरो वन टू थ्री/थ्रि फोर फाइव/फाईव सिक्स सेवन/सेवेन एट/ऐट नाइन/नाईन टेन इलेवन ट्वेल्व थर्टीन "
+    "फोर्टीन फिफ्टीन सिक्सटीन सेवेंटीन एटीन नाइनटीन",
+    "ஜீரோ ஒன் டூ/டு த்ரீ/திரீ ஃபோர்/போர் ஃபைவ்/பைவ் சிக்ஸ் செவன் எயிட்/எய்ட் நைன் டென் லெவன் "
+    "ட்வெல்வ் தேர்ட்டீன் ஃபோர்ட்டீன் ஃபிஃப்டீன் சிக்ஸ்டீன் செவன்டீன் எயிட்டீன் நைன்டீன்",
+)
+_TENS: Final = (  # 20, 30 ... 90
+    "twenty/twenti thirty/thirti forty/fourty fifty sixty seventy eighty ninety/ninty",
+    "ट्वेंटी थर्टी फोर्टी/फॉर्टी फिफ्टी सिक्सटी सेवेंटी एटी नाइंटी/नाइनटी",
+)
+
+
+def _values(tables: Iterable[str], step: int = 1, first: int = 0) -> dict[str, int]:
+    return {
+        fold(spelling): first + step * at
+        for table in tables
+        for at, entry in enumerate(table.split())
+        for spelling in entry.split("/")
+    }
+
+
+# "nine oh one ate": they count only between other numbers, see _WEAK.
+_MISHEARD = {"oh": 0, "o": 0, "won": 1, "tree": 3, "ate": 8}
+_VALUES = _values(_COUNTED) | _values(_TENS, step=10, first=20) | _MISHEARD
+# Short words sound like too many others.
+_HEARD = {sound: value for word, value in _VALUES.items() if len(sound := _sound(word)) >= 4}
+_TAMIL_TENS = re.compile(  # with the unit joined on: "தொண்ணூத்தெட்டு", "irubathirendu"
+    r"(?:இரு[பவ]|முப்ப|நா[ற்ப]{2}ப|[ஐஅ]ம்ப|அறு[பவ]|எழு[பவ]|எ[ண்ம]{2}ப)(?:து|த்).*|தொ[ண்ன]{2}[ணன]ூ.+"
+    r"|(?:iru[bpv]|mup+|naa?[rlp]*p|naa?rb|a[iy]?[mn]b|aru[bpv]|y?e(?:zh|l)u[bpv]|e[nm]+b)a(?:th|dh).+"
+    r"|thon+(?:oo|u)(?:r|t).+"
+)
+_BIG = _words(
+    "hundred hundered sau so thousand hazar hazaar hajar hajaar lakh lac crore karod"
+) | _words("nooru nuru aayiram ayiram सौ हजार लाख करोड़ हंड्रेड நூறு நூற்று நூத்தி ஆயிரம் ஆயிரத்து லட்சம்")
+_REPEATS = dict.fromkeys(_words("double dabal dubble डबल டபுள் டபிள்"), 1) | dict.fromkeys(
+    _words("triple tripal tripple ट्रिपल ட்ரிபிள் டிரிபிள்"), 2
+)
+# The longest first, so that "ninetyone" is not read as "nine" and a rest.
+_ENGLISH = _values(_COUNTED[:1]) | _values(_TENS[:1])
+_ENGLISH_PIECE = re.compile("|".join(sorted(_ENGLISH, key=len, reverse=True)))
+_HINDI_PIECE = re.compile("zero|ek|do|teen|chaar|char|paanch|panch|chhe|che|saat|sat|aath|ath|nau")
+
+
+def _glued(word: str) -> int:
+    """How many digits "nineeight" or "nauaathek" has. No choice between two readings, so fast."""
+    for piece, fewest in ((_ENGLISH_PIECE, 2), (_HINDI_PIECE, 3)):
+        at, pieces = 0, 0
+        while found := piece.match(word, at):
+            at, pieces = found.end(), pieces + 1
+        if at == len(word) and pieces >= fewest:
+            return pieces
+    return 0
+
+
+def _said_value(word: str) -> int | None:
+    """The number that a word says, 99 for a two-digit one that is not worth more work."""
+    folded = fold(word)
+    if folded in _VALUES:
+        return _VALUES[folded]
+    if _TAMIL_TENS.fullmatch(folded) or _glued(folded) == 2:
+        return 99
+    return None if _is_ordinary(word) else _HEARD.get(_sound(word))
+
+
+# Small words between two numbers. "to" and "for" are also how "two" and "four" get written.
+_CHOICES = _words("or and to ya aur n या और அல்லது மற்றும்")
+_LINKS_OF_ROW = _CHOICES | _words("then for too next phir fir comma dash फिर பிறகு அப்புறம்")
+_LINK_LIMIT = 2
+# Common words that are numbers only between two other numbers: "sat" is Saturday, "tera" is yours.
+_WEAK = _words("so sat saath sath tera तेरा bara che") | _MISHEARD.keys()
+# "kar do", "bhej do": here "do" is "please". And "no one", "this one".
+_BEFORE_GIVE = _words(
+    "kar kr krr kara karwa karva bhej bhejwa bhijwa de dila rakh rakhwa bata batla chhod chod bol "
+    "keh la laga lagwa badal hata nipta dikha pahucha pahuncha dal daal ho jane jaane aane hone "
+    "rehne ko mat cancel confirm change कर करवा भेज भिजवा दे दिला रख बता छोड़ बोल ला लगा बदल हटा "
+    "पहुंचा डाल हो जाने आने होने रहने को"
+)
+_BEFORE_ONE = _words("no any this that which some every the only other")
+_CLOCK_AFTER = _words(
+    "am pm baje bje bajey oclock din dino day days hrs hr hours hour ghante ghanta min mins minute "
+    "minutes week weeks hafte tarikh tareek times baar bar mani manikku naal naala jan feb "
+    "mar apr may jun jul aug sep oct nov dec january february march april june july august "
+    "september october november december बजे दिन घंटे तारीख बार मिनट हफ्ते மணி மணிக்கு நாள் தடவை"
+)
+_NUMBER_CUES = _words(
+    "number nambar numbar num nmbr no phone fone mobile mob whatsapp contact landline pin pincode "
+    "code otp passcode password नंबर नम्बर फोन मोबाइल व्हाट्सएप पिन पिनकोड कोड ओटीपी எண் நம்பர் போன் "
+    "மொபைல் பின் பின்கோடு பின்கோட் ஓடிபி"
+)
+_CUE_LINKS = _words("is are was hai h it its ye yeh ka ki mera meri my new है का की यह मेरा")
+_CUE_REACH = 4
+_BETWEEN_WORDS = re.compile(r"[^\w\[\]]{0,5}|_")
+
+
+@dataclass(frozen=True, slots=True)
+class _Said:
+    """A word of the message, read as a part of a number."""
+
+    word: str = field(repr=False)
+    start: int
+    end: int
+    digits: int = 0  # how many digits it says, 0 for any other word
+    value: int | None = field(default=None, repr=False)  # of a number up to 99
+    in_words: bool = True  # else it is written with digits
+    big: bool = False  # "hundred", "double": only together with a number
+
+
+def _said(found: re.Match[str]) -> _Said:
+    text, start, end = found[0], found.start(), found.end()
+    word = fold(text)
+    if text.isdigit():
+        return _Said(word, start, end, len(text), int(text), in_words=False)
+    if word in _REPEATS or word in _BIG:
+        return _Said(word, start, end, _REPEATS.get(word, 2), big=True)
+    value = _said_value(text)
+    if value is not None:
+        return _Said(word, start, end, 1 if value < 10 else 2, value)
+    return _Said(word, start, end, _glued(word))
+
+
+def _mask_said_numbers(text: str) -> str:
+    words = [_said(found) for found in re.finditer(rf"{_ALNUM}+", text)]
+    joined = [
+        _BETWEEN_WORDS.fullmatch(text, one.end, other.start) is not None
+        for one, other in pairwise(words)
+    ]
+    rows = [
+        row
+        for row in _rows(words, joined)
+        if any(words[at].digits and words[at].in_words for at in row)
+    ]
+    _refuse_unclear_rows(words, joined, rows)
+    out, copied = "", 0
+    for row in rows:
+        if _is_secret_row(words, joined, row):
+            digits = sum(words[at].digits for at in row)
+            out += text[copied : words[row[0]].start] + _tag(_type_of(digits))
+            copied = words[row[-1]].end
+    return out + text[copied:]
+
+
+def _rows(words: Sequence[_Said], joined: Sequence[bool]) -> list[range]:
+    """Numbers that follow each other, with at most two small words between them."""
+    rows: list[range] = []
+    first = last = -1
+    for at, word in enumerate(words):
+        if not word.digits:
+            continue
+        near = first >= 0 and at - last <= _LINK_LIMIT + 1 and all(joined[last:at])
+        if not (near and all(words[i].word in _LINKS_OF_ROW for i in range(last + 1, at))):
+            if first >= 0:
+                rows.append(range(first, last + 1))
+            first = at
+        last = at
+    return [*rows, range(first, last + 1)] if first >= 0 else rows
+
+
+def _counted(words: Sequence[_Said], row: range) -> list[int]:
+    """The numbers of a row, without common words at its two ends."""
+    numbers = [at for at in row if words[at].digits]
+
+    def weak(at: int) -> bool:
+        before = words[at - 1].word if at else ""
+        said = words[at].word
+        return (
+            said in _WEAK
+            or (said in ("do", "दो") and before in _BEFORE_GIVE)
+            or (said == "one" and before in _BEFORE_ONE)
+        )
+
+    while numbers and weak(numbers[0]):
+        numbers.pop(0)
+    while numbers and weak(numbers[-1]):
+        numbers.pop()
+    return numbers
+
+
+def _is_secret_row(words: Sequence[_Said], joined: Sequence[bool], row: range) -> bool:
+    numbers = _counted(words, row)
+    spoken = [words[at] for at in numbers if words[at].in_words]
+    if any(word.value is None and not word.big for word in spoken):  # "nineeightoneone"
+        return True
+    if spoken and len(numbers) >= 2 and _has_cue(words, joined, row[0]):
+        return len(numbers) > 2 or not _is_time_next(words, row)
+    if _are_two_times(words, range(numbers[0], numbers[-1] + 1) if numbers else row):
+        return False
+    large = any(word.big for word in spoken) and sum(words[at].digits for at in numbers) >= 3
+    return (
+        len(spoken) >= 3
+        or (bool(spoken) and len(numbers) >= 4)
+        or (large and len(numbers) >= 2)  # "nau sau", "triple zero"
+    )
+
+
+def _has_cue(words: Sequence[_Said], joined: Sequence[bool], first: int) -> bool:
+    """ "pin code four eleven", "mera number hai nau aath"."""
+    for at in range(first - 1, max(first - 1 - _CUE_REACH, -1), -1):
+        if not joined[at]:
+            return False
+        if words[at].word in _NUMBER_CUES:
+            # "no" alone is a refusal: "no, five thirty is better".
+            return words[at].word != "no" or (at > 0 and words[at - 1].word in _BEFORE_NO)
+        if words[at].word not in _CUE_LINKS:
+            return False
+    return False
+
+
+_BEFORE_NO = _NUMBER_CUES | _words("my mera meri mere our hamara")
+
+
+def _is_time_next(words: Sequence[_Said], row: range) -> bool:
+    return row[-1] + 1 < len(words) and words[row[-1] + 1].word in _CLOCK_AFTER
+
+
+def _are_two_times(words: Sequence[_Said], row: range) -> bool:
+    """ "ten thirty to eleven thirty" and "do teen ya chaar" are times or days, no secret."""
+    links = [at for at in row if not words[at].digits]
+    if len(links) != 1 or words[links[0]].word not in _CHOICES:
+        return False
+    sides = (range(row[0], links[0]), range(links[0] + 1, row[-1] + 1))
+    return all(_is_time_said([words[at].value for at in side]) for side in sides)
+
+
+def _is_time_said(values: Sequence[int | None]) -> bool:
+    match values:
+        case [int(one)]:
+            return 1 <= one <= 31
+        case [int(one), int(two)]:
+            is_day = one in (20, 30) and 1 <= two <= 9 and one + two <= 31
+            is_hour = 1 <= one <= 12 and two in (15, 30, 45)
+            return is_day or is_hour or (1 <= one <= 12 and two == one + 1)
+        case [int(one), 40, 5]:
+            return 1 <= one <= 12
+    return False
+
+
+def _refuse_unclear_rows(
+    words: Sequence[_Said], joined: Sequence[bool], rows: Sequence[range]
+) -> None:
+    """A long number with a riddle inside, or one that is spread over the whole message."""
+    for one, other in pairwise(rows):
+        middle = one[-1] + 1
+        alone = other[0] - middle == 1 and all(joined[one[-1] : other[0]])
+        digits = sum(words[at].digits for at in (*one, *other))
+        if alone and digits > _SAFE_DIGITS and not _is_ordinary(words[middle].word):
+            raise _Refused("number_unclear")
+    secret = [row for row in rows if _is_secret_row(words, joined, row)]
+    left = [
+        row
+        for row in rows
+        if row not in secret and not _is_time_next(words, row) and not _are_two_times(words, row)
+    ]
+    # "ek" and "do" have too many other uses to count here.
+    loose = [words[at] for row in left for at in row if (words[at].value or 0) > 2]
+    limit = _SAFE_DIGITS + 1 if len(secret) == 0 else 3  # with a secret row it may be its rest
+    if sum(word.digits for word in loose if word.in_words) > limit:
+        raise _Refused("number_unclear")
+
+
 class _Common:
     """Common names or cities, found in any script, with an ending or with one typing error."""
 
@@ -818,7 +1192,8 @@ _CALLED_CUE = _cue(
     "d / o, w / o, care of, mr, mrs, ms, miss, dr, shri, shree, smt, mr ., mrs ., ms ., dr ., मेरा "
     "नाम, नाम, श्री, श्रीमती, डॉ, என் பெயர், என் பேர், என் பேரு, என்னோட பெயர், என்னோட பேர், பெயர், "
     "பேர், திரு, திருமதி, en peyar, en peyer, en peru, en per, en paeru, ennoda peru, ennoda "
-    "peyar, peyar"
+    "peyar, peyar, insta, insta id, instagram, instagram id, telegram, telegram id, facebook, "
+    "facebook id, twitter, twitter id, snapchat, snapchat id"
 )
 _GIVE_TO_CUE = _cue(
     "give to, give it to, hand to, hand over to, hand it to, handover to, hand it over to, "
@@ -856,7 +1231,7 @@ _WITH_ENDING = re.compile(
     r"(\w{3,})kitt?[ae]|([\u0b80-\u0bff]{2,})(?:கிட்ட|கிட்டே|யிடம்|ிடம்)|(\w{3,}[^i\W])ji"
 )
 _WHEN_KINDS = frozenset({Kind.DAY, Kind.SLOT, Kind.YES, Kind.NO, Kind.NAHI, Kind.NOT, Kind.MOVE})
-_LINKERS = _words("is hai h hain : - = , ka है தான் ku")
+_LINKERS = _words("is hai h hain : - = , @ ka है தான் ku")
 _DASHES = frozenset("-~–—")
 _WIDTH = re.compile(r"\d+(?:ft|feet|foot)")  # "50ft road"
 _NAME_LIMIT = 3
@@ -938,6 +1313,7 @@ class _Line:
             and self.labels[at] is None
             and not token.said.ordinary
             and token.word not in _PLACE_NOUNS
+            and not (self.word(at + 1) in _CLOCK_AFTER and _said_value(token.text) is not None)
         )
 
     def is_large(self, at: int) -> bool:
@@ -1137,9 +1513,11 @@ def _mark_places(line: _Line) -> None:
         )
 
     def part_in_words(at: int) -> bool:
-        said = _NUMBER_WORD.fullmatch(line.tokens[at].text) or line.tokens[at].word in _ORDINALS
-        ordinal = re.fullmatch(r"\d+(?:st|nd|rd|th)", line.tokens[at].word)
-        return part(at) or bool(said) or bool(ordinal)
+        word = line.tokens[at].word
+        counts = _said_value(word) is not None and word not in _WEAK
+        said = counts or word in _ORDINALS
+        ordinal = re.fullmatch(r"\d+(?:st|nd|rd|th)", word)
+        return part(at) or said or bool(ordinal)
 
     def part_or_letter(at: int) -> bool:  # "m g road"
         return part(at) or bool(re.fullmatch("[a-z]", line.tokens[at].word))

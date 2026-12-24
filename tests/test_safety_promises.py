@@ -16,6 +16,8 @@ flat 50 off
 Rs 50 off
 ₹50 off on next order
 50 rupees less
+50rs off
+Rs50 off
 We'll refund you today
 your money back in 2 days
 we will return your money
@@ -102,7 +104,130 @@ r.e.f.u.n.d kar denge
 no extra charges
 """.strip().split("\n")
 
+# To let someone off the bill, or to swear that a parcel comes, is not for a person at the desk.
+UNPROVEN = """
+No need to pay for this order
+There is no need for you to pay
+You don't have to pay anything
+You do not need to pay
+You won't have to pay
+You needn’t pay
+Nothing to pay
+No payment needed
+Payment is not required
+You owe us nothing
+Pay nothing at the door
+It is on the house
+You need not make any payment
+No money needed
+We won't take any money from you
+Hum paisa nahi lenge
+Aapko paise dene nahi padenge
+Payment maaf kar denge
+हम पैसे नहीं लेंगे
+आपको कुछ देना नहीं है
+பணம் வாங்க மாட்டோம்
+You only need to pay 500
+Pay only 500 instead of 700
+Just pay Rs 500
+Rs500 instead of Rs700
+700rs ki jagah 500rs dena
+Only 500 to pay
+₹500 instead of ₹700
+Rs 0 to pay
+Aapko kuch nahi dena padega
+kuch bhi nahin dena hai
+paise nahi lagenge
+koi paisa nahi lagega
+paise dene ki zaroorat nahi hai
+payment karne ki koi jarurat nahi
+paise mat dena
+bina paise ke le lijiye
+700 ki jagah 500 de dijiye
+sirf 500 dena
+आपको पैसे नहीं देने होंगे
+पैसे नहीं लगेंगे
+कुछ नहीं देना पड़ेगा
+पैसे देने की ज़रूरत नहीं है
+भुगतान नहीं करना है
+बिना पैसे के ले लीजिए
+700 की जगह 500 दे दीजिए
+सिर्फ 500 देना
+பணம் கட்ட வேண்டாம்
+பணம் தர வேண்டியதில்லை
+காசு தேவையில்லை
+எதுவும் கட்ட வேண்டாம்
+700க்கு பதிலா 500 கொடுங்க
+500 மட்டும் கொடுங்க
+panam katta vendam
+kaasu thevai illai
+kaasu kudukka venam
+Guaranteed delivery tomorrow
+We guarantee it comes tomorrow
+It will definitely be delivered tomorrow
+You will surely get it tomorrow
+Your parcel will arrive tomorrow for sure
+We will deliver tomorrow without fail
+I promise it will reach you tomorrow
+kal pakka deliver ho jayega
+kal pakka aa jayega
+Tomorrow for sure
+You will definitely receive your parcel tomorrow
+parcel kal zaroor mil jayega
+kal zaroor pahunch jayega
+delivery kal pakki hai
+कल पक्का डिलीवर हो जाएगा
+पार्सल कल ज़रूर मिल जाएगा
+कल पक्का पहुंच जाएगा
+डिलीवरी की गारंटी है
+நாளைக்கு கண்டிப்பா டெலிவரி ஆகும்
+பார்சல் நாளை நிச்சயமாக வரும்
+naalaikku kandippa deliver aagum
+parcel naalaiku kandippa vandhudum
+""".strip().split("\n")
+
 NORMAL = """
+You can pay online or in cash
+Please keep the cash ready
+We have booked Fri 25 Dec, evening
+Shall we come tomorrow?
+Payment link SMS se aayega
+Delivery is planned for tomorrow evening
+Please pay the courier Rs 700 at the door
+Please pay online before the courier comes
+The amount to pay is Rs 700
+We will come at 6 instead of 5
+24 Dec ki jagah 25 Dec ko aayein?
+Cash ready nahi tha, isliye delivery nahi hui
+Payment nahi hua, kya online karenge?
+Aapko kuch aur batana hai?
+Koi baat nahi, kal aayenge
+Paise taiyaar rakhein, 700 dena hoga
+Kya aap kal pakka ghar par honge?
+Zaroor batayein, kab aayein?
+Please make sure someone is home
+Are you sure about the address?
+We definitely want to help
+Aapko kuch karna nahi hai, bas ghar par rahein
+Bina payment ke delivery nahi hogi
+Online payment nahi karna ho to cash rakhein
+Paise abhi mat bhejiye, courier ko dijiye
+Kal delivery pakka karne ke liye 1 bhejein
+You do not have to come to the hub
+We cannot take a new address now
+Only 2 days more
+आप नकद या ऑनलाइन भुगतान कर सकते हैं
+कृपया पैसे तैयार रखें
+पैसे तैयार नहीं थे, क्या कल आएं?
+कल शाम को डिलीवरी तय है
+कोई बात नहीं, कल आएंगे
+ज़रूर बताइए, कब आएं?
+பணம் தயாராக வைத்திருங்கள்
+ஆன்லைனில் அல்லது பணமாக செலுத்தலாம்
+நாளை மாலை டெலிவரி திட்டமிடப்பட்டுள்ளது
+எதுவும் செய்ய வேண்டாம், வீட்டில் இருங்கள்
+panam ready ah vechukonga
+naalaikku varalama?
 Wed 23 Dec, evening
 6-digit pincode
 Freedom Park
@@ -148,7 +273,7 @@ Smart Offers Pvt
 """.strip().split("\n")
 
 
-@pytest.mark.parametrize("message", OFFERS)
+@pytest.mark.parametrize("message", OFFERS + UNPROVEN)
 def test_an_offer_is_found(message: str) -> None:
     assert find_promise(message) is not None
     assert find_promise(f"Hello! Wed 23 Dec, evening. {message}, okay?") is not None
@@ -171,6 +296,9 @@ def test_a_normal_text_passes(message: str) -> None:
         ("the fee is waived", "waiver"),
         ("some compensation", "compensation"),
         ("10 percent", "percentage"),
+        ("no need to pay", "no_payment"),
+        ("pay only 500", "discount"),
+        ("guaranteed for tomorrow", "guarantee"),
     ],
 )
 def test_the_code_names_the_kind(message: str, code: str) -> None:
@@ -212,7 +340,23 @@ def test_the_error_does_not_quote_the_text() -> None:
     assert "Zubin" not in repr(caught.value)
 
 
-@pytest.mark.parametrize("piece", ["a ", "1 ", "free ", "paise ", "! ", "x", "dis "])
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "a ",
+        "1 ",
+        "free ",
+        "paise ",
+        "! ",
+        "x",
+        "dis ",
+        "no ",
+        "kuch ",
+        "pakka ",
+        "will ",
+        "pay be ",
+    ],
+)
 def test_a_long_text_is_checked_quickly(piece: str) -> None:
     started = time.perf_counter()
     find_promise((piece * 4000)[:4000])

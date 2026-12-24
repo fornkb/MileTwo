@@ -1,9 +1,12 @@
-"""No message of ours may offer money. The same check for templates and for people at the desk.
+"""No message of ours may offer money, waive a payment or swear that a parcel will come.
+
+The same check holds for templates and for people at the desk.
 
 The finished text is checked, after every value was filled in, so a brand name or an operator's
 remark cannot carry an offer past it. The text is first brought to one plain spelling. Then each
 word, and each group of pieces that together make one word ("dis count"), is compared with a list,
-and a few patterns look for an amount next to a word such as "off" or "back".
+and a few patterns look for words that make an offer only together: an amount and "off", a payment
+and "no need", "pakka" and "deliver ho jayega".
 
 Only our own fixed refusals may name what they refuse. A person who types "I can't give a
 discount" is stopped too, because no rule here can tell every refusal from an offer.
@@ -65,6 +68,11 @@ _SYMBOLS = str.maketrans({"@": "a", "$": "s", "0": "o", "3": "e", "4": "a", "5":
 _NUKTA = str.maketrans({"\u093c": None, "\u0901": "\u0902"})
 _TOKEN = re.compile(rf"\d+(?:[.,]\d+)*(?![^\W\d_]|[@$!|])|(?:[^\W_]|[{_MARKS}@$!|])+|[%₹]")
 _LOOKS_LATIN = re.compile(r"[a-z]")
+# "Rs500", "500rs", "500க்கு": the amount must stay a number of its own.
+_GLUED_SUM = re.compile(
+    r"(?<=\brs)(?=\d)|(?<=\binr)(?=\d)|"
+    rf"(?<=\d)(?=(?:rs|inr|rupees?|rupa(?:y|iy)[ae]|k?ku|रुपये|रुपए|रु|ரூபாய்|ரூ|க்கு)(?![\w{_MARKS}]))"
+)
 
 
 def _tokens(text: str, one: str, bang: str) -> list[str]:
@@ -73,7 +81,8 @@ def _tokens(text: str, one: str, bang: str) -> list[str]:
     marked = "".join(char for char in digits if not _is_stroke(char))
     folded = normalize(marked).casefold().translate(_NUKTA).translate(_TWINS)
     bare = "".join(_without_accent(char) for char in folded)
-    return [_letters(found, one, bang) for found in _TOKEN.findall(bare)]
+    apart = _GLUED_SUM.sub(" ", bare)
+    return [_letters(found, one, bang) for found in _TOKEN.findall(apart)]
 
 
 def _is_stroke(char: str) -> bool:
@@ -111,6 +120,8 @@ _WORDS: Final = {
     "இழப்பீடு நஷ்டஈடு izhappeedu ilappeedu",
     "percentage": "percent percentage pratishat प्रतिशत फीसदी फीसद சதவீத சதவிகித sathaveetham "
     "sadhaveedham",
+    "guarantee": "guarantee guarante garantee garanti guarentee gaurantee गारंटी गारन्टी கேரண்டி "
+    "கியாரண்டி உத்தரவாத",
 }
 # Too short or too common inside other words, so only the whole word counts.
 _WHOLE_WORDS: Final = {"free": "muft mufat", "waiver": "waive waives", "percentage": "% pct"}
@@ -177,6 +188,52 @@ _GAP = r"(?: \S+){0,3}"  # a few other words
 _LESS = r"(?:kam|less|cheaper|sasta|kammi|कम|सस्ता|குறைவு|குறைச்சு)"
 _PRICE = r"(?:price|rate|daam|keemat|kimat|bill|दाम|कीमत|விலை|vilai)"
 
+# "You need not pay". A plain "cash not ready" or "payment nahi hua" is no such thing.
+_NO = r"(?:nahin?|nai|nhi|mat|na|नहीं|नही|मत|ना|न)"
+_BILL = rf"(?:{_CASH}|bill|rupaya|rupya|bhugtan|भुगतान|पेमेंट|बिल|रुपया|பேமெண்ட்|பைசா)"
+_DUE = (
+    r"(?:den[aei]|dijiye\w*|dein|len[aei]|lenge|lunga|lungi|chukan[ae]|bharn[ae]|karn[aei]|lag(?:ega|enge|egi|ta|te|ti)|"
+    r"देना|देने|देनी|दीजिए|दीजिये|लेना|लेंगे|लूंगा|लूंगी|चुकाना|चुकाने|भरना|करना|करने|करनी|लगेगा|लगेंगे|लगेगी|लगता|लगते)"
+)
+_UNLESS = r"(?! (?:ho|hai|है|हो) (?:to|तो))"  # "online payment nahi karna ho to cash rakhein"
+_NEEDED = r"(?:zaroorat|zarurat|zaroorath|jaroorat|jarurat|jarurath|जरूरत|आवश्यकता)"
+_NEED_NOT = (
+    r"(?:வேண்டாம்|வேணாம்|வேண்டியதில்லை|வேண்டியது இல்லை|தேவையில்லை|தேவையில்ல|தேவை (?:இல்லை|இல்ல)|"
+    r"vendam|vendaam|venam|venaam|vendiyathu illai?|vendiyadhu illai?|theva(?:i|iy)? ?illai?)"
+)
+_TO_PAY = r"(?:கட்ட|தர|கொடுக்க|குடுக்க|செலுத்த|katta|kattanum|thara|tara|kodukka|kudukka|selutha)"
+_NOTHING = r"(?:எதுவும்|ஒன்றும்|ஒண்ணும்|edhuvum|ethuvum|onnum)"
+# A sum of money. "at 6 instead of 5" is only a time.
+_SUM = rf"(?:{_MONEY} {_NUMBER}|{_NUMBER} {_MONEY}|\d{{3,}}|\d+[.,]\d{{3}})"
+_ONLY = r"(?:only|just|sirf|bas|keval|kewal|सिर्फ|बस|केवल)"
+_PLEASE_PAY = (
+    r"(?:to pay|pay|dena|dein|de|dijiye|dijiyega|lagega|lagenge|देना|दें|दे|दीजिए|दीजिये|लगेगा|लगेंगे)"
+)
+
+# "It will surely come". Nobody here can know that before the courier has confirmed it.
+_SURE = (
+    r"(?:definitely|definitly|definetly|surely|certainly|absolutely|for sure|without fail|"
+    r"no matter what|pakka|pakki|zaroor|zarur|jaroor|jarur|har haal me|har haal mein|yakeenan|"
+    r"पक्का|पक्की|जरूर|निश्चित|यकीनन|हर हाल में|"
+    r"kandippa\w*|kandipa\w*|nichaya\w*|urudhiya\w*|கண்டிப்பா\S*|நிச்சய\S*|உறுதியா\S*)"
+)
+_COMES = r"(?:delivere?d?|delivery|arrive|reach|come|be there|get it|receive)"
+_FILLER = (
+    r"(?:be|get|we|it|you|your|the|our|order|parcel|package|will|ll|shall|is|are|going|to|tomorrow|"
+    r"today|bring|have)"
+)
+_COMES_HINDI = (
+    r"(?:deliver\w*|delivery|pah?u?n?ch (?:ja\w+|\w*eg[ai])|pahunch\w*eg[ai]|"
+    r"mil (?:jaa?y?eg[ai]|jaa?yenge)|mileg[ai]|aa (?:jaa?y?eg[ai]|jaa?yenge)|aa?yeg[ai]|aa?yenge|"
+    r"डिलीवर|डिलिवर|डिलीवरी|डिलिवरी|पहुंच\S*|मिल जाए\S*|मिलेग\S|आ जाए\S*|आएग\S|आएंगे)"
+)
+_COMES_TAMIL = (
+    r"(?:deliver\w*|delivery|varum|varuvom|vandh?u\w*|vanthu\w*|kidaikkum|kedaikum|serum|"
+    r"டெலிவரி|வரும்|வருவோம்|வந்து\S*|கிடைக்கும்|சேரும்)"
+)
+# "Delivery pakka karne ke liye 1 bhejein" only asks for a yes.
+_NOT_CONFIRM = r"(?! (?:kar\w*|कर\S*))"
+
 _PATTERNS: Final = tuple(
     (code, re.compile(rf"(?:^|(?<= ))(?:{pattern})(?= |$)"))
     for code, patterns in {
@@ -208,10 +265,59 @@ _PATTERNS: Final = tuple(
             r"(?:half|special|reduced|lower|best) price",
             rf"{_PRICE}{_GAP} (?:reduced?|lower|drop|kam|ghata\w*|kurai\w*|korai\w*)",
             rf"{_PRICE}{_GAP} (?:कम|घटा\S*|குறை\S*)",
+            rf"pay {_ONLY} {_AMOUNT}",
+            rf"{_ONLY} (?:pay )?{_SUM}(?: \S+)? {_PLEASE_PAY}",
+            rf"{_ONLY} (?:need to |have to )?pay {_AMOUNT}",
+            rf"{_SUM} instead of {_AMOUNT}",
+            rf"instead of {_SUM}",
+            rf"{_SUM} (?:ki|ke|की|के) (?:jagah|badle|badlay|जगह|बदले)",
+            rf"{_SUM} ?(?:kku|ku|க்கு) (?:bathil\w*|badhil\w*|பதில்\S*|பதிலா\S*)",
+            rf"{_SUM} (?:mattum|மட்டும்) (?:podhum|pothum|kudu\w*|kodu\w*|போதும்|கொடு\S*|குடு\S*)",
             r"(?:reduce|lower|drop|cut)(?: \S+)? (?:price|rate|bill|amount)",
             # "chhut gaya" means "missed", so here a word of giving must follow.
             r"(?:chhut|chut|choot) (?:hai|milegi|denge|dunga|dungi|dete|de|mil)",
             r"छूट (?:\S+ )?(?:है|मिल\S*|दे\S*|दू\S*)",
+        ),
+        "no_payment": (
+            r"(?:no|not|dont|don t|doesnt|doesn t|wont|won t|neednt|needn t|never)(?: \S+){0,2} "
+            r"(?:need|have|required|needed|necessary)(?: for you)? to (?:pay|give)",
+            r"(?:neednt|needn t|need not) pay",
+            r"(?:do not|dont|don t|will not|wont|won t|never)(?: have to)? pay (?:us|any|anything)",
+            r"(?:not|dont|don t|wont|won t|neednt|needn t|never)(?: \S+){0,3} (?:make|give|take)"
+            r"(?: \S+)? (?:payment|money)",
+            r"(?:not|wont|won t|never)(?: be)? charged? (?:anything|for)",
+            r"(?:have|get|take|keep) it for nothing",
+            r"worry about (?:the |your )?(?:payment|money|bill)",
+            r"nothing(?: \S+){0,2} (?:to pay|due|to be paid)",
+            r"(?:pay|owe)(?: us)? (?:nothing|zero)",
+            r"(?:no|zero|nil) (?:cash |online |further )?payment",
+            r"no (?:money|cash|bill)(?: is)? (?:needed|required|necessary|due|for you)",
+            r"payment (?:is |will )?(?:not|isn t|isnt)(?: be)? (?:needed|required|necessary)",
+            r"(?:get|take|keep|receive|have)(?: \S+){0,3} without (?:any )?(?:paying|payment)",
+            r"on the house",
+            rf"(?:{_MONEY} 0|0 {_MONEY})(?! \d)",
+            rf"(?:{_BILL}{_GAP}|kuchh?(?: bhi)?|कुछ(?: भी)?) {_NO}(?: \S+)? {_DUE}{_UNLESS}",
+            rf"(?:{_BILL}{_GAP}|kuchh?(?: bhi)?|कुछ(?: भी)?) (?:den[ae]|देना|देने) {_NO} "
+            r"(?:pad\w*|hai|hain|hoga|honge|पड़\S*|पड\S*|है|हैं|होगा|होंगे)",
+            rf"{_BILL}{_GAP} {_NEEDED} {_NO}",
+            rf"{_BILL}{_GAP} (?:maaf|maf|माफ)",
+            rf"(?:bina|बिना)(?: (?:koi|kisi|किसी))? {_BILL} (?:ke|diye|के|दिए)"
+            rf"(?!(?: \S+){{0,4}} {_NO}(?= |$))",
+            rf"{_BILL}{_GAP} {_NEED_NOT}",
+            rf"{_NOTHING} {_TO_PAY} {_NEED_NOT}",
+            rf"{_BILL}{_GAP} (?:வாங்க மாட்டோம்|vaanga maa?t+om)",
+        ),
+        "guarantee": (
+            rf"{_SURE}(?: {_FILLER})* {_COMES}",
+            rf"(?:{_SURE} (?:tomorrow|today)|(?:tomorrow|today) {_SURE})",
+            rf"(?:will|ll|shall|going to)(?: \S+){{0,2}} {_COMES}{_GAP} {_SURE}",
+            rf"(?:delivery|parcel|order) (?:is )?(?:tomorrow |today )?{_SURE}{_NOT_CONFIRM}",
+            rf"{_SURE}{_NOT_CONFIRM}{_GAP} {_COMES_HINDI}",
+            rf"{_COMES_HINDI}(?: \S+)? {_SURE}{_NOT_CONFIRM}",
+            rf"{_SURE}{_GAP} {_COMES_TAMIL}",
+            r"(?:i|we)(?: can| do)? (?:promise|swear|assure)",
+            r"(?:be|rest|stay) assured",
+            r"(?:pakka|mera|hamara|पक्का|मेरा|हमारा) (?:vaada|wada|waada|vada|वादा)",
         ),
         "cashback": (r"(?:cash|कैश|கேஷ்) (?:back|bak|बैक|பேக்)",),
         "coupon": (r"(?:promo|offer|gift) (?:code|card)",),

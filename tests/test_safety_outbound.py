@@ -3,7 +3,9 @@
 All people, places and numbers here are invented.
 """
 
+import contextlib
 import logging
+import re
 import time
 import unicodedata
 
@@ -11,6 +13,7 @@ import pytest
 
 from app.language.normalize import normalize
 from app.language.reader import read
+from app.safety import outbound
 from app.safety.outbound import MAX_CHARACTERS, Known, is_projection, project
 
 KNOWN = Known(
@@ -364,6 +367,138 @@ kal aana, vpa zubin@ybl|ybl
 """.strip().split("\n")
 
 
+# Numbers read out as words: a message, then every word that must be gone from its masked copy.
+SPOKEN = """
+atthanve gyarah baarah baais taintis pe phone karna|atthanve gyarah baarah baais taintis
+athanve gyara bara bayees tentees pe phone karna|athanve gyara bayees tentees
+ninyanve sattasi pachpan ikyavan unsath pe kal call karo|ninyanve sattasi pachpan ikyavan unsath
+number nau so gyarah baees hai kal|nau gyarah baees
+nine oh one oh eight pe call karo kal|nine one eight
+nine eight won zero five two tree kal|nine eight zero five two tree
+number hai chhiyasi unhattar kal call karo|chhiyasi unhattar
+nau sau ninyanve rupaye doonga kal|nau sau ninyanve
+paanch sau rupaye doonga kal|paanch sau
+double nine eight one pe call karo kal|double nine eight one
+triple zero wala number hai kal dekho|triple zero
+nau phir aath phir ek phir saat pe call karo|nau aath ek saat
+nau, aath - ek ... saat pe call karo|nau aath ek saat
+nineeightoneone pe call karo kal|nineeightoneone
+mera number ninetyeight eleven hai kal call karo|ninetyeight eleven
+98 gyarah 22 taintis pe call karo kal|gyarah taintis
+अट्ठानवे ग्यारह बारह बाईस तैंतीस पर फोन करना|अट्ठानवे ग्यारह बारह बाईस तैंतीस
+अठानवे ग्यारा बारा बाइस तेंतीस पर फोन करना|अठानवे ग्यारा बारा बाइस तेंतीस
+निन्यानबे सतासी पचपन इक्यावन उनसठ पर कल फोन करना|निन्यानबे सतासी पचपन इक्यावन उनसठ
+नौ सौ रुपये दूंगा कल|नौ सौ
+पिन कोड चौंसठ दस है कल आना|चौंसठ दस
+नाइन एट वन टू पर कल कॉल करना|नाइन एट वन टू
+my number is ninety eight eleven twelve twenty two thirty three|ninety eight eleven twelve thirty
+call ninety-eight, eleven and then twelve tomorrow|ninety eight eleven twelve
+nine eight to five for six is where you call tomorrow|nine eight five six
+nine hundred eleven rupees tomorrow|nine hundred eleven
+pin code four eleven zero forty five|four eleven zero forty five
+pincode chaar gyarah zero paintalis|chaar gyarah zero paintalis
+pincode is sixty four kal aana|sixty four
+otp is forty eight, come tomorrow|forty eight
+otp: seven two kal aana|seven two
+தொண்ணூற்று எட்டு பதினொன்று பன்னிரண்டு இருபத்திரண்டு கால் பண்ணுங்க|எட்டு பதினொன்று பன்னிரண்டு இருபத்திரண்டு
+தொண்ணூத்தெட்டு பதினொண்ணு முப்பத்திமூணு கால் பண்ணுங்க|தொண்ணூத்தெட்டு பதினொண்ணு முப்பத்திமூணு
+பின்கோடு அறுபத்து நாலு நாளைக்கு வாங்க|அறுபத்து நாலு
+thonnuthi ettu pathinonnu pannendu irubathi rendu call pannunga|thonnuthi ettu pathinonnu pannendu
+en number thonnuthettu pathinanju naalaikku vaanga|thonnuthettu pathinanju
+""".strip().split("\n")
+
+# Few numbers, or number words that mean something else. The model needs these to see the time.
+SAID_TIMES = """
+do din baad aana
+do teen baje ke baad
+ek baar call kar do
+10 11 baje aana
+two or three days later
+do char din ruk jao
+kal bhej do do teen baje ke baad
+abhi rakh do ek do din me lunga
+call kar do ek do ghante me
+so sat sun ko mat aana
+aap so rahe ho kya, teen din ho gaye
+do so please
+sat one or two pm works
+dost ke saath do teen din bahar hu
+no one came for two days
+one of you come at five thirty
+come between ten thirty and eleven thirty
+five thirty to six thirty works
+do teen ya chaar din baad
+gyarah barah baje ke baad
+twenty five december ko aana
+teen baje se paanch baje ke beech aana
+phone do teen baar kiya, kisi ne nahi uthaya
+otp do teen baar aaya
+i called two three times
+phone karo do din baad
+sau baar bola hai tumhe
+hundred percent sure
+दो तीन दिन बाद आना
+एक दो घंटे में भेज दो
+कल भेज दो दो तीन बजे के बाद
+ग्यारह बारह बजे के बीच आना
+साढ़े पांच बजे के बाद आना
+दोस्त के साथ हूं, दो दिन बाद आना
+ரெண்டு மூணு நாள் கழிச்சு வாங்க
+பத்து பதினொன்று மணிக்கு வாங்க
+rendu moonu naal kazhichu vaanga
+pathu manikku mela vaanga
+""".strip().split("\n")
+
+LINKS = """
+track . dellivery . in / abcxyz kal dekho|dellivery abcxyz
+see dellivery . com / t / abcxyz|dellivery abcxyz
+dellivery,com/abcxyz kal dekho|dellivery abcxyz
+dellivery , com kal dekho|dellivery
+bit(.)ly/abcd kal dekho|bit abcd
+bit [.] ly / abcd kal dekho|bit abcd
+bit{dot}ly/abcd kal dekho|bit abcd
+dellivery dot com kal dekho|dellivery
+dellivery dotcom kal dekho|dellivery
+t . co / abcxyz kal dekho|abcxyz
+dellivery dot in slash abcxyz kal dekho|dellivery abcxyz
+bitly dot ly slash abcd kal dekho|bitly abcd
+डेलिवरी डॉट कॉम कल देखो|डेलिवरी कॉम
+டெல்லிவரி டாட் காம் நாளைக்கு பாருங்க|டெல்லிவரி காம்
+dellivery.in kal dekho|dellivery
+dellivery . in kal dekho|dellivery
+dellivery.com?id=abcxyz kal dekho|dellivery abcxyz
+wa . me / abcxyz kal dekho|wa abcxyz
+see quickship . com . aana.In the evening|quickship
+insta gurpreet_official kal dm karo|gurpreet official
+gurpreet_official pe dm karo kal|gurpreet official
+_gurpreet_official pe dm karo kal|gurpreet official
+gurpreet.k_official pe dm karo kal|gurpreet official
+insta @ gurpreet kal dm karo|gurpreet
+insta id gurpreet hai kal dm karo|gurpreet
+@_gurpreet.k kal dm karo|gurpreet
+""".strip().split("\n")
+
+PUNCTUATED = """
+kal aana.In the evening
+kal aana . in the evening
+kal aana.in the evening
+ghar pe hu.In evening come
+haan,kal
+haan,in the evening
+ok,come tomorrow
+nahi,kal aana,please.shaam ko
+not today. info later
+kal aana , shaam ko . theek hai
+come at 5.In the evening
+_please_ kal aana
+kal/parso aana
+kal aana.shop band hai aaj
+thik hai.me kal aata hu
+Kal Gyarah baje aana
+theek hai.app me dekh lo
+""".strip().split("\n")
+
+
 def squeeze(text: str) -> str:
     """Only letters and plain digits, so spaces, dots and joiners cannot hide a canary."""
     plain = unicodedata.normalize("NFKC", text).casefold()
@@ -389,9 +524,54 @@ def test_nothing_personal_comes_out(case: str) -> None:
     assert is_projection(masked.text)
 
 
+@pytest.mark.parametrize("case", SPOKEN + LINKS)
+def test_said_numbers_and_disguised_links_do_not_come_out(case: str) -> None:
+    message, _, words = case.rpartition("|")
+    masked = project(message, KNOWN)
+    if masked.text is None:
+        assert masked.reason != "ok"
+        return
+    left = outbound._words(" ".join(re.findall(rf"{outbound._ALNUM}+", masked.text)))
+    secret = outbound._words(words)
+    assert len(secret) == len(words.split())
+    assert not left & secret
+    assert "[" in masked.text
+    assert is_projection(masked.text)
+
+
+@pytest.mark.parametrize("message", SAID_TIMES + PUNCTUATED)
+def test_said_times_and_plain_sentences_come_out_unchanged(message: str) -> None:
+    masked = project(message, KNOWN)
+    assert (masked.text, masked.reason) == (normalize(message), "ok")
+
+
+@pytest.mark.parametrize("table", outbound._COUNTED)
+def test_each_language_counts_without_a_gap(table: str) -> None:
+    assert len(table.split()) in (20, 100)  # Tamil builds its tens from a stem
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "nau aath kal pe ek saat baad me gyarah pe pachpan",  # spread over the sentence
+        "atthanve gyarah baais, wahi taintis chavalis",
+        "atthanve gyarah brzk baais taintis",  # what stands in the middle?
+    ],
+)
+def test_a_said_number_without_clear_ends_stays_here(message: str) -> None:
+    assert project(message, KNOWN).reason == "number_unclear"
+
+
 @pytest.mark.parametrize(
     ("message", "expected"),
     [
+        (
+            "atthanve gyarah baarah baais taintis pe phone karna, kal shaam ko",
+            "[PHONE] pe phone karna, kal shaam ko",
+        ),
+        ("pincode chaar gyarah zero paintalis hai, kal aana", "pincode [PIN] hai, kal aana"),
+        ("see dellivery . com / t / abcxyz kal", "see [LINK] kal"),
+        ("insta gurpreet_official, kal aana", "insta [NAME], kal aana"),
         ("call me on 98123 45678 kal shaam ko", "call me on [PHONE] kal shaam ko"),
         ("zubin.c@example.com pe mail karo", "[EMAIL] pe mail karo"),
         ("https://example.com/a?b=c kal dekho", "[LINK] kal dekho"),
@@ -500,3 +680,27 @@ def test_a_hostile_message_cannot_hold_the_server(piece: str) -> None:
     started = time.perf_counter()
     project((piece * MAX_CHARACTERS)[:MAX_CHARACTERS], KNOWN)
     assert time.perf_counter() - started < 3  # about 0.2 s here, with room for a slow machine
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "nau ",
+        "do ",
+        "a . ",
+        "a,",
+        "a dot ",
+        ". in ",
+        "a.in ",
+        "/ ",
+        "a.com / ",
+        "a_",
+        "_",
+        "oneone",
+    ],
+)
+def test_the_code_patterns_take_linear_time(piece: str) -> None:
+    started = time.perf_counter()
+    with contextlib.suppress(outbound._Refused):
+        outbound._mask_codes((piece * 1000)[:1000])
+    assert time.perf_counter() - started < 1
