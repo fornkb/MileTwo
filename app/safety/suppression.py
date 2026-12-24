@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Row, String, case, cast, or_, select, update
+from sqlalchemy import ColumnElement, Row, String, case, cast, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -68,19 +68,20 @@ async def is_suppressed(connection: AsyncConnection, shipment: Row[Any]) -> bool
     return shipment.id in await suppressed_among(connection, [shipment.id])
 
 
+def covers_shipment() -> ColumnElement[bool]:
+    """Does this OptOut row silence this Shipment row? The whole STOP policy, for any query."""
+    return (OptOut.tenant_id == Shipment.tenant_id) & or_(
+        (OptOut.scope == "shipment") & (OptOut.subject == cast(Shipment.id, String)),
+        (OptOut.scope == "customer") & (OptOut.subject == Shipment.customer_subject),
+        (OptOut.scope == "phone") & (OptOut.subject == Shipment.phone_subject),
+    )
+
+
 async def suppressed_among(connection: AsyncConnection, shipment_ids: list[UUID]) -> set[UUID]:
-    """The same question for many shipments. This query is the whole STOP policy."""
+    """The same question for many shipments."""
     rows = await connection.execute(
         select(Shipment.id)
-        .join(
-            OptOut,
-            (OptOut.tenant_id == Shipment.tenant_id)
-            & or_(
-                (OptOut.scope == "shipment") & (OptOut.subject == cast(Shipment.id, String)),
-                (OptOut.scope == "customer") & (OptOut.subject == Shipment.customer_subject),
-                (OptOut.scope == "phone") & (OptOut.subject == Shipment.phone_subject),
-            ),
-        )
+        .join(OptOut, covers_shipment())
         .where(Shipment.id.in_(shipment_ids))
         .distinct()
     )

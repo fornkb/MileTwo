@@ -524,15 +524,16 @@ class Dispatcher:
                 )
             )
             await self._note(
-                connection, locked, "write_uncertain", now, failure=result.failure or "unproven"
+                connection, locked, "write_uncertain", now, result, result.failure or "unproven"
             )
         work.ever_uncertain, work.rejected_code = True, rejected_code
         return _Again(pause=False)
 
     async def _not_applied(self, work: _Work, result: WriteResult) -> None:
         """This request certainly did nothing. An earlier uncertain one stays uncertain."""
+        now = self._clock.now()
         async with short_transaction(self._engine) as connection:
-            await self._reopen(connection, work)
+            locked = await self._reopen(connection, work)
             await connection.execute(
                 update(Outbox)
                 .where(Outbox.id == work.id)
@@ -540,9 +541,10 @@ class Dispatcher:
                     state="UNCERTAIN" if work.ever_uncertain else "PENDING",
                     http_status=result.status,
                     failure=result.failure,
-                    updated_at=self._clock.now(),
+                    updated_at=now,
                 )
             )
+            await self._note(connection, locked, "write_not_applied", now, result, result.failure)
 
     async def _give_back(self, work: _Work, retry_after: float | None) -> Settlement:
         """Out of time. Free the lease and plan the next pass, or call a person."""
@@ -651,6 +653,7 @@ class Dispatcher:
         locked: OpenWrite,
         event: str,
         now: datetime,
+        result: WriteResult | None = None,
         failure: str | None = None,
     ) -> None:
         write = locked.write
@@ -666,6 +669,7 @@ class Dispatcher:
             at=now,
             action=write.action,
             dispatches=write.dispatches,
+            http_status=result.status if result is not None else None,
             failure=failure,
         )
 

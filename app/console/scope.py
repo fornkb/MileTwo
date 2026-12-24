@@ -12,11 +12,13 @@ from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, false, or_, select
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.tenants import Source
 from app.db.models import Tenant
 
 Kind = Literal["demo", "staff"]
+type TenantColumn = ColumnElement[UUID] | InstrumentedAttribute[UUID]
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +43,7 @@ class Scope:
 
 
 def visible(
-    scope: Scope, tenant_id: ColumnElement[UUID], sources: Collection[Source] | None = None
+    scope: Scope, tenant_id: TenantColumn, sources: Collection[Source] | None = None
 ) -> ColumnElement[bool]:
     """A condition on the tenant column of any table.
 
@@ -58,6 +60,6 @@ def visible(
     return or_(*rules) if rules else false()
 
 
-def anywhere(scope: Scope, tenant_id: ColumnElement[UUID]) -> ColumnElement[bool]:
+def anywhere(scope: Scope, tenant_id: TenantColumn) -> ColumnElement[bool]:
     """Everything this person may open by its id."""
     return and_(visible(scope, tenant_id, tuple(Source)))
