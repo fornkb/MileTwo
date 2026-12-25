@@ -428,7 +428,10 @@ async def test_what_the_ai_saw_is_the_masked_text_or_the_reason(database: URL) -
     assert first["note"] == "Not sent. Our rules understood it."
     assert len(model.seen) == 1
     assert (second["sent"], second["providers"]) == (True, ["gemini"])
-    assert second["text"] == model.seen[0].customer_message
+    seen = model.seen[0].customer_message
+    assert "[PHONE]" in seen
+    assert "[PHONE]" in second["text"]
+    assert second["covered"] == (second["text"] != seen), "it says when the model saw more"
     assert "9812345678" not in json.dumps(case)
     assert [entry["title"] for entry in steps(case, "understood")] == [
         "Read by our rules",

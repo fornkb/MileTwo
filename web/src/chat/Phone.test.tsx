@@ -151,3 +151,30 @@ it("has its fixed words in four languages", () => {
     expect(words.ta).toMatch(/[\u0b80-\u0bff]/);
   }
 });
+
+describe("STOP when things go wrong", () => {
+  const stop = (text?: string) => ({
+    body: { client_id: "s", ...(text === undefined ? { button: "stop" } : { text }) },
+    text: "STOP",
+    at: 0,
+    state: "failed" as const,
+    why: null,
+    arrived: false,
+  });
+  it("can be pressed before anything has loaded, once we know that the connection is bad", () => {
+    const page = renderToStaticMarkup(
+      <Phone handle={stillChat(chat(), { chat: undefined, state: "loading", stale: true })} />,
+    );
+    expect(page).toContain(PHONE.offline.en);
+    expect(page).toContain(`>${PHONE.stop.en}</button>`);
+  });
+  it.each([["pressed", undefined], ["typed", "stop"]])("says that a %s one is lost with its link", (_, text) => {
+    const page = draw(chat(), { state: "gone", linked: false, outgoing: [stop(text)] });
+    expect(page).toContain("Your STOP did not get through.");
+  });
+  it("says nothing about STOP when nobody sent one", () => {
+    const page = draw(chat(), { state: "gone", linked: false });
+    expect(page).toContain("This link no longer works");
+    expect(page).not.toContain("STOP");
+  });
+});

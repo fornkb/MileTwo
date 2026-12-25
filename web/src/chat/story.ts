@@ -74,8 +74,10 @@ function plain(text: string): string {
 
 /** Which of the visitor's messages an AI read, and the last of them as the AI saw it. */
 export function aiLine({ messages }: CaseView): string {
-  const seen = messages.flatMap((each) => (each.ai_saw?.sent ? [each.ai_saw.text ?? ""] : []));
+  const seen = messages.flatMap(({ ai_saw: saw }) => (saw?.sent ? [saw] : []));
   if (seen.length === 0) return "No AI was needed. Fixed rules understood every message.";
   const count = seen.length === 1 ? "one message" : `${seen.length} messages`;
-  return `The AI read ${count}, with private details hidden: “${seen.at(-1)}”`;
+  const last = seen.at(-1);
+  const more = last?.covered ? ", and it saw the words that we cover here" : "";
+  return `The AI read ${count}, with private details hidden${more}: “${last?.text ?? ""}”`;
 }

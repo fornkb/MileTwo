@@ -107,5 +107,11 @@ describe("what happened", () => {
   });
   it("says whether an AI was needed", () => {
     expect(aiLine(caseView())).toMatch(/^No AI was needed/);
+    const read = (covered: boolean) => {
+      const saw = { sent: true, text: "call [PHONE]", covered, providers: ["gemini"], note: "" };
+      return aiLine(caseView({ messages: caseView().messages.map((each) => ({ ...each, ai_saw: saw })) }));
+    };
+    expect(read(false)).toMatch(/with private details hidden: “call \[PHONE\]”$/);
+    expect(read(true)).toContain("and it saw the words that we cover here");
   });
 });

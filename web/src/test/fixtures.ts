@@ -189,6 +189,7 @@ export function stillChat(shown: Chat, change: Partial<ChatHandle> = {}): ChatHa
     outgoing: [],
     repeated: [],
     state: "open",
+    linked: true,
     stale: false,
     waiting: false,
     say: nothing,
@@ -257,7 +258,7 @@ export function caseView(change: Partial<CaseView> = {}): CaseView {
     attempt_dispute: null,
     messages: [
       line(1, { kind: "opener", template: "opener_future", text: "आपने Tulsi Home ऑर्डर बाद में देने को कहा था।", english: "You asked us to deliver your Tulsi Home order later.", at: at("12:12") }),
-      line(2, { sender: "customer", kind: "inbound", text: "[hidden] से बात कराओ", at: at("12:52"), delivery_state: "received", ai_saw: { sent: false, text: null, providers: [], note: "Not sent. Our rules understood it." } }),
+      line(2, { sender: "customer", kind: "inbound", text: "[hidden] से बात कराओ", at: at("12:52"), delivery_state: "received", ai_saw: { sent: false, text: null, covered: false, providers: [], note: "Not sent. Our rules understood it." } }),
       line(3, { kind: "handover", template: "handover", text: "मैं आपका संदेश हमारी टीम को दे रहा हूँ।", english: "I'm passing this to our team.", at: at("12:52") }),
     ],
     timeline: [],

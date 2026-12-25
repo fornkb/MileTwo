@@ -11,7 +11,7 @@ import { Act } from "./Act";
 import { steady } from "./Browse";
 import { asText, explain } from "./chain";
 import { dayChoices, stillOpen } from "./days";
-import { changeDraft, draftOf, sent } from "./drafts";
+import { changeDraft, draftOf, keepDraftsOf, sent } from "./drafts";
 import { awbPart, clearView, readView, toFilters, writeView } from "./filters";
 import { Row } from "./Row";
 import { Side } from "./Side";
@@ -112,6 +112,14 @@ describe("a draft", () => {
     changeDraft("c", { message: "one two" });
     sent("c", "write", "one");
     expect(draftOf("c").message).toBe("one two");
+  });
+  it("ends with the session, because it can hold an address", () => {
+    keepDraftsOf("one");
+    changeDraft("d", { address: { line1: "made up 1", landmark: "", city: "", pincode: "" } });
+    keepDraftsOf("one");
+    expect(draftOf("d").address?.line1).toBe("made up 1");
+    keepDraftsOf("two");
+    expect(draftOf("d").address).toBeNull();
   });
   it("stays in the box when somebody else has the chat now", () => {
     const id = "99999999-0000-4000-8000-000000000000";

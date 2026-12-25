@@ -166,7 +166,8 @@ export type ChangeContent = {
   payment_mode: string | null;
   changed_fields: string[] | null;
 };
-export type AiView = { sent: boolean; text: string | null; providers: string[]; note: string };
+/** `covered`: the AI saw a few words more than this text shows, because they could be a name. */
+export type AiView = { sent: boolean; text: string | null; covered: boolean; providers: string[]; note: string };
 export type DeskMessage = {
   seq: number;
   turn: number;

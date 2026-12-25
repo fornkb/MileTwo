@@ -33,6 +33,7 @@ from app.db.engine import short_transaction
 from app.db.models import Conversation, Message, Proposal, Shipment, Tenant, TurnUsage
 from app.language.texts import say_button, say_date, say_more, say_slot
 from app.language.types import Language
+from app.safety.suppression import is_suppressed
 
 Sender = Literal["customer", "assistant", "person"]
 Status = Literal["open", "confirming", "done", "ended", "opted_out"]
@@ -211,8 +212,10 @@ class CustomerChats:
             subject = Subject(chat.case_id, chat.shipment_id, chat.id)
             proofs = await read_proofs(connection, self._keyring, [subject], words=words)
             last_seq, result_waits = await _progress(connection, chat.id)
+            silent = await is_suppressed(connection, shipment)
         automatic = chat.owner == "AI" and mode != "paused"
-        status = _STATUS.get(situation.state, "open")
+        # A STOP on another parcel of the same customer ends this chat too.
+        status = "opted_out" if silent else _STATUS.get(situation.state, "open")
         if result_waits and status != "opted_out":
             status = "confirming"  # "done" comes together with the message that says what is done
         return ChatView(
@@ -224,9 +227,11 @@ class CustomerChats:
             answered_by="assistant"
             if automatic and situation.state is not State.NEEDS_HUMAN
             else "person",
-            offer=offer,
+            offer=None if silent else offer,
             proof=proofs[chat.case_id],
-            quick_replies=quick_replies(situation, automatic=automatic, now=self._clock.now()),
+            quick_replies=[]
+            if silent
+            else quick_replies(situation, automatic=automatic, now=self._clock.now()),
             more_label=say_more(situation.language),
         )
 

@@ -359,3 +359,16 @@ A parcel that was booked and then opted out stays under "rescued", because the b
 ### 71. A visitor's first chat goes before their other parcels (phase 5)
 
 A new visitor costs ten calls to the courier: five parcels are created and read. All visitors share one key with 28 calls a minute, and this background work may use at most 20 of them. So two visitors fitted into a minute, and in a measurement the third waited 47.7 seconds in front of an empty page. Now the first parcel of a visitor and its first message may use the same share as somebody who opens a chat (24 calls). The other four parcels wait. The share for STOP and for people who are writing is untouched. Two more visitors a minute get their first chat at once. After that the wait is back, and the page says that the parcel is getting ready.
+
+### 72. An operator can read ordinary words (phase 5)
+
+The desk shows only words that we know, so that no name and no address can slip out. "Known" meant the words of our rules, which was too little: "The box was [hidden] so I [hidden] it". Even the operator's own "one moment please" had a black bar. There is now a second list, `app/language/ordinary.py`, with about 1,200 words in four languages that are not a name, a place or a part of an address. It is used only for the text on the desk. It changes no answer, and it does not loosen the masking for the AI. Everything outside both lists stays hidden. Cost: a new word in a customer's message is still covered until somebody adds it.
+
+A review found the opposite mistake too. Some words of our rules are also names: "Kalai" (morning), "Mani" (o'clock), "Diya" (gave). They are now shown only where the words around them explain them, as in "10 mani" or "nahi diya". A number is shown only if it belongs to a time, so "flat 14 tomorrow" hides the 14. The desk also covers unknown words in the text that an AI got, and says that the AI saw them.
+
+### 73. A STOP that meets trouble (phase 5)
+
+- **Typed is as strong as pressed.** Our first message asks for the word STOP. The page repeats exactly this word by itself until it got through, like the button. It never repeats any other message, because the server has to read what those mean.
+- **Before the chat has loaded.** If the first read fails, the page already offers STOP. The link is known, and that is enough.
+- **A replaced link.** The server cannot know whose old link that was, so this STOP is lost. The page says so and asks to send it in the newest chat.
+- **Another parcel of the same customer.** Its chat closes too and shows that messages are off. Its bill shows no stamp, because the courier was not told about that parcel. Before, a STOP that we had learned from the courier for one parcel put CHECKED on the bill of the other one.

@@ -21,7 +21,8 @@ function Read({ item }: { item: Extract<Item, { kind: "theirs" }> }) {
         <b>{by}</b>
         {saw?.sent && saw.text !== null ? (
           <>
-            {reading.by === "ai" ? "It saw: “" : "The AI was asked too, but its answer was not used. It saw: “"}
+            {reading.by !== "ai" && "The AI was asked too, but its answer was not used. "}
+            {saw.covered ? "It saw this, and also the words that we cover here: “" : "It saw: “"}
             <Masked text={saw.text} />”
           </>
         ) : (

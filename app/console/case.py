@@ -63,6 +63,7 @@ from app.db.models import (
     TurnUsage,
 )
 from app.ingest.cases import case_context
+from app.language.display import safe_ai_text
 from app.safety.suppression import covers_shipment
 from app.tms.types import Action
 
@@ -126,7 +127,8 @@ class AiView(BaseModel):
     """What left the app for this message. Never what a model thought about it."""
 
     sent: bool
-    text: str | None  # the exact masked text, only if it was really sent
+    text: str | None  # the masked text, only if it was really sent
+    covered: bool = False  # the model saw a few words more. One of them could be a name
     providers: list[str]
     note: str
 
@@ -897,7 +899,9 @@ def _ai_saw(row: Row[Any], usage: list[Row[Any]]) -> AiView:
     used = any(each.error_category is None for each in asked)
     note = "This masked text was sent." if used else "This masked text was sent, without a result."
     providers = [each.provider for each in asked]
-    return AiView(sent=True, text=row.classifier_input, providers=providers, note=note)
+    text = safe_ai_text(row.classifier_input)
+    covered = "[hidden]" in text
+    return AiView(sent=True, text=text, covered=covered, providers=providers, note=note)
 
 
 def _ist(moment: datetime | None) -> datetime | None:

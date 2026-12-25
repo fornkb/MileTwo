@@ -3,7 +3,7 @@
    has the conversation as its key, so nothing of one chat can show up in another. */
 
 import { useEffect, useRef, useState } from "react";
-import { useChat, type ChatHandle } from "../api/chat";
+import { isStop, useChat, type ChatHandle } from "../api/chat";
 import { useChatLink } from "../api/links";
 import type { Chat } from "../api/types";
 
@@ -24,7 +24,7 @@ export function useOwnChat(conversationId: string | null): OwnChat {
   const [dead, setDead] = useState<string | null>(null); // a link that ended after the renewal
   const gone = state === "gone" && link.token !== null;
   // A STOP that met the old link must not get lost. A yes is never repeated by itself.
-  const lost = outgoing.find((each) => each.body.button === "stop" && each.state === "failed");
+  const lost = outgoing.find((each) => isStop(each.body) && each.state === "failed");
   const stopId = lost?.body.client_id ?? null;
 
   useEffect(() => {

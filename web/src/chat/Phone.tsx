@@ -2,8 +2,9 @@
    the height of their parent. */
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { ChatHandle, Outgoing } from "../api/chat";
+import { isStop, type ChatHandle, type Outgoing } from "../api/chat";
 import type { Chat, ChatMessage, Language, QuickReply } from "../api/types";
+import { NOTHING } from "../shared/bill/proof";
 import { cx, Icon } from "../shared/ui";
 import { clockText } from "../shared/words";
 import css from "./Phone.module.css";
@@ -19,16 +20,35 @@ export function Phone({ handle, still = false }: { handle: ChatHandle; still?: b
   if (handle.state === "gone") {
     return (
       <PhoneNote title="This link no longer works">
+        {handle.outgoing.some((each) => isStop(each.body)) && (
+          <p className="alert" role="alert">
+            <b>Your STOP did not get through.</b> Please send it again in your newest chat.
+          </p>
+        )}
         <p>A newer link replaced it, or this session has ended. Use the newest link you have.</p>
       </PhoneNote>
     );
   }
-  return handle.chat === undefined ? (
-    <Loading />
-  ) : (
-    <Talk handle={handle} chat={handle.chat} still={still} />
-  );
+  // Nothing has loaded and the connection is bad. A STOP must be possible even then.
+  const chat = handle.chat ?? (handle.stale ? unread() : undefined);
+  return chat === undefined ? <Loading /> : <Talk {...{ handle, chat, still }} />;
 }
+
+const unread = (): Chat => ({
+  brand: "Connecting",
+  language: (["hi", "ta"] as const).find((each) => navigator.language.startsWith(each)) ?? "en",
+  messages: [],
+  last_seq: 0,
+  status: "open",
+  closed: false,
+  opted_out: false,
+  answered_by: "assistant",
+  offer_id: null,
+  offer: null,
+  proof: NOTHING,
+  quick_replies: [],
+  more_label: "",
+});
 
 /** The phone of one of the visitor's own parcels. It gets the link by itself. */
 export function CustomerPhone({ conversationId }: { conversationId: string }) {
@@ -166,7 +186,7 @@ function Talk({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: 
               more={chat.more_label}
             />
           )}
-          <Composer lang={lang} still={still} ready={handle.state === "open"} say={handle.say} />
+          <Composer lang={lang} still={still} handle={handle} />
         </>
       )}
     </section>
@@ -216,10 +236,8 @@ function Head({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: 
     opener.current?.focus();
   };
   const stop = () => {
-    if (handle.state !== "open") return; // a new link is being made, the question stays open
-    const running = handle.outgoing.some(
-      (each) => each.body.button === "stop" && each.state === "sending",
-    );
+    if (!handle.linked) return; // a new link is being made, the question stays open
+    const running = handle.outgoing.some((each) => isStop(each.body) && each.state === "sending");
     if (!running) handle.stop();
     close();
   };
@@ -407,8 +425,8 @@ function Day({ label }: { label: string }) {
   );
 }
 
-type ComposerProps = { lang: Language; still: boolean; ready: boolean; say: (text: string) => void };
-function Composer({ lang, still, ready, say }: ComposerProps) {
+type ComposerProps = { lang: Language; still: boolean; handle: ChatHandle };
+function Composer({ lang, still, handle }: ComposerProps) {
   const [text, setText] = useState("");
   if (still) {
     return (
@@ -424,8 +442,9 @@ function Composer({ lang, still, ready, say }: ComposerProps) {
   }
   const send = (event: FormEvent) => {
     event.preventDefault();
-    if (!ready || text.trim() === "") return;
-    say(text);
+    const ready = handle.state === "open" || (handle.linked && isStop({ client_id: "", text }));
+    if (!ready || text.trim() === "") return; // it stays in the box
+    handle.say(text);
     setText("");
   };
   return (

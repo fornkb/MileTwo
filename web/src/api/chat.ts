@@ -29,6 +29,8 @@ export type ChatHandle = {
   /** An earlier result that was told again. It is no stored message, so it has no number. */
   repeated: string[];
   state: "loading" | "open" | "gone";
+  /** There is a link that works, so a STOP can be sent, also before the chat has loaded. */
+  linked: boolean;
   /** The last try to read failed. What is on the screen may be old. */
   stale: boolean;
   /** We are waiting for the answer to a message. */
@@ -38,6 +40,10 @@ export type ChatHandle = {
   stop: () => void;
   resend: (clientId: string) => void;
 };
+
+/** Our first message asks for the word STOP, so the typed word is as strong as the button. */
+export const isStop = ({ button, text = "" }: SayBody): boolean =>
+  button === "stop" || /^\s*stop[\s.!]*$/i.test(text);
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -125,7 +131,7 @@ export function useChat(token: string | null, chatId?: string): ChatHandle {
     async (body: SayBody) => {
       const mine = live.current;
       if (mine === null) return;
-      const isStop = body.button === "stop";
+      const stop = isStop(body);
       for (let tries = 1; live.current === mine; tries += 1) {
         try {
           const answer = await post<ChatAnswer>(`/api/chat/${mine}/messages`, body);
@@ -145,12 +151,12 @@ export function useChat(token: string | null, chatId?: string): ChatHandle {
             return;
           }
           // A STOP goes on until it got through. Anything else waits for the customer's wish.
-          const again = isStop ? error.passing : error.status === 503 && tries < TRIES;
+          const again = stop ? error.passing : error.status === 503 && tries < TRIES;
           if (!again) {
             mark(body.client_id, { state: "failed", why: error });
             return;
           }
-          if (isStop) mark(body.client_id, { why: error });
+          if (stop) mark(body.client_id, { why: error });
           await pause(Math.min(20, error.retryAfter ?? 2 * tries) * 1000);
         }
       }
@@ -180,6 +186,7 @@ export function useChat(token: string | null, chatId?: string): ChatHandle {
       outgoing: outgoing.filter((each) => !each.arrived),
       repeated,
       state: gone ? "gone" : chat === undefined ? "loading" : "open",
+      linked: token !== null && !gone,
       stale,
       waiting: outgoing.some((each) => each.state === "sending"),
       say(text) {
@@ -202,6 +209,6 @@ export function useChat(token: string | null, chatId?: string): ChatHandle {
         void deliver(found.body);
       },
     }),
-    [chat, outgoing, repeated, gone, stale, offerId, send, deliver],
+    [token, chat, outgoing, repeated, gone, stale, offerId, send, deliver],
   );
 }

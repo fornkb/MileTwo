@@ -196,7 +196,8 @@ function Parcel({ row, conversationId, other }: ParcelProps) {
   const moment = chat === undefined ? null : momentOf(chat, row, view);
   const now = moment === null ? GETTING_READY : guide(moment);
   const { next } = now;
-  const lines = moment === null || own.handle.waiting ? [] : sayings(moment);
+  const ready = own.problem === null && own.handle.state === "open" && !own.handle.waiting;
+  const lines = moment === null || !ready ? [] : sayings(moment); // each of them can be sent now
   const booked = chat?.proof.courier.state === "shows" && !chat.opted_out;
   return (
     <>

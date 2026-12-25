@@ -1,6 +1,6 @@
 /* The operator desk: /desk is the queue, /desk/<case> one parcel with the list beside it. */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ApiFailure } from "../api/client";
 import { CASE_MS, QUEUE_MS, useCase, useFacets } from "../api/desk";
@@ -11,6 +11,7 @@ import type { ActHandle } from "./Act";
 import { Failed, Filters, Find, Loading, NoRows, Rows, Tabs } from "./Browse";
 import { CasePage } from "./Case";
 import css from "./Case.module.css";
+import { keepDraftsOf } from "./drafts";
 import { readView, toFilters, writeView, type View } from "./filters";
 import { QueuePage } from "./Queue";
 import { Shell } from "./Shell";
@@ -137,6 +138,10 @@ function Desk({ caseId, session }: { caseId: string | null; session: Session }) 
 
 function WithSession({ caseId }: { caseId: string | null }) {
   const { data: session } = useSession();
+  const mark = session?.csrf_token;
+  useLayoutEffect(() => {
+    if (mark !== undefined) keepDraftsOf(mark);
+  }, [mark]);
   return session ? <Desk caseId={caseId} session={session} /> : null;
 }
 

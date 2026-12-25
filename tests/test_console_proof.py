@@ -245,6 +245,20 @@ async def test_a_stop_that_the_courier_told_us_was_not_sent_by_us(case: DeskCase
     assert view["proof"]["customer"]["words"] is None
 
 
+async def test_a_stop_on_another_parcel_says_nothing_about_this_one(case: DeskCase) -> None:
+    await case.customer.say("tomorrow evening")
+    phone = case.desk.parcel(case.awb, PILOT_KEY).ndr["customer"]["phone"]
+    other = case.desk.new_parcel(PILOT_KEY, phone=phone)
+    case.desk.parcel(other, PILOT_KEY).opted_out = True  # only this one, at the courier
+
+    await case.desk.services.agent.start(await case.desk.pilot(), other)  # reads the parcel
+
+    assert states(await proof_of(case)) == ("stopped", "none", "none")
+    page = (await case.customer.look()).body
+    assert (page["status"], page["opted_out"], page["closed"]) == ("opted_out", True, True)
+    assert (page["offer"], page["quick_replies"]) == (None, [])
+
+
 # --- The customer's page around it
 
 

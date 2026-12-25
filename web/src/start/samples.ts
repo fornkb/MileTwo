@@ -99,6 +99,7 @@ export const CHAT: ChatHandle = {
   outgoing: [],
   repeated: [],
   state: "open",
+  linked: true,
   stale: false,
   waiting: false,
   say: nothing,

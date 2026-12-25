@@ -128,7 +128,8 @@ async def read_proofs(
         opt_out = silent.get(each.shipment_id)
         if opt_out is not None:
             stop, sent = said.get((each.conversation_id, "stop")), stops.get(each.shipment_id)
-            proofs[each.case_id] = _stopped(keyring, opt_out, sent, stop, words)
+            own = opt_out.shipment_id == each.shipment_id
+            proofs[each.case_id] = _stopped(keyring, opt_out, sent, stop, words, own=own)
             continue
         shown = offers[each.conversation_id] if each.conversation_id is not None else []
         proofs[each.case_id] = _change(keyring, shown, writes[each.case_id], said, words)
@@ -218,12 +219,20 @@ def _change(
 
 
 def _stopped(
-    keyring: Keyring, opt_out: Row[Any], write: Row[Any] | None, stop: Row[Any] | None, words: Words
+    keyring: Keyring,
+    opt_out: Row[Any],
+    write: Row[Any] | None,
+    stop: Row[Any] | None,
+    words: Words,
+    *,
+    own: bool,
 ) -> Proof:
     said = opt_out.recorded_at if stop is None else stop.created_at
     customer = CustomerCopy(
         state="stopped", value=_STOP, words=None if stop is None else words(stop), at=to_ist(said)
     )
+    if not own:  # said about another parcel. The courier knows nothing about this one
+        return Proof(customer=customer)
     if opt_out.origin == "tms":  # we learned it from the courier, so we sent nothing
         shows = CourierCopy(state="shows", value=_STOP, at=to_ist(opt_out.recorded_at))
         return Proof(customer=customer, courier=shows)

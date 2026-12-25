@@ -33,6 +33,15 @@ const fresh = (): Draft => ({
 const drafts = new Map<string, Draft>();
 const readers = new Set<() => void>();
 
+let owner = "";
+/** Drafts end with their session, so the next person at this screen reads nothing of the last. */
+export function keepDraftsOf(session: string): void {
+  if (owner === session) return;
+  owner = session;
+  drafts.clear();
+  for (const read of readers) read();
+}
+
 export function draftOf(caseId: string): Draft {
   let draft = drafts.get(caseId);
   if (draft === undefined) drafts.set(caseId, (draft = fresh()));
