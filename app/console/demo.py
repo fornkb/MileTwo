@@ -138,9 +138,10 @@ class DemoCases:
 
     async def create(self, job: Row[Any], leader: LeaseToken) -> None:
         """No transaction is open during the call. Other failures raise, so the job runs again."""
-        tenant = await self._allowed(job, leader)
-        if tenant is None:
+        allowed = await self._allowed(job, leader)
+        if allowed is None:
             return
+        tenant, first = allowed
         try:
             row = await self._client.create_sandbox_ndr(
                 tenant.credential,
@@ -148,7 +149,8 @@ class DemoCases:
                 language=job.payload["language"],
                 customer_name=CUSTOMER_NAME,
                 # Below the bookings of all visitors, who share this key and its call budget.
-                lane=Lane.RECONCILE,
+                # Only the first parcel goes ahead: its visitor looks at a page that waits for it.
+                lane=Lane.START if first else Lane.RECONCILE,
                 deadline=self._clock.monotonic() + _CALL_SECONDS,
             )
         except TmsReadFailed as error:
@@ -161,14 +163,16 @@ class DemoCases:
             return
         await self._store(job, leader, tenant, row)
 
-    async def _allowed(self, job: Row[Any], leader: LeaseToken) -> TenantContext | None:
-        """Only a demo that is still open may create parcels."""
+    async def _allowed(
+        self, job: Row[Any], leader: LeaseToken
+    ) -> tuple[TenantContext, bool] | None:
+        """Only a demo that is still open may create parcels. Also: is this its first one?"""
         async with short_transaction(self._engine) as connection:
             await assert_fence(connection, leader)
             now = self._clock.now()
             tenant = await load_tenant(connection, self._keyring, job.tenant_id)
             if tenant.source is Source.DEMO and not tenant.expired(now):
-                return tenant
+                return tenant, (await _status(connection, tenant.id)).prepared == 0
             await finish_job(connection, job, "not_allowed", now)
             return None
 

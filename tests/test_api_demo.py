@@ -6,12 +6,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.engine import URL
 
 from app.api.demo import NewCase
 from app.console.demo import CUSTOMER_NAME, FIRST_CASES, MAX_CASES
-from app.db.models import Case, Conversation, DeskSession, Job, Message, Tenant
+from app.db.models import Case, Conversation, DeskSession, Job, Message, Tenant, TmsCall
 from fake_tms.app import REASONS
 from fake_tms.faults import Fault
 from tests.desk_world import DEMO_KEY, Browser, DeskWorld
@@ -200,6 +200,31 @@ async def test_a_lost_reply_leaves_no_double_chat(desk: DeskWorld) -> None:
     assert len(await ready(desk, visitor)) == 5
     assert len(desk.tms.tenants[DEMO_KEY].shipments) == 6  # one that nobody uses
     assert await desk.count(Case) == 5
+
+
+async def test_the_first_chat_of_a_visitor_goes_before_the_other_parcels(desk: DeskWorld) -> None:
+    earlier = await desk.visitor()
+    await ready(desk, earlier)
+    async with desk.engine.begin() as connection:
+        key = await connection.scalar(
+            select(Tenant.credential_id).where(Tenant.id == await tenant_of(desk, earlier))
+        )
+        await connection.execute(delete(TmsCall))
+        used = {"credential_id": key, "lane": 1, "reserved_at": desk.clock.now()}
+        await connection.execute(insert(TmsCall), [used] * 20)  # nothing left for the others
+    visitor = await desk.visitor()
+    tenant_id = await tenant_of(desk, visitor)
+
+    async def one_open() -> bool:
+        return bool(await chats_by_reason(desk, tenant_id))
+
+    await eventually(desk, one_open, "the page of this visitor has no chat")
+    assert set(await chats_by_reason(desk, tenant_id)) == {FIRST_CASES[0][0]}
+    found = await status(visitor)
+    assert (found["prepared"], found["pending"], found["retrying"]) == (1, 4, 0)
+    async with desk.engine.connect() as connection:
+        count = select(func.count()).select_from(TmsCall).where(TmsCall.credential_id == key)
+        assert await connection.scalar(count) == 22, "people who are writing keep their calls"
 
 
 async def test_a_busy_key_is_no_failure(desk: DeskWorld) -> None:

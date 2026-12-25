@@ -211,9 +211,10 @@ class Openings:
             await assert_fence(connection, leader)
             shipment = await lock_shipment(connection, job.tenant_id, job.shipment_id)
             ready = await self._ready(connection, job, shipment)
+            looking = ready is not None and await _waits_for_first_chat(connection, ready[0])
         if ready is None:
             return
-        view = await self._read(job, leader, ready[0], shipment.awb)
+        view = await self._read(job, leader, ready[0], shipment.awb, looking=looking)
         if view is None:
             return
         async with short_transaction(self._engine) as connection:
@@ -256,7 +257,13 @@ class Openings:
         return tenant, case
 
     async def _read(
-        self, job: Row[Any], leader: LeaseToken, tenant: TenantContext, awb: str
+        self,
+        job: Row[Any],
+        leader: LeaseToken,
+        tenant: TenantContext,
+        awb: str,
+        *,
+        looking: bool,
     ) -> ShipmentView | None:
         """None: not readable now, so the job waits. No transaction is open during the call."""
         try:
@@ -265,7 +272,8 @@ class Openings:
                 awb,
                 # Below everybody who waits for an answer: a rush of new failed deliveries may
                 # not use up the calls of people who are writing to us or opening a chat.
-                lane=Lane.RECONCILE,
+                # A visitor whose page still waits for its first chat is one of those people.
+                lane=Lane.START if looking else Lane.RECONCILE,
                 deadline=self._clock.monotonic() + _READ_SECONDS,
                 attempts=1,
             )
@@ -328,6 +336,14 @@ class Openings:
             after = tenant.remind_after or self._remind_after
             await opener_delivered(connection, conversation, now, remind_after=after)
         return OpenedChat(conversation.id, [text])
+
+
+async def _waits_for_first_chat(connection: AsyncConnection, tenant: TenantContext) -> bool:
+    """A visitor who tries the page and has no chat yet. Everybody else can wait in the queue."""
+    if tenant.source is not Source.DEMO:
+        return False
+    chats = exists().where(Conversation.tenant_id == tenant.id)
+    return not await connection.scalar(select(chats))
 
 
 async def _why_not(

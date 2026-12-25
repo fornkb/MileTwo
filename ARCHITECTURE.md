@@ -34,7 +34,7 @@ Everything in the picture is built. The dotted line is optional: without AI keys
 |---|---|---|
 | `app/config.py`, `app/crypto.py` | Built | Typed settings. Field encryption and keyed digests, one derived key per purpose |
 | `app/api/` | Built | Health, metadata, webhook, error format, request logging, page delivery, the two judge routes, sessions, the desk, the customer chat and the demo tools |
-| `app/console/` | Built, no screens yet | What a person may see: access, queue, one case with its history, handover card, change feed, numbers, settings, Sync now, demo parcels |
+| `app/console/` | Built | What a person may see: access, queue, one case with its history, handover card, change feed, numbers, settings, Sync now, demo parcels |
 | `app/language/` | Built | What a message means, by local rules, and every text we send, in four languages |
 | `app/agent/` | Built | States, fixed decisions for every outcome, chat transactions, first messages, desk actions, and the turn from message to reply |
 | `app/templates.yaml` | Built | Every text we send, in four languages. Hinglish, Hindi and Tamil still need a native speaker |
@@ -47,12 +47,12 @@ Everything in the picture is built. The dotted line is optional: without AI keys
 | `app/ingest/` | Built | Read open NDRs, webhook hints, proof of a newer failure |
 | `app/jobs/` | Built | Durable timers: first message, reminder, handover, re-reads, quiet hours |
 | `app/channels/` | Designed | Empty package with its planned purpose |
-| `web/` | Built | One plain status page. Product UI waits for design approval |
+| `web/` | Built | The screens: start page, customer chat, desk, results, tests, settings |
 | `fake_tms/`, `tests/`, `tools/` | Built | Development only. Never in the image |
 
 ## Data model
 
-One private schema, `recovery`, revision 0005. Every table that belongs to a tenant refers to its parents by tenant and id together, so a row can never point into another tenant.
+One private schema, `recovery`, revision 0006. Every table that belongs to a tenant refers to its parents by tenant and id together, so a row can never point into another tenant.
 
 | Table | Holds | Guard in the database |
 |---|---|---|
@@ -131,6 +131,23 @@ Who may do what follows from one small object, the scope of the session. It turn
 **History.** The timeline of a case is built from stored events, which are written in the same transaction as the change they describe. Where nothing was stored, it says so.
 
 **Live screens.** `GET /api/desk/changes?after=<cursor>` gives everything after a point, in order. Reading a screen never calls the TMS.
+
+## The screens
+
+React and TypeScript, built into static files that the same process serves. No component, icon, chart or animation library.
+
+| Folder in `web/src` | Holds |
+|---|---|
+| `api/` | Everything that talks to the server. No other folder calls `fetch` |
+| `shared/` | The bill with its three copies, colours, fonts, common words and small parts |
+| `start/`, `chat/`, `desk/`, `results/`, `tests/`, `settings/` | One area each. They use `api/` and `shared/`, and only the desk borrows the phone from `chat/` |
+
+- **The server decides, the page draws.** Whether something is booked, what may be pressed and how the three copies stand comes as data. The page never works it out from texts or times.
+- **The three copies.** `app/console/proof.py` is the only place that says what the customer chose, what we sent and what the courier's record shows. Chat, queue, case and results use its answer.
+- **Updates by asking.** The chat asks every 2 seconds, an open case every 2, the queue every 5, always from the last number seen. Hidden pages do not ask. After errors the pause grows.
+- **Nothing is said twice.** A message keeps its own ID and its content when it is sent again. Only a STOP is repeated without being asked. A yes carries its offer, and every message carries the last one that the customer saw.
+- **Two people at the desk.** Every action carries the version that was on the screen. A 409 shows that somebody was faster, and the case is read again.
+- **No other server.** A content policy in `app/api/web.py` lets the browser load from our address only. Fonts are our own files.
 
 ## Safe writes
 

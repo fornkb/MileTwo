@@ -61,7 +61,7 @@ async def test_the_defaults_come_from_the_environment(desk: DeskWorld) -> None:
     assert body["remind_after_minutes"] == {"value": None, "default": 60}
     assert body["ai"] == {"enabled": True, "allowed_here": False, "in_use": False}
     assert body["quiet_hours"]["window"] is None
-    assert any("judges" in note for note in body["notes"])
+    assert any("Test conversations always run" in note for note in body["notes"])
 
 
 async def test_quiet_hours_are_shown_and_cannot_be_changed(database: URL) -> None:

@@ -349,3 +349,13 @@ The approved screens suggest things to say. Without AI, four of those sentences 
 - "Saturday chahiye tha" (I wanted Saturday) still wants Saturday. "Kal chahiye tha" does not count, because beside "tha" it means yesterday.
 
 The replay of the private samples is unchanged. It was used for tuning before, so this is no proof of accuracy.
+
+### 70. The small bills on Results come from the same count as the headline (phase 5)
+
+Results shows one small bill for each parcel under "15 of 48 rescued". The first version sorted the rows of the queue in the browser. Those are other parcels than the ones in the count: the queue has no day filter, comes in pages of 100 and shows what is open now. So the panel and the headline could disagree. Now `app/console/metrics.py` puts each counted parcel in exactly one place, and the page only draws them. A test holds "rescued" and the number of bills in that row together. At most 100 bills are drawn for each place, and the rest is given as a number.
+
+A parcel that was booked and then opted out stays under "rescued", because the booking is proven and the metric contract counts it. The desk still shows its STOP.
+
+### 71. A visitor's first chat goes before their other parcels (phase 5)
+
+A new visitor costs ten calls to the courier: five parcels are created and read. All visitors share one key with 28 calls a minute, and this background work may use at most 20 of them. So two visitors fitted into a minute, and in a measurement the third waited 47.7 seconds in front of an empty page. Now the first parcel of a visitor and its first message may use the same share as somebody who opens a chat (24 calls). The other four parcels wait. The share for STOP and for people who are writing is untouched. Two more visitors a minute get their first chat at once. After that the wait is back, and the page says that the parcel is getting ready.
