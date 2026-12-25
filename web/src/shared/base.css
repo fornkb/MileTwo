@@ -41,6 +41,7 @@ a { color: var(--pen); }
 .dim { color: var(--soft); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .defs { position: absolute; }
+.through { display: contents; }
 .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .markk { width: 40px; height: 25px; flex: none; }
 .name { display: inline-flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-weight: 650; }
@@ -50,6 +51,8 @@ a { color: var(--pen); }
 .count { font-variant-numeric: tabular-nums; }
 
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+/* Not controls: the keyboard's place after a pressed button went away. */
+h1:focus, #now:focus, [data-keep]:focus { outline: none; }
 .ondark :focus-visible { outline-color: var(--yellow); }
 
 /* ---------------------------------------------------------------- controls */
@@ -57,7 +60,7 @@ button, .btn { display: inline-flex; align-items: center; justify-content: cente
 button:hover { border-color: var(--pen); background: #f2f5ff; }
 button:active { transform: translateY(1px); }
 button.primary { background: var(--pen); border-color: var(--pen); color: #fff; }
-button.primary:hover { background: var(--pen-dark); border-color: var(--pen-dark); }
+button.primary:hover:not(:disabled) { background: var(--pen-dark); border-color: var(--pen-dark); }
 button.danger { background: var(--red); border-color: var(--red); color: #fff; }
 button.quiet { background: none; border-color: transparent; color: var(--pen); padding-inline: 8px; }
 button.quiet:hover { background: #e4e9ff; }
@@ -86,5 +89,5 @@ details[open] > summary > .icon:last-child:not(:only-child) { transform: rotate(
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

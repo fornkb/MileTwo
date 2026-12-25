@@ -75,6 +75,9 @@ export function explain(view: CaseView): Explanation {
   const links = chain(view);
   const write = writeOf(view);
   const byAnswer = write?.proven_by === "answer";
+  const accepted = view.timeline.find(
+    (entry) => entry.kind === "tms_attempt" && entry.status === "accepted" && entry.key_fingerprint === write?.key_fingerprint,
+  );
   const shows = courier.state === "shows";
   const title =
     shows && courier.value !== null
@@ -86,8 +89,8 @@ export function explain(view: CaseView): Explanation {
   const parts = [
     yes?.text.replace(/\.$/, "") ?? (customer.state === "agreed" ? "The customer said yes" : "No yes yet"),
     booking.value !== null && `we sent ${named(booking.value)}`,
-    shows && byAnswer
-      ? `the courier accepted it on try ${booking.tries}`
+    shows && accepted !== undefined
+      ? `the courier accepted it on try ${accepted.attempt}`
       : booking.tries > 0 && `the courier gave no clear answer to ${plural(booking.tries, "try", "tries")}`,
     shows
       ? byAnswer

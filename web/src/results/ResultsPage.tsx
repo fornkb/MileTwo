@@ -12,7 +12,7 @@ import { Shell } from "../desk/Shell";
 import { indiaDay } from "../desk/words";
 import { Mini } from "../shared/bill/Bill";
 import { inWords } from "../shared/bill/proof";
-import { cx, Empty, useNow } from "../shared/ui";
+import { cx, Empty, useNow, useTitle } from "../shared/ui";
 import { clockText, reasonName } from "../shared/words";
 import {
   daysOf,
@@ -210,6 +210,7 @@ function WithSession() {
 }
 
 export default function ResultsPage() {
+  useTitle("Results");
   return (
     <Shell>
       <main className={css.page}>

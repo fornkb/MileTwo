@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { isStop, type ChatHandle, type Outgoing } from "../api/chat";
 import type { Chat, ChatMessage, Language, QuickReply } from "../api/types";
 import { NOTHING } from "../shared/bill/proof";
-import { cx, Icon } from "../shared/ui";
+import { cx, Empty, Icon } from "../shared/ui";
 import { clockText } from "../shared/words";
 import css from "./Phone.module.css";
 import { langOf, PHONE } from "./phoneWords";
@@ -15,23 +15,25 @@ import { useOwnChat, type OwnChat } from "./useOwnChat";
 type Tap = (reply: QuickReply) => void;
 type Resend = (clientId: string) => void;
 
-/** Draws one chat. With `still` it is only a picture: no buttons, no box to write in. */
-export function Phone({ handle, still = false }: { handle: ChatHandle; still?: boolean }) {
+/** Draws one chat. With `still` it is only a picture: no buttons, no box to write in. With
+    `alone` it is the whole page, so the brand is the page's headline. */
+type PhoneProps = { handle: ChatHandle; still?: boolean; alone?: boolean };
+export function Phone({ handle, still = false, alone = false }: PhoneProps) {
   if (handle.state === "gone") {
     return (
-      <PhoneNote title="This link no longer works">
+      <Empty title="This link no longer works">
         {handle.outgoing.some((each) => isStop(each.body)) && (
           <p className="alert" role="alert">
             <b>Your STOP did not get through.</b> Please send it again in your newest chat.
           </p>
         )}
-        <p>A newer link replaced it, or this session has ended. Use the newest link you have.</p>
-      </PhoneNote>
+        <p>A newer link replaced it, or this session has ended.</p>
+      </Empty>
     );
   }
   // Nothing has loaded and the connection is bad. A STOP must be possible even then.
   const chat = handle.chat ?? (handle.stale ? unread() : undefined);
-  return chat === undefined ? <Loading /> : <Talk {...{ handle, chat, still }} />;
+  return chat === undefined ? <Loading /> : <Talk {...{ handle, chat, still, alone }} />;
 }
 
 const unread = (): Chat => ({
@@ -43,6 +45,7 @@ const unread = (): Chat => ({
   closed: false,
   opted_out: false,
   answered_by: "assistant",
+  handed_over: false,
   offer_id: null,
   offer: null,
   proof: NOTHING,
@@ -109,13 +112,14 @@ export const Loading = ({ brand }: { brand?: string }) => (
   </section>
 );
 
-function Talk({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: boolean }) {
+type TalkProps = { handle: ChatHandle; chat: Chat; still: boolean; alone: boolean };
+function Talk({ handle, chat, still, alone }: TalkProps) {
   const { outgoing, repeated } = handle;
   const lang = chat.language;
   const said = chat.messages.filter((each) => each.sender === "customer").length + outgoing.length;
-  const { box, list } = useFollow(said);
+  const { box, list } = useFollow(outgoing.at(-1)?.body.client_id);
   const confirming = chat.status === "confirming" && !chat.opted_out;
-  const writes = handle.waiting && chat.answered_by === "assistant" && !confirming && !chat.opted_out;
+  const writes = handle.waiting && chat.answered_by === "assistant" && !chat.handed_over && !confirming && !chat.opted_out;
   const open = !still && !handle.waiting && handle.state === "open";
   const { answers, lead, rest } = places(chat);
   const live = chat.offer !== null && chat.messages.some((each) => each.seq === chat.offer?.seq);
@@ -125,8 +129,8 @@ function Talk({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: 
   };
   const yesNo = (still || open) && answers.length > 0 && <YesNo {...{ answers, lang, still, tap }} />;
   return (
-    <section className={css.phone} aria-label="The customer’s phone">
-      <Head {...{ handle, chat, still }} />
+    <section className={css.phone} aria-label="The customer’s phone" data-keep="[role=log]">
+      <Head {...{ handle, chat, still, alone }} />
       {handle.stale && !still && (
         <p className={css.stale} role="status" lang={lang}>
           {PHONE.offline[lang]}
@@ -194,7 +198,7 @@ function Talk({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: 
 }
 
 /** Follows new messages while the reader is at the end, and leaves them alone when they read above. */
-function useFollow(said: number) {
+function useFollow(written: string | undefined) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
@@ -220,21 +224,29 @@ function useFollow(said: number) {
     };
   }, []);
   useEffect(() => {
-    atEnd.current = true; // whoever writes wants to see the answer
+    if (written === undefined) return; // it arrived, or it was written on another device
+    atEnd.current = true; // whoever writes here wants to see the answer
     if (box.current !== null) box.current.scrollTop = box.current.scrollHeight;
-  }, [said]);
+  }, [written]);
   return { box, list };
 }
 
-function Head({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: boolean }) {
+function Head({ handle, chat, still, alone }: TalkProps) {
   const [sure, setSure] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const lang = chat.language;
   const who = PHONE[chat.answered_by === "person" && !chat.opted_out ? "person" : "auto"][lang];
+  const Brand = alone ? "h1" : "h2";
   const close = () => {
     setSure(false);
     opener.current?.focus();
   };
+  useEffect(() => {
+    if (!sure) return;
+    const escape = ({ key }: KeyboardEvent) => key === "Escape" && close();
+    document.addEventListener("keydown", escape); // also when the focus is back in the chat
+    return () => document.removeEventListener("keydown", escape);
+  }, [sure]);
   const stop = () => {
     if (!handle.linked) return; // a new link is being made, the question stays open
     const running = handle.outgoing.some((each) => isStop(each.body) && each.state === "sending");
@@ -248,7 +260,7 @@ function Head({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: 
           {[...chat.brand][0]}
         </span>
         <div>
-          <h2>{chat.brand}</h2>
+          <Brand>{chat.brand}</Brand>
           <p lang={lang}>{who}</p>
         </div>
         {!chat.opted_out &&
@@ -269,12 +281,7 @@ function Head({ handle, chat, still }: { handle: ChatHandle; chat: Chat; still: 
           ))}
       </header>
       {sure && !chat.opted_out && (
-        <div
-          className={css.sure}
-          role="alertdialog"
-          aria-label={PHONE.sure[lang]}
-          onKeyDown={(event) => event.key === "Escape" && close()}
-        >
+        <div className={css.sure} role="group" aria-label={PHONE.sure[lang]}>
           <p lang={lang}>{PHONE.sure[lang]}</p>
           <div>
             <button className="danger" lang={lang} onClick={stop}>
@@ -312,11 +319,14 @@ function Message({ message, chat, below, trouble, resend }: MessageProps) {
   const { text, sender, proven } = message;
   const offered = message.seq === chat.offer?.seq ? chat.offer?.shown : undefined;
   const shown = offered ?? (proven === null ? [] : message.shown);
+  // An answered offer keeps its parts and only loses their weight. New text would be read again.
+  const parts = useRef(shown);
+  if (shown.length > 0) parts.current = shown;
   return (
     <li className={cx(sender === "customer" ? css.me : css.them, sender === "person" && css.person)}>
       <div className={css.msg}>
         <p lang={langOf(text, chat.language)}>
-          <Exact text={text} shown={shown} />
+          <Exact text={text} shown={parts.current} over={shown.length === 0} />
         </p>
         {proven !== null && (
           <p className={css.has} lang={chat.language}>
@@ -333,8 +343,19 @@ function Message({ message, chat, below, trouble, resend }: MessageProps) {
 }
 
 /** The exact day and time stand out inside the sentence, so they are not said twice. */
-export const Exact = ({ text, shown }: { text: string; shown: readonly string[] }) => (
-  <>{split(text, shown).map((part, n) => (n % 2 === 1 ? <b key={n}>{part}</b> : part))}</>
+type ExactProps = { text: string; shown: readonly string[]; over?: boolean };
+export const Exact = ({ text, shown, over = false }: ExactProps) => (
+  <>
+    {split(text, shown).map((part, n) =>
+      n % 2 === 1 ? (
+        <b key={n} className={over ? css.over : undefined}>
+          {part}
+        </b>
+      ) : (
+        part
+      ),
+    )}
+  </>
 );
 
 function Trouble({ each, lang, resend }: { each: Outgoing; lang: Language; resend: Resend }) {

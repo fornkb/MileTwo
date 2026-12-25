@@ -28,6 +28,7 @@
 .sayings h2 { font-size: 15px; font-weight: 560; color: var(--soft-paper); margin-bottom: 9px; }
 .sayings > div { display: flex; flex-wrap: wrap; gap: 9px; }
 .sayings button { flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 14px; border-radius: 14px 14px 4px 14px; border-color: transparent; background: var(--white); text-align: left; line-height: 1.35; }
+.sayings button span { line-height: 1.35; }
 .sayings button:hover { border-color: var(--pen); }
 .sayings small { font-size: 13px; font-weight: 400; color: var(--soft); }
 .log > summary { padding: 6px 0; font-weight: 560; color: #333c62; }
@@ -47,7 +48,10 @@
 @media (max-width: 900px) {
   .page { height: 100dvh; min-height: 0; }
   .top { padding: 8px 12px; gap: 6px; }
-  .brand > span, .wide { display: none; }
+  .wide { display: none; }
+  .brand { min-height: 44px; }
+  .brand > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .log > summary { min-height: 44px; }
   .picker { margin-left: 0; min-width: 0; }
   .picker > summary { padding: 7px 10px; font-size: 14px; min-height: 44px; }
   .picker > div { left: -52px; width: min(350px, calc(100vw - 24px)); }

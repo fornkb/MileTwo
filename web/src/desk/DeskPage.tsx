@@ -6,9 +6,9 @@ import { ApiFailure } from "../api/client";
 import { CASE_MS, QUEUE_MS, useCase, useFacets } from "../api/desk";
 import { useSession } from "../api/session";
 import type { Session } from "../api/types";
-import { cx, Empty } from "../shared/ui";
+import { cx, Empty, useTitle } from "../shared/ui";
 import type { ActHandle } from "./Act";
-import { Failed, Filters, Find, Loading, NoRows, Rows, Tabs } from "./Browse";
+import { Failed, Filters, Find, Loading, NoRows, Rows, TabPanel, Tabs } from "./Browse";
 import { CasePage } from "./Case";
 import css from "./Case.module.css";
 import { keepDraftsOf } from "./drafts";
@@ -36,26 +36,31 @@ function useKeys(press: (key: string) => boolean): void {
 }
 
 function Desk({ caseId, session }: { caseId: string | null; session: Session }) {
-  const view = readView(useSearch());
-  const query = writeView(view);
+  const visitor = session.kind === "demo";
+  const home = visitor ? "all" : "needs_human";
+  const view = readView(useSearch(), home);
+  const query = writeView(view, home);
   const tail = query && `?${query}`;
   const [, navigate] = useLocation();
   const lists = useLists(view);
   const found = useCase(caseId);
-  const visitor = session.kind === "demo";
+  useTitle(caseId === null ? "Queue" : `Parcel ${found.data?.shipment.awb.slice(-4) ?? ""}`.trim());
   const { data: facets } = useFacets(visitor ? "demo" : toFilters(view).source);
   const [english, setEnglish] = useState(true);
   const [side, setSide] = useState<{ of: string | null; shows: SideShows }>({ of: null, shows: "facts" });
   const act = useRef<ActHandle>(null);
   const last = useRef<string | null>(null); // where the way back leads to
   const rail = useRef<HTMLElement>(null);
+  const toFind = useRef(false);
   const change = (next: View): void => {
-    const text = writeView(next);
+    const text = writeView(next, home);
     navigate(`/desk${caseId === null ? "" : `/${caseId}`}${text && `?${text}`}`, { replace: true });
   };
 
   useEffect(() => {
     if (caseId !== null) last.current = caseId;
+    else if (toFind.current) document.getElementById("find")?.focus();
+    toFind.current = false;
   }, [caseId]);
   const { list, readAt } = lists;
   const ready = list.data !== undefined;
@@ -65,7 +70,12 @@ function Desk({ caseId, session }: { caseId: string | null; session: Session }) 
 
   useKeys((key) => {
     if (key === "/") {
-      document.getElementById("find")?.focus();
+      const find = document.getElementById("find");
+      if (find?.checkVisibility()) find.focus();
+      else {
+        toFind.current = true; // no room for the list beside a case, so the search is in the queue
+        navigate(`/desk${tail}`);
+      }
       return true;
     }
     if (key === "t" && caseId !== null) {
@@ -92,19 +102,21 @@ function Desk({ caseId, session }: { caseId: string | null; session: Session }) 
   const withPhone = shows === "phone" && visitor && found.data?.shipment.source === "demo";
   return (
     <main className={cx(css.work, withPhone && css.withPhone)}>
-      <aside className={css.rail} aria-label="Queue" ref={rail}>
+      <aside className={css.rail} aria-label="Queue" ref={rail} data-keep="summary">
         <Tabs view={view} change={change} counts={list.data?.counts} narrow />
         <div className={css.railbar}>
           <Find view={view} change={change} narrow />
           <Filters view={view} change={change} facets={facets} staff={!visitor} narrow />
         </div>
-        {list.data === undefined ? (
-          list.isError ? <Failed title="The queue did not load" error={list.error} again={() => void list.refetch()} /> : <Loading what="the queue" />
-        ) : list.data.cases.length === 0 ? (
-          <NoRows view={view} change={change} counts={list.data.counts} />
-        ) : (
-          <Rows className={css.railrows} rows={list.data.cases} listKey={query} more={list.data.more} me={session.operator} readAt={readAt} search={query} here={caseId} compact />
-        )}
+        <TabPanel id="parcels" label="Parcels">
+          {list.data === undefined ? (
+            list.isError ? <Failed title="The queue did not load" error={list.error} again={() => void list.refetch()} /> : <Loading what="the queue" />
+          ) : list.data.cases.length === 0 ? (
+            <NoRows view={view} change={change} counts={list.data.counts} />
+          ) : (
+            <Rows className={css.railrows} rows={list.data.cases} listKey={query} more={list.data.more} me={session.operator} readAt={readAt} search={query} here={caseId} compact />
+          )}
+        </TabPanel>
       </aside>
       {found.data !== undefined && !unknown ? (
         <CasePage

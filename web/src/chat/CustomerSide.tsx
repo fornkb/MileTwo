@@ -7,10 +7,10 @@ import { useEnter, useSession } from "../api/session";
 import type { CaseView, Proof, QueueRow } from "../api/types";
 import { Bill } from "../shared/bill/Bill";
 import { NOTHING } from "../shared/bill/proof";
-import { cx, Icon, Masked, Name, toast, useGround } from "../shared/ui";
+import { cx, Icon, Masked, Name, toast, useGround, useTitle } from "../shared/ui";
 import { clockText, REASONS } from "../shared/words";
 import css from "./CustomerSide.module.css";
-import { GETTING_READY, guide, momentOf, type Guide, type Moment } from "./guide";
+import { GETTING_READY, guide, momentOf, withPerson, type Guide, type Moment } from "./guide";
 import { Loading, OwnPhone } from "./Phone";
 import { langOf } from "./phoneWords";
 import { Picker, type NewParcel } from "./Picker";
@@ -20,6 +20,7 @@ import { useOwnChat } from "./useOwnChat";
 
 export default function CustomerSide({ caseId }: { caseId: string | null }) {
   useGround("play");
+  useTitle("Customer’s side");
   const session = useSession();
   const enter = useEnter();
   const [failed, setFailed] = useState(false);
@@ -77,7 +78,9 @@ const Frame = ({ picker, children }: { picker: ReactNode; children: ReactNode })
         Operator desk <Icon name="next" />
       </Link>
     </header>
-    <main className={css.stage}>{children}</main>
+    <main className={css.stage} data-keep="#now">
+      {children}
+    </main>
   </div>
 );
 
@@ -179,7 +182,7 @@ const Waiting = ({ brand = "" }: { brand?: string }) => (
 );
 
 const Now = ({ guide: { title, text } }: { guide: Guide }) => (
-  <div className={css.now} role="status" aria-live="polite">
+  <div className={css.now} id="now" tabIndex={-1} role="status" aria-live="polite">
     <h1 key={title}>{title}</h1>
     <p key={text}>{text}</p>
   </div>
@@ -256,7 +259,7 @@ function Story({ view, moment }: { view: CaseView; moment: Moment }) {
   const { skipWait } = useDemoTools();
   const { chat } = moment;
   const lines = story(view, chat);
-  const quiet = chat.status === "open" && chat.answered_by === "assistant";
+  const quiet = chat.status === "open" && !withPerson(chat);
   const skip = async () => {
     if (view.chat === null) return;
     const done = await skipWait(view.chat.conversation_id);

@@ -32,17 +32,18 @@ export function filterList(facets: QueueFacets | undefined, staff: boolean): [Fi
 const NAMES: FilterName[] = ["state", "reason", "brand", "city", "lang", "owner", "flag", "source"];
 const TABS: Tab[] = ["needs_human", "active", "resolved", "all"];
 
-export function readView(search: string): View {
+/** `home` is the tab without a choice: what waits for the staff, and all five for a visitor. */
+export function readView(search: string, home: Tab = "needs_human"): View {
   const query = new URLSearchParams(search);
   const read = (name: string): string => query.get(name) ?? "";
-  const tab = TABS.find((each) => each === read("tab")) ?? "needs_human";
+  const tab = TABS.find((each) => each === read("tab")) ?? home;
   const filters = Object.fromEntries(NAMES.map((name) => [name, read(name)])) as Record<FilterName, string>;
   return { tab, q: read("q"), ...filters };
 }
 
-export function writeView(view: View): string {
+export function writeView(view: View, home: Tab = "needs_human"): string {
   const query = new URLSearchParams();
-  if (view.tab !== "needs_human") query.set("tab", view.tab);
+  if (view.tab !== home) query.set("tab", view.tab);
   for (const name of ["q", ...NAMES] as const) if (view[name]) query.set(name, view[name]);
   return query.toString();
 }

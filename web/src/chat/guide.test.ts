@@ -25,13 +25,19 @@ describe("the headline", () => {
     ["differs", [{ proof: PROOFS.differs, ...person }], "The courier has a different time."],
     ["proven", [{ proof: PROOFS.proven, status: "done" }], "Booked, and the courier has it."],
     ["stopped", [{ proof: PROOFS.stopped, opted_out: true, status: "opted_out" }], "You will not hear from us again."],
-    ["handed over", [person], "A person takes over from here."],
+    ["handed over", [{ handed_over: true }], "A person takes over from here."],
+    ["paused", [person], "A person takes over from here."],
     ["taken over", [person, { owner: "human" }], "A person is answering you now."],
     ["an operator's offer", [{ ...person, offer, proof: PROOFS.asked }, { owner: "human" }], "An operator made you an offer."],
     ["a missing time", [{}, {}, "time"], "What time on Sat 26 Dec?"],
     ["a missing house", [{}, {}, "house"], "Type the missing part of the address."],
   ])("fits the moment: %s", (_, given, wanted) => {
     expect(title(...given)).toBe(wanted);
+  });
+
+  it("offers nothing to say while the automation waits for a person", () => {
+    expect(sayings(moment({ handed_over: true }))).toEqual([]);
+    expect(sayings(moment({}))).not.toEqual([]);
   });
 
   it("says booked only when the courier's record shows it", () => {

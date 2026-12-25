@@ -75,7 +75,8 @@
 .s .copy footer small { max-width: 104px; line-height: 1.25; }
 .s .line { flex: none; height: 25px; width: 112px; border: 0; text-align: right; } .s .signed { font-size: 20px; line-height: 1; }
 .s .isNone .line { display: none; }
-.s .line .signed { position: static; display: inline-block; padding-top: 2px; }
+/* Room for the signs above and below the letters, which Hindi and Tamil have. */
+.s .line .signed { position: static; display: inline-block; padding: 10px 4px 8px 0; margin-block: -8px; }
 .s .stamp { width: 92px; margin: 0; }
 .s .isUnknown { grid-template-columns: minmax(0, 1fr) !important; }
 @media (max-width: 860px) {

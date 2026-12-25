@@ -8,7 +8,7 @@ import { useSession } from "../api/session";
 import type { BrandRules, Language, Settings } from "../api/types";
 import { Failed, Loading } from "../desk/Browse";
 import { Shell } from "../desk/Shell";
-import { toast } from "../shared/ui";
+import { toast, useTitle } from "../shared/ui";
 import { LANGS } from "../shared/words";
 import { flipped, notSaved, quietText, readMinutes, withChange, type BrandChange, type Change } from "./changes";
 import css from "./Settings.module.css";
@@ -223,6 +223,7 @@ function WithSession() {
 }
 
 export default function SettingsPage() {
+  useTitle("Settings");
   return (
     <Shell>
       <main className={css.page}>

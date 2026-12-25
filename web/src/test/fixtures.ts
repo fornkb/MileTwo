@@ -142,6 +142,7 @@ export function chat(change: Partial<Chat> = {}): Chat {
     closed: false,
     opted_out: false,
     answered_by: "assistant",
+    handed_over: false,
     offer_id: null,
     offer: null,
     proof: NOTHING,

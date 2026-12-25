@@ -39,7 +39,7 @@ export function SyncLine({ inPage = false }: { inPage?: boolean }) {
   };
   const wait = cooldownLeft(sync, readAt, now) > 0;
   return (
-    <div className={cx(css.sync, inPage && css.inpage)} role={inPage ? undefined : "status"}>
+    <div className={cx(css.sync, inPage && css.inpage)} role="status" tabIndex={-1} data-keep="">
       <span>{syncWords(sync)}</span>
       {running ? (
         <progress aria-label="Progress" max={sync.total ?? undefined} value={sync.total === null ? undefined : sync.done} />

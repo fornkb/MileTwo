@@ -204,6 +204,9 @@ describe("the list", () => {
     expect(toFilters(view)).toMatchObject({ awb: "0462", second_attempt: true, owner: "me", language: "hi", city: "Pune" });
     expect(writeView(clearView(view))).toBe("tab=active");
     expect(readView("tab=nonsense").tab).toBe("needs_human");
+    const waiting = { ...readView("", "all"), tab: "needs_human" as const };
+    expect(readView("", "all").tab).toBe("all"); // a visitor sees all five parcels first
+    expect(readView(writeView(waiting, "all"), "all")).toEqual(waiting);
     expect(awbPart(" 77 88 ")).toBe("7788");
   });
 });
@@ -236,6 +239,22 @@ it("does not say that a person wrote the automatic result", () => {
   const timeline = [entry("message", { detail: "Done.", actor: `operator:${ME}` })];
   const [item] = stream(caseView({ messages: [done], timeline }), ME);
   expect(item).toMatchObject({ kind: "ours", cap: "Result told to the customer", person: false });
+});
+
+it("calls it a result only when there is one", () => {
+  const unclear = { ...base.messages[0]!, kind: "outcome" as const, template: "needs_human", text: "We are checking it." };
+  const [item] = stream(caseView({ messages: [unclear], timeline: [entry("message", { detail: unclear.text })] }), ME);
+  expect(item).toMatchObject({ kind: "ours", cap: null });
+});
+
+it("says in three words that a person was asked", () => {
+  const asked = { ...base.messages[0]!, sender: "customer" as const, kind: "inbound" as const, text: "call me" };
+  const timeline = [
+    entry("message", { detail: "call me", actor: "customer" }),
+    entry("understood", { detail: "The customer asked for a person.", status: "handed_over", actor: "rules" }),
+  ];
+  const [item] = stream(caseView({ messages: [asked], timeline }), ME);
+  expect(item).toMatchObject({ kind: "theirs", reading: { text: "Handed to a person" } });
 });
 
 describe("how did this happen", () => {
@@ -281,6 +300,13 @@ describe("how did this happen", () => {
     const read = explain({ ...view, writes: [write({ proven_by: "read" })] });
     expect(read.short).toContain("its record says the same");
     expect(read.links.at(-1)!.text).toBe("The courier’s record says: Mon 28 Dec, morning");
+  });
+  it("names the try that the courier accepted, also when only the record proves it", () => {
+    const read = { ...view, writes: [write({ proven_by: "read" })] };
+    expect(explain(read).short).toContain("the courier accepted it on try 2, its record says the same");
+    const courier = (shown: CaseView) => stream(shown, ME).find((item) => item.kind === "courier")?.text;
+    expect(courier(read)).toBe("Courier accepted it on try 2, and its record agrees");
+    expect(courier({ ...read, timeline: read.timeline.filter((each) => each.status !== "accepted") })).toBe("The courier’s record has it");
   });
   it("does not call a doubt proven", () => {
     const doubt = explain({ ...view, proof: PROOFS.doubt, writes: [write({ state: "UNCERTAIN", proven_by: null, can_verify: true })], timeline: view.timeline.slice(0, 7) });

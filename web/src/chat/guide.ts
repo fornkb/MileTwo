@@ -39,6 +39,10 @@ export function momentOf(chat: Chat, row: QueueRow, view: CaseView | undefined):
   return { chat, row, asked, day };
 }
 
+/** The automation waits, because a person answers or has to answer next. */
+export const withPerson = (chat: Chat): boolean =>
+  (chat.answered_by === "person" || chat.handed_over) && chat.status === "open";
+
 /** Something was changed, but no delivery is booked: easy to forget. */
 export function needsDay({ chat, row }: Moment): boolean {
   const { courier } = chat.proof;
@@ -78,7 +82,7 @@ export function guide(moment: Moment): Guide {
           text: "We send exactly what you said yes to.",
         };
   }
-  if (chat.answered_by === "person" && chat.status === "open") {
+  if (withPerson(chat)) {
     if (booking.state === "ready") {
       return {
         title: "You said yes. The operator books it.",

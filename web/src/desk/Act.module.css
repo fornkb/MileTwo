@@ -44,4 +44,5 @@
   .modes > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .modes button { white-space: nowrap; }
   .modes [role='tab'], .modes > button { min-height: 40px; }
+  .modes [role='tab']:focus-visible { outline-offset: -3px; }
 }

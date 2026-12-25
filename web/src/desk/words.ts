@@ -5,9 +5,6 @@ import type { ApiFailure } from "../api/client";
 import type { Action, CaseView, ChangeContent, Verification } from "../api/types";
 import { clockText, dayText, upper } from "../shared/words";
 
-/** Hindi and Tamil need their own language mark, for the letters and for screen readers. */
-export const scriptOf = (text: string): "hi" | "ta" | undefined =>
-  /\p{Script=Devanagari}/u.test(text) ? "hi" : /\p{Script=Tamil}/u.test(text) ? "ta" : undefined;
 
 const INDIA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
 /** The calendar day in India, such as "2026-12-25". */
@@ -61,7 +58,6 @@ const TOO_LATE: Record<string, string> = {
   suppressed: "The customer said STOP. Nobody can write to them any more.",
 };
 const REASONS: Record<string, string> = {
-  promise_blocked: "This sounds like money, and nobody here can promise that. Change the text.",
   not_agreed: "The customer has not said yes to this offer.",
   offer_not_shown: "The customer has not got this offer yet.",
   write_running: "A change of this parcel is still on its way. Wait for its result.",

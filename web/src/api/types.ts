@@ -73,6 +73,7 @@ export type Chat = {
   closed: boolean;
   opted_out: boolean;
   answered_by: "assistant" | "person";
+  handed_over: boolean; // a person has to answer next, whether or not somebody does already
   offer_id: string | null;
   offer: OpenOffer | null;
   proof: Proof;

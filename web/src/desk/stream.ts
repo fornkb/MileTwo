@@ -14,7 +14,8 @@ export type Item =
   | { kind: "courier"; key: string; text: string; bad: boolean; lines: Line[]; mark: string | null; optOut: boolean };
 
 const COURIER = new Set<TimelineEntry["kind"]>(["tms_attempt", "verification"]);
-const SILENT = /^(We learnt of it|The chat was opened|A reply was sent)$/;
+/** The bill, the side and the red line under the box say these already. */
+const SILENT = /^(We learnt of it|The chat was opened|A reply was sent|The courier changed details of this case|The customer says that nobody came)$/;
 const person = (actor: string): string => actor.replace(/^operator:/, "");
 
 /* ---------------------------------------------------------------- the courier's answers */
@@ -48,9 +49,9 @@ export function courierSummary(entries: TimelineEntry[], write: Write | undefine
   const good = tries.find((entry) => entry.status === "accepted");
   const end = entries.findLast((entry) => entry.kind === "verification");
   if (end?.status === "succeeded") {
-    return good === undefined || write?.proven_by !== "answer"
-      ? "The courier’s record has it"
-      : `Courier accepted it on try ${good.attempt}, and its answer shows it`;
+    if (good === undefined) return "The courier’s record has it";
+    const proof = write?.proven_by === "answer" ? "its answer shows it" : "its record agrees";
+    return `Courier accepted it on try ${good.attempt}, and ${proof}`;
   }
   if (tries.length === 0 && end === undefined) return CHECKED[entries.at(-1)?.status ?? ""] ?? "Checked the courier’s record again";
   if (end?.status === "failed" || end?.status === "cancelled") {
@@ -65,23 +66,23 @@ export function courierSummary(entries: TimelineEntry[], write: Write | undefine
 
 /* ---------------------------------------------------------------- everything else */
 
-const DESK: [RegExp, (who: string, mine: boolean) => string][] = [
+const DESK: [RegExp, (who: string) => string][] = [
   [/^Took the chat over/, (who) => `${who} took over. Automatic replies are off.`],
   [/^Gave the chat back/, (who) => `${who} gave the chat back. Automatic replies are on.`],
   [/^Confirmed that the recipient/, (who) => `${who} confirmed the recipient`],
-  [/^A message was stopped/, (_, mine) => `${mine ? "Your" : "A"} message was stopped. It sounded like money.`],
 ];
 
 function deskEvent(entry: TimelineEntry, me: string): string | null {
   const mine = person(entry.actor) === me;
   const words = DESK.find(([title]) => title.test(entry.title))?.[1];
-  return words?.(mine ? "You" : person(entry.actor), mine) ?? null;
+  return words?.(mine ? "You" : person(entry.actor)) ?? null;
 }
 
 function caption(message: DeskMessage, entry: TimelineEntry, me: string): string | null {
   if (message.delivery_state === "cancelled") return "Never sent";
   if (message.delivery_state === "queued") return "Waits to be sent";
-  if (message.kind === "outcome") return "Result told to the customer"; // our text, whoever answers the chat
+  // Our text, whoever answers the chat. Without proof there is no result yet.
+  if (message.kind === "outcome") return message.template === "needs_human" ? null : "Result told to the customer";
   if (message.sender === "operator") {
     const who = person(entry.actor), mine = who === me || who === "operator";
     if (entry.kind === "proposal") return mine ? "Your offer" : `${who}’s offer`;
@@ -109,7 +110,7 @@ function reading(after: TimelineEntry[], view: CaseView, me: string): Reading {
         : `Yes to ${mine ? "your" : "the"} offer: ${offer.change.summary}.${offer.can_confirm ? " You can book it now." : ""}`;
     }
     if (yes?.status === "withdrawn") return "Took the yes back.";
-    if (after.some((entry) => entry.title === "Handed to the desk")) return "Handed to a person";
+    if (after.some((entry) => entry.title === "Handed to the desk" || entry.status === "handed_over")) return "Handed to a person";
     const words = found?.detail ?? null;
     if (words !== null && words !== "No change to make.") return readWords(words);
     if (yes?.status === "ended") return "No to the offer. Nothing changes.";

@@ -32,6 +32,7 @@
 .more { padding: 12px 16px; color: var(--soft); }
 
 @media (max-width: 860px) {
+  .tabs button:focus-visible { outline-offset: -3px; } /* this row scrolls sideways and would cut it */
   .tabs { margin: 0; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .tabs button { flex: 1 0 auto; padding-inline: 6px; min-height: 42px; gap: 5px; white-space: nowrap; }
   .find { flex: 1; }

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Phone } from "../chat/Phone";
 import { Row } from "../desk/Row";
 import { Bill } from "../shared/bill/Bill";
-import { cx, Icon, Name, useGround } from "../shared/ui";
+import { cx, Icon, Name, useGround, useTitle } from "../shared/ui";
 import { AWB, CHAT, ROWS, WHAT_IF } from "./samples";
 import { Scene } from "./Scene";
 import css from "./StartPage.module.css";
@@ -173,6 +173,7 @@ function Doors({ way, go }: { way: Way | null; go: Go }) {
 }
 
 export function StartPage() {
+  useTitle();
   useGround("poster");
   const { way, go } = useWayIn();
   return (

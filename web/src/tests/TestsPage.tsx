@@ -4,7 +4,7 @@ import { useTestReport } from "../api/desk";
 import type { TestReport } from "../api/types";
 import { Failed, Loading } from "../desk/Browse";
 import { Shell } from "../desk/Shell";
-import { Empty } from "../shared/ui";
+import { Empty, useTitle } from "../shared/ui";
 import { linesOf, reportText, type Line } from "./report";
 import css from "./Tests.module.css";
 
@@ -70,6 +70,7 @@ function Tests() {
 }
 
 export default function TestsPage() {
+  useTitle("Tests");
   return (
     <Shell>
       <main className={css.page}>

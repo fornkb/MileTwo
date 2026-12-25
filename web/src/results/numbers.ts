@@ -116,9 +116,9 @@ export function factsOf(m: Metrics): Fact[] {
     share("Replied", m.replied, "contacted.", silent),
     share("Resolved", m.resolved, `${parcels} Stamped by the courier, opted out, or ended politely.`, none),
     share("Rescued", m.rescued, "contacted. A new time, address or payment that the courier has. Not a delivery yet.", silent),
-    time("Median time to resolve", m.time_to_resolve, "From the failed delivery. The target is under 2 hours.", "Nothing is resolved yet."),
-    time("From first contact to resolved", m.contact_to_resolve, "The median.", "Nothing is resolved yet."),
-    time("From failed delivery to a proven change", m.time_to_write, "The median. Only parcels that a change resolved.", "No change is proven yet."),
+    time("Median time to resolve", m.time_to_resolve, "The target is under 2 hours.", "Nothing is resolved yet."),
+    time("From the first contact", m.contact_to_resolve, "The same, counted from our first message.", "Nothing is resolved yet."),
+    time("To a proven change", m.time_to_write, "The same, only for parcels that a change resolved.", "No change is proven yet."),
     share("Delivered", m.delivered, "parcels. Reported by the courier.", none),
     costOf(m.cost),
   ];

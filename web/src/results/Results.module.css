@@ -20,6 +20,8 @@
 .page td { font-variant-numeric: tabular-nums; }
 .page tbody th { font-weight: 560; }
 .page thead th { color: var(--soft); font-size: 13px; }
+.page .measures tbody th { width: 238px; }
+.page .measures .v { min-width: 111px; }
 .page .v { font-size: 19px; font-weight: 660; white-space: nowrap; }
 .page .base { color: var(--soft); }
 .page .gap .v { color: var(--soft); font-weight: 500; }

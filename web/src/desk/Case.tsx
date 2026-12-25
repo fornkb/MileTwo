@@ -5,8 +5,8 @@ import { Link } from "wouter";
 import type { CaseView, Session } from "../api/types";
 import { Bill } from "../shared/bill/Bill";
 import { verdict } from "../shared/bill/proof";
-import { Awb, cx, Icon, useNow } from "../shared/ui";
-import { reasonName, waited, waitingNow, whyHere } from "../shared/words";
+import { Awb, cx, Icon, Masked, useNow } from "../shared/ui";
+import { reasonName, scriptOf, waited, waitingNow, whyHere } from "../shared/words";
 import { Act, type ActHandle } from "./Act";
 import css from "./Case.module.css";
 import { copy, Explain } from "./Explain";
@@ -68,6 +68,25 @@ function useLive(proof: CaseView["proof"]): boolean {
   return JSON.stringify(proof) !== first;
 }
 
+/** Read out when the customer writes while the case is open. What was there before stays silent. */
+function Heard({ view }: { view: CaseView }) {
+  const theirs = view.messages.filter((message) => message.sender === "customer");
+  const [before] = useState(theirs.length);
+  const last = theirs.at(-1);
+  return (
+    <p className="sr" role="status">
+      {last !== undefined && theirs.length > before && (
+        <span key={last.seq}>
+          New message from the customer:{" "}
+          <span lang={scriptOf(last.text)}>
+            <Masked text={last.text} />
+          </span>
+        </span>
+      )}
+    </p>
+  );
+}
+
 export function CasePage(props: {
   view: CaseView;
   session: Session;
@@ -117,6 +136,7 @@ export function CasePage(props: {
             </div>
           )}
         </div>
+        <Heard view={view} />
         <Talk view={view} me={me} english={english} />
         <Act view={view} me={me} checking={checking} setChecking={setChecking} onSent={() => own && show("phone")} ref={act} />
       </section>

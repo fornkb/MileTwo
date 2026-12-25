@@ -156,3 +156,7 @@ export function whyHere(row: QueueRow, me: string): string {
   }
   return "Ended without a change.";
 }
+
+/** Hindi and Tamil need their own language mark, for the letters and for screen readers. */
+export const scriptOf = (text: string): "hi" | "ta" | undefined =>
+  /\p{Script=Devanagari}/u.test(text) ? "hi" : /\p{Script=Tamil}/u.test(text) ? "ta" : undefined;

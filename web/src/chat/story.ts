@@ -2,18 +2,21 @@
    there the customer is "the customer", and here that is the visitor. */
 
 import type { CaseView, Chat, TimelineEntry } from "../api/types";
-import { reasonName, upper } from "../shared/words";
+import { reasonName, upper, WHY } from "../shared/words";
 
 export type Line = { who: "you" | "us" | "courier"; at: string; text: string; bad?: boolean };
 
-export function story({ timeline }: CaseView, chat: Chat): Line[] {
+export function story({ timeline, chat: now }: CaseView, chat: Chat): Line[] {
   // The desk sees private words covered. Here the visitor reads what they wrote themselves.
   const own = new Map(
     chat.messages
       .filter((each) => each.sender === "customer")
       .map((each) => [new Date(each.at).getTime(), each.text]),
   );
+  const handed = timeline.findLast((entry) => entry.status === "handed_over");
   return timeline.flatMap((entry) => {
+    const why = entry === handed ? WHY[now?.unresolved_reason ?? ""] : undefined;
+    if (why !== undefined) return [{ who: "us" as const, at: entry.at, text: why }];
     const said = own.get(new Date(entry.at).getTime()) ?? entry.detail ?? "";
     const line = tell(entry, said);
     return line === null ? [] : [{ at: entry.at, ...line }];

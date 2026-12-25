@@ -4,10 +4,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect } from "react";
 import { Redirect, Route, Router, Switch, useLocation } from "wouter";
 import { ApiFailure } from "../api/client";
-import { useDisplayName } from "../api/session";
 import { InkFilter } from "../shared/bill/Bill";
 import { Toasts } from "../shared/ui";
 import { StartPage } from "../start/StartPage";
+import { keepFocus } from "./keepFocus";
 import { withMotion } from "./motion";
 
 const CustomerSide = lazy(() => import("../chat/CustomerSide"));
@@ -30,10 +30,7 @@ const client = new QueryClient({
 function Pages() {
   const [path] = useLocation();
   const area = path.split("/")[1] ?? "";
-  const name = useDisplayName();
-  useEffect(() => {
-    document.title = name;
-  }, [name]);
+  useEffect(keepFocus, []);
   useEffect(() => {
     // Without the braces its answer, a promise in newer browsers, would count as a clean-up.
     scrollTo(0, 0);

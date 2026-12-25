@@ -1,10 +1,10 @@
 /* The visitor's parcels, and the way to one more. */
 
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import type { QueueRow, Reason } from "../api/types";
 import { Mini } from "../shared/bill/Bill";
-import { Icon } from "../shared/ui";
+import { Icon, usePop } from "../shared/ui";
 import { languageName, reasonName, REASONS } from "../shared/words";
 import css from "./CustomerSide.module.css";
 
@@ -13,26 +13,15 @@ const SPOKEN: NewParcel["language"][] = ["en", "hi", "ta"];
 
 type PickerProps = { rows: QueueRow[]; row: QueueRow | undefined; add: (parcel: NewParcel) => void };
 export function Picker({ rows, row, add }: PickerProps) {
-  const box = useRef<HTMLDetailsElement>(null);
+  const { box, back } = usePop();
   const [wish, setWish] = useState<NewParcel>({ reason: "CUSTOMER_NOT_REACHABLE", language: "hi" });
-  const shut = () => {
-    if (box.current !== null) box.current.open = false;
-  };
   const create = (event: FormEvent) => {
     event.preventDefault();
-    shut();
+    back();
     add(wish);
   };
   return (
-    <details
-      className={css.picker}
-      ref={box}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        shut();
-        box.current?.querySelector("summary")?.focus();
-      }}
-    >
+    <details className={css.picker} {...box}>
       <summary>
         <span className={css.wide}>Parcel: </span>
         {row === undefined ? "getting ready" : about(row)}
@@ -46,7 +35,7 @@ export function Picker({ rows, row, add }: PickerProps) {
               <Link
                 href={`/try/${each.case_id}`}
                 aria-current={each.case_id === row?.case_id ? "true" : undefined}
-                onClick={shut}
+                onClick={back}
               >
                 <b>{reasonName(each.reason)}</b>
                 <span className={css.which}>

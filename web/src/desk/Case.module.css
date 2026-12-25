@@ -45,7 +45,7 @@
 .badline { font-weight: 600; color: var(--ink); }
 .event :global(.dim) { text-align: left; max-width: 400px; }
 .read { align-self: flex-start; font-size: 13px; color: var(--soft); max-width: 76%; margin-top: -4px; padding-left: 13px; }
-.read summary { text-decoration: underline dotted; text-underline-offset: 3px; }
+.read summary { padding-block: 3px; margin-block: -3px; text-decoration: underline dotted; text-underline-offset: 3px; }
 .byAi summary { text-decoration-style: solid; }
 .read p { padding: 4px 0; }
 
@@ -78,7 +78,7 @@
   .head { order: 1; padding: 10px 14px 10px 6px; grid-template-columns: auto minmax(0, 1fr); }
   .head h1 { font-size: 22px; }
   .back { width: 44px; height: 44px; margin: -4px; }
-  .headside { grid-column: 2; display: flex; gap: 12px; padding: 0; }
+  .headside { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 12px; padding: 0; }
   .proof { order: 2; padding: 0 14px 8px; }
   .wants { order: 3; padding: 4px 16px 6px; }
   .switch { order: 3; margin: 6px 14px 12px; }

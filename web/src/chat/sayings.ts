@@ -2,7 +2,7 @@
    understand every one of them, so each does what its meaning promises, also without AI. */
 
 import { dayText } from "../shared/words";
-import type { Moment } from "./guide";
+import { withPerson, type Moment } from "./guide";
 
 export type Saying = [text: string, meaning: string];
 const STOP: Saying = ["STOP", "Stop writing to me"];
@@ -13,7 +13,7 @@ const TWO_DAYS = 2 * 24 * 60 * 60 * 1000;
 export function sayings({ chat, row, asked }: Moment, now = Date.now()): Saying[] {
   if (chat.opted_out || chat.status === "confirming" || chat.status === "ended") return [];
   const { offer, language } = chat;
-  if (chat.answered_by === "person" && chat.status === "open") {
+  if (withPerson(chat)) {
     return offer === null ? [] : [["Haan, theek hai", "Yes, that’s fine"]];
   }
   if (chat.status === "done") {

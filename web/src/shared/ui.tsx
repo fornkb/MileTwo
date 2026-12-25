@@ -1,6 +1,15 @@
 /* Small parts that every page uses. */
 
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useDisplayName } from "../api/session";
 
 export const cx = (...names: (string | false | null | undefined)[]): string =>
@@ -46,6 +55,14 @@ export const Name = () => (
   </>
 );
 
+/** What the browser's tab says: the page first, because a tab shows only the beginning. */
+export function useTitle(page?: string): void {
+  const name = useDisplayName();
+  useEffect(() => {
+    document.title = page ? `${page} · ${name}` : name;
+  }, [page, name]);
+}
+
 /** The part of an AWB that people read to each other is the end. */
 export const Awb = ({ awb }: { awb: string }) => (
   <span className="awb">
@@ -76,6 +93,36 @@ export const Empty = ({ title, children }: { title: string; children?: ReactNode
     {children}
   </div>
 );
+
+/** A box that opens below its summary. Escape, a press elsewhere or walking out of it closes it. */
+export function usePop() {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const shut = (): void => {
+    if (ref.current) ref.current.open = false;
+  };
+  /** Closed by the keyboard or by a choice in it, so its summary gets the focus back. */
+  const back = (): void => {
+    shut();
+    ref.current?.querySelector("summary")?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    const outside = (event: PointerEvent): void => {
+      if (!ref.current?.contains(event.target as Node)) shut();
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, []);
+  const box = {
+    ref,
+    onBlur: ({ relatedTarget }: FocusEvent): void => {
+      if (relatedTarget !== null && !ref.current?.contains(relatedTarget)) shut();
+    },
+    onKeyDown: ({ key }: KeyboardEvent): void => {
+      if (key === "Escape" && ref.current?.open) back();
+    },
+  };
+  return { box, back };
+}
 
 /* ---------------------------------------------------------------- short notes at the bottom */
 

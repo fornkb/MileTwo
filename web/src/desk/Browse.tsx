@@ -1,25 +1,33 @@
 /* Finding a parcel: tabs, search, filters and the list. The queue and the list beside a case
    use the same parts, and the address holds what was chosen. */
 
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ApiFailure } from "../api/client";
 import type { Queue, QueueFacets, QueueRow, Tab } from "../api/types";
-import { cx, Empty, Icon } from "../shared/ui";
+import { cx, Empty, Icon, usePop } from "../shared/ui";
 import css from "./Browse.module.css";
 import { clearView, filterList, usedFilters, type View } from "./filters";
 import { Row } from "./Row";
 
 export type Browsing = { view: View; change: (view: View) => void; narrow?: boolean };
 
-/** Left and right move between tabs, as people with a screen reader expect. */
+/** Tab goes past the tabs, the arrows move between them, as people with a screen reader expect. */
 export function tabKeys(event: KeyboardEvent<HTMLElement>): void {
-  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-  if (step === undefined) return;
   const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")];
-  const next = tabs[tabs.indexOf(document.activeElement as HTMLElement) + step];
-  next?.focus();
-  next?.click();
+  const at = tabs.indexOf(document.activeElement as HTMLElement);
+  const next = { ArrowRight: tabs[at + 1], ArrowLeft: tabs[at - 1], Home: tabs[0], End: tabs.at(-1) }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  next.focus();
+  next.scrollIntoView({ block: "nearest", inline: "nearest" });
+  next.click();
 }
+/** What the chosen tab shows, for its `aria-controls`. */
+export const TabPanel = ({ id, label, children }: { id: string; label: string; children: ReactNode }) => (
+  <div className="through" role="tabpanel" id={id} aria-label={label}>
+    {children}
+  </div>
+);
 
 const TABS: [Tab, string][] = [
   ["needs_human", "Needs you"],
@@ -30,7 +38,7 @@ const TABS: [Tab, string][] = [
 export const Tabs = ({ view, change, narrow, counts }: Browsing & { counts: Queue["counts"] | undefined }) => (
   <div className={cx(css.tabs, narrow && css.narrow)} role="tablist" aria-label="Which parcels" onKeyDown={tabKeys}>
     {TABS.map(([tab, text]) => (
-      <button key={tab} role="tab" aria-selected={view.tab === tab} onClick={() => change({ ...view, tab })}>
+      <button key={tab} role="tab" aria-selected={view.tab === tab} aria-controls="parcels" tabIndex={view.tab === tab ? 0 : -1} onClick={() => change({ ...view, tab })}>
         {text}
         <span className="count">{counts?.[tab] ?? ""}</span>
       </button>
@@ -71,26 +79,10 @@ export function Find({ view, change, narrow }: Browsing) {
 export function Filters({ view, change, narrow, facets, staff }: Browsing & { facets: QueueFacets | undefined; staff: boolean }) {
   const list = filterList(facets, staff);
   const used = usedFilters(view);
-  const box = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const outside = (event: PointerEvent): void => {
-      if (box.current?.open && !box.current.contains(event.target as Node)) box.current.open = false;
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, []);
-  const left = (event: FocusEvent): void => {
-    const to = event.relatedTarget;
-    if (box.current && to !== null && !box.current.contains(to as Node)) box.current.open = false;
-  };
-  const close = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || !box.current?.open) return;
-    box.current.open = false;
-    box.current.querySelector("summary")?.focus();
-  };
+  const { box } = usePop();
   return (
     <>
-      <details className={cx(css.filterbox, narrow && css.narrow)} ref={box} onKeyDown={close} onBlur={left}>
+      <details className={cx(css.filterbox, narrow && css.narrow)} {...box}>
         <summary>
           <Icon name="filter" />
           Filter

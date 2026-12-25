@@ -87,6 +87,7 @@ export const CHAT: ChatHandle = {
     closed: false,
     opted_out: false,
     answered_by: "assistant",
+    handed_over: false,
     offer_id: "sample",
     offer: { id: "sample", value: MON, seq: 3, shown: DAY_AND_TIME },
     proof: { ...NOTHING, customer: { ...NOTHING.customer, state: "asked", value: MON } },

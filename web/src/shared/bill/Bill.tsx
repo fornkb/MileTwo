@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import type { Choice, Proof } from "../../api/types";
 import { cx, Masked } from "../ui";
-import { choiceLines, clockText } from "../words";
+import { choiceLines, clockText, scriptOf } from "../words";
 import css from "./Bill.module.css";
 import { inWords, joins, printed } from "./proof";
 
@@ -69,7 +69,7 @@ function CustomerFoot({ copy, you }: { copy: Proof["customer"]; you: boolean }) 
     <>
       <span className={css.line}>
         {signed && copy.words !== null && (
-          <span className={css.signed}>
+          <span className={css.signed} lang={scriptOf(copy.words)}>
             <Masked text={copy.words} />
           </span>
         )}

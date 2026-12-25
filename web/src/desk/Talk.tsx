@@ -4,9 +4,10 @@
 import { useLayoutEffect, useRef } from "react";
 import type { CaseView, DeskMessage } from "../api/types";
 import { cx, Icon, Masked, useNow } from "../shared/ui";
+import { scriptOf } from "../shared/words";
 import css from "./Case.module.css";
 import { stream, type Item } from "./stream";
-import { scriptOf, whenText } from "./words";
+import { whenText } from "./words";
 
 const Time = ({ at, now }: { at: string; now: number }) => <time dateTime={at}>{whenText(at, now)}</time>;
 

@@ -6,7 +6,7 @@ import { useDemoStatus } from "../api/desk";
 import type { QueueFacets, Session } from "../api/types";
 import { Empty, useNow } from "../shared/ui";
 import { plural, waited, waitingNow } from "../shared/words";
-import { Failed, Filters, Find, Loading, NoRows, Rows, Tabs, type Browsing } from "./Browse";
+import { Failed, Filters, Find, Loading, NoRows, Rows, TabPanel, Tabs, type Browsing } from "./Browse";
 import css from "./Queue.module.css";
 import { Columns } from "./Row";
 import { SyncLine } from "./SyncLine";
@@ -42,7 +42,7 @@ export function QueuePage(props: Browsing & { lists: Lists; session: Session; fa
   const urgent = need.data?.cases.find((row) => row.owner !== "human" || row.operator === session.operator);
   const longest = Math.max(0, ...(need.data?.cases ?? []).map((row) => waitingNow(row, needReadAt, now) ?? 0));
   return (
-    <main className={css.queue}>
+    <main className={css.queue} data-keep="summary">
       <div className={css.head}>
         <div>
           <h1>{need.data === undefined ? "Queue" : waiting > 0 ? `${plural(waiting, "parcel needs", "parcels need")} you` : "Nobody is waiting for you"}</h1>
@@ -67,22 +67,24 @@ export function QueuePage(props: Browsing & { lists: Lists; session: Session; fa
         <Find view={view} change={change} />
         <Filters view={view} change={change} facets={facets} staff={!visitor} />
       </div>
-      {list.data === undefined ? (
-        list.isError ? <Failed title="The queue did not load" error={list.error} again={() => void list.refetch()} /> : <Loading what="the queue" />
-      ) : list.data.cases.length === 0 ? (
-        <NoRows view={view} change={change} counts={list.data.counts}>
-          {visitor && list.data.counts.all === 0 && (made?.pending ?? 0) > 0 && (
-            <Empty title="Your parcels are on their way">
-              <p>They appear here in a few seconds.</p>
-            </Empty>
-          )}
-        </NoRows>
-      ) : (
-        <div className={css.grid}>
-          <Columns />
-          <Rows rows={list.data.cases} listKey={search} more={list.data.more} me={session.operator} readAt={readAt} search={search} />
-        </div>
-      )}
+      <TabPanel id="parcels" label="Parcels">
+        {list.data === undefined ? (
+          list.isError ? <Failed title="The queue did not load" error={list.error} again={() => void list.refetch()} /> : <Loading what="the queue" />
+        ) : list.data.cases.length === 0 ? (
+          <NoRows view={view} change={change} counts={list.data.counts}>
+            {visitor && list.data.counts.all === 0 && (made?.pending ?? 0) > 0 && (
+              <Empty title="Your parcels are on their way">
+                <p>They appear here in a few seconds.</p>
+              </Empty>
+            )}
+          </NoRows>
+        ) : (
+          <div className={css.grid}>
+            <Columns />
+            <Rows rows={list.data.cases} listKey={search} more={list.data.more} me={session.operator} readAt={readAt} search={search} />
+          </div>
+        )}
+      </TabPanel>
     </main>
   );
 }

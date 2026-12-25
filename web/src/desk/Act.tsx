@@ -8,7 +8,7 @@ import type { CaseView, ChatNow, NewOffer, SuggestedReply } from "../api/types";
 import { cx, toast } from "../shared/ui";
 import { dayText } from "../shared/words";
 import css from "./Act.module.css";
-import { tabKeys } from "./Browse";
+import { tabKeys, TabPanel } from "./Browse";
 import { changeDraft, draftOf, sent, useDraft, type Draft, type Mode } from "./drafts";
 import { AddressForm, MessageForm, OneOffer, TimeForm } from "./Forms";
 import { checkable, nextStep, type Step } from "./step";
@@ -159,7 +159,7 @@ export function Act(props: {
       </>
     );
     return (
-      <footer className={cx(css.act, keep && css.open)} ref={bar} tabIndex={-1}>
+      <footer className={cx(css.act, keep && css.open)} ref={bar} tabIndex={-1} data-keep="" data-act={keep ? "open" : ""}>
         <div key="line" className={keep ? css.line : css.bare}>
           {line}
         </div>
@@ -237,6 +237,8 @@ export function Act(props: {
       className={cx(css.act, form && css.open)}
       ref={bar}
       tabIndex={-1}
+      data-keep=""
+      data-act={form ? "open" : ""}
       onFocus={(event) => event.target.tagName === "TEXTAREA" && setTyping(true)}
       onBlur={(event) => {
         const to = event.relatedTarget;
@@ -268,7 +270,14 @@ export function Act(props: {
           <div className={css.modes}>
             <div role="tablist" aria-label="What to send" onKeyDown={tabKeys}>
               {MODES.filter(([each]) => each === "write" || (alone && !settled)).map(([each, text]) => (
-                <button key={each} role="tab" aria-selected={mode === each} onClick={() => changeDraft(id, { mode: each })}>
+                <button
+                  key={each}
+                  role="tab"
+                  aria-selected={mode === each}
+                  aria-controls="answer"
+                  tabIndex={mode === each ? 0 : -1}
+                  onClick={() => changeDraft(id, { mode: each })}
+                >
                   {text}
                 </button>
               ))}
@@ -280,19 +289,21 @@ export function Act(props: {
               </button>
             )}
           </div>
-          {mode === "write" && box(alone ? card.suggested_reply : null, false)}
-          {mode === "time" && <TimeForm view={view} draft={draft} busy={busy} offer={offer("time")} />}
-          {mode === "address" && <AddressForm view={view} draft={draft} busy={busy} offer={offer("address")} />}
-          {mode === "pay" && (
-            <OneOffer busy={busy} text="Offer online payment" send={() => offer("pay")({ action: "payment_mode" })}>
-              Asks the customer to pay online instead of cash. The courier sends the link.
-            </OneOffer>
-          )}
-          {mode === "back" && (
-            <OneOffer busy={busy} text="Offer the return" send={() => offer("back")({ action: "rto", reason: "requested" })}>
-              Asks the customer to confirm that the order goes back.
-            </OneOffer>
-          )}
+          <TabPanel id="answer" label={MODES.find(([each]) => each === mode)?.[1] ?? ""}>
+            {mode === "write" && box(alone ? card.suggested_reply : null, false)}
+            {mode === "time" && <TimeForm view={view} draft={draft} busy={busy} offer={offer("time")} />}
+            {mode === "address" && <AddressForm view={view} draft={draft} busy={busy} offer={offer("address")} />}
+            {mode === "pay" && (
+              <OneOffer busy={busy} text="Offer online payment" send={() => offer("pay")({ action: "payment_mode" })}>
+                Asks the customer to pay online instead of cash. The courier sends the link.
+              </OneOffer>
+            )}
+            {mode === "back" && (
+              <OneOffer busy={busy} text="Offer the return" send={() => offer("back")({ action: "rto", reason: "requested" })}>
+                Asks the customer to confirm that the order goes back.
+              </OneOffer>
+            )}
+          </TabPanel>
           {mine ? refused : note !== undefined && <p className="dim">{note}</p>}
         </div>
       )}

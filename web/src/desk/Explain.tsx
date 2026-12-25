@@ -1,9 +1,9 @@
 /* "How did this happen?", ready to copy for the client. */
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { CaseView } from "../api/types";
-import { cx, Icon, Masked, toast } from "../shared/ui";
-import { clockText, plural } from "../shared/words";
+import { cx, Icon, Masked, toast, Toasts } from "../shared/ui";
+import { clockText, plural, scriptOf } from "../shared/words";
 import { asText, explain } from "./chain";
 import css from "./Explain.module.css";
 
@@ -16,12 +16,25 @@ export async function copy(text: string, done: string): Promise<void> {
   }
 }
 
+/** Our own sentences with the customer's words in them. A screen reader needs another voice there. */
+const Told = ({ text }: { text: string }) => (
+  <>
+    {text.split(/(“[^”]*”)/).map((part, n) => (
+      <span key={n} lang={scriptOf(part)}>
+        <Masked text={part} />
+      </span>
+    ))}
+  </>
+);
+
 export function Explain({ view, close }: { view: CaseView; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Closing gives the focus back to the button that opened it, but only while the dialog is
+  // still in the page. An ordinary effect would close it too late.
+  useLayoutEffect(() => {
     const open = dialog.current;
     open?.showModal();
-    return () => open?.close(); // gives the focus back to the button that opened it
+    return () => open?.close();
   }, []);
   const told = explain(view);
   const others = view.same_failure?.count ?? 0;
@@ -44,14 +57,14 @@ export function Explain({ view, close }: { view: CaseView; close: () => void }) 
           </button>
         </header>
         <p className={css.short}>
-          <Masked text={told.short} />
+          <Told text={told.short} />
         </p>
         <ol className={css.chain}>
           {told.links.map((link, n) => (
             <li key={n} className={cx(link.who === "us" && css.us, link.who === "courier" && css.courier, link.strong && css.strong)}>
               <time dateTime={link.at}>{clockText(link.at)}</time>
               <span>
-                <Masked text={link.text} />
+                <Told text={link.text} />
               </span>
             </li>
           ))}
@@ -67,6 +80,7 @@ export function Explain({ view, close }: { view: CaseView; close: () => void }) 
           </button>
         </footer>
       </div>
+      <Toasts /> {/* behind a dialog nobody would see or hear them */}
     </dialog>
   );
 }
