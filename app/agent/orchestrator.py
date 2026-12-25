@@ -22,6 +22,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -68,7 +69,8 @@ from app.language.understand import understand
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
 from app.outbox.enqueue import Confirmation, Enqueued, Refused, enqueue_confirmed
-from app.outbox.settle import drop_outcome, take_outcome
+from app.outbox.recheck import Finding, Rechecks
+from app.outbox.settle import Ending, drop_outcome, take_outcome
 from app.tms.client import TmsClient
 from app.tms.limiter import UnknownCredential
 from app.tms.pincodes import Pincodes
@@ -83,6 +85,7 @@ _WORTH_TRYING_SECONDS = 1.0
 # Kept back from a lookup or a model, so that there is still time to answer.
 _KEEP_SECONDS = 2.0
 _MAX_LOOKS = 6
+_JUDGE_WAITS = timedelta(minutes=30)  # like the worker. Then a person has to look
 _TIME_IS_OVER = frozenset({"date_past", "slot_over", "date_too_far", "sunday"})
 _NOT_OURS_TO_ANSWER = frozenset({"suppressed", "not_owner", "tenant_expired"})
 
@@ -211,6 +214,7 @@ class Orchestrator:
         dispatcher: Dispatcher,
         store: ChatStore,
         openings: Openings,
+        rechecks: Rechecks,
         pincodes: Pincodes,
         classifier: Classifier | None,
         *,
@@ -224,6 +228,7 @@ class Orchestrator:
         self._dispatcher = dispatcher
         self._store = store
         self._openings = openings
+        self._rechecks = rechecks
         self._pincodes = pincodes
         self._classifier = classifier
         self._budget = budget_seconds
@@ -523,6 +528,10 @@ class Orchestrator:
             done = await self._dispatcher.run(write, lane=Lane.INTERACTIVE, seconds=seconds)
         else:
             done = await self._dispatcher.status(write)
+        if turn.source is Source.EVAL and done.state == Ending.REVIEW:
+            found = await self._look_again(turn, write)
+            if found is not None:
+                return found
         if done.resolved:
             text = await take_outcome(self._engine, self._keyring, self._clock, write)
             return _Told([text]) if text else None
@@ -532,6 +541,25 @@ class Orchestrator:
             raise NotSettled(done.tms_wait)
         text = await self._store.say_confirming(turn, write)
         return _Told([text] if text else [], open=True)
+
+    async def _look_again(self, turn: Turn, write: UUID) -> _Told | None:
+        """A judge asks for a change that may have worked, but we could not read the parcel.
+
+        We gave up on it, yet nobody knows the truth. So this is still a 503 and no answer,
+        and every new message reads once more. None: the TMS answers again and does not show it,
+        so a person has to look.
+        """
+        if not await self._rechecks.is_unread(write, within=_JUDGE_WAITS):
+            return None
+        checked = await self._rechecks.look(write, lane=Lane.INTERACTIVE, deadline=turn.deadline)
+        shown = checked.finding is Finding.UNCHANGED and checked.late
+        if checked.finding is Finding.DIFFERENT or shown:
+            return None
+        if checked.finding is not Finding.PROVEN:
+            raise NotSettled(checked.retry_after)
+        view = await self._store.look(turn)
+        text = None if view is None else await self._store.tell_result(turn, view.chat, write)
+        return _Told([text] if text else [])
 
     async def deliver_news(self) -> int:
         """Bring results to our own chats when the worker proved them later."""

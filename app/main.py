@@ -140,6 +140,7 @@ def create_app(
     app.include_router(health.router)
     for console in (session, desk, desk_actions, chat, demo, ops):
         app.include_router(console.router)
+    app.include_router(desk_actions.writes)
     if settings.webhook_secret is not None:
         app.include_router(tms_hook.router)
     if settings.eval_hooks_enabled:

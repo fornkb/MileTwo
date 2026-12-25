@@ -44,10 +44,11 @@ async def desk(database: URL) -> AsyncIterator[DeskWorld]:
 
 
 async def test_every_console_route_checks_the_session(desk: DeskWorld) -> None:
+    routers = [each.router for each in (chat, demo, desk_reads, desk_actions, ops, session)]
     routes = [
         route
-        for router in (chat, demo, desk_reads, desk_actions, ops, session)
-        for route in router.router.routes
+        for router in (*routers, desk_actions.writes)
+        for route in router.routes
         if isinstance(route, APIRoute)
     ]
     assert {route.path for route in routes} >= {"/api/session", "/api/session/end"}

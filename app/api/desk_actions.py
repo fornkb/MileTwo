@@ -6,7 +6,7 @@ answer is 409 and nothing happens, so nobody acts on something they have not rea
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -15,13 +15,24 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.agent.desk import MAX_TEXT, DeskRefused, Standing
 from app.agent.policy import RETURN_WISHES
-from app.api.deps import Changer, database_trouble, demo_used_up, services_of
+from app.api.deps import (
+    Changer,
+    database_trouble,
+    demo_used_up,
+    services_of,
+    too_many,
+    unavailable,
+)
 from app.api.errors import ApiError
 from app.core.rules import AddressChange, Payload, PaymentChange, Reattempt, Return, Slot
 from app.language.types import Want
+from app.outbox.recheck import Finding
 from app.safety.promises import PromiseBlocked
+from app.tms.types import Lane
 
 router = APIRouter(prefix="/api/desk/chats/{conversation_id}")
+writes = APIRouter(prefix="/api/desk/writes/{write_id}")
+_CHECK_SECONDS = 12.0
 
 # 409: the screen is out of date, or somebody else is responsible. Reload the case.
 _CONFLICTS = {
@@ -123,6 +134,48 @@ class ChatNow(BaseModel):
 class Execution(ChatNow):
     # "running": the truth is not known yet. The result appears in the case by itself.
     result: Literal["done", "not_done", "needs_review", "running"]
+
+
+class Verification(BaseModel):
+    """What one more look at the TMS showed. Only `proven` changes something here."""
+
+    finding: Literal["proven", "unchanged", "different", "not_in_doubt"]
+    checked_at: datetime
+    message: str
+
+
+_FINDINGS = {
+    "proven": "The TMS shows exactly this change. It is done.",
+    "unchanged": "The TMS shows the parcel as before. That does not prove that nothing"
+    " happened, so the change stays locked.",
+    "different": "The TMS shows something else than this change. It stays locked."
+    " Compare the parcel there.",
+    "not_in_doubt": "This change is not in doubt, so there was nothing to check.",
+}
+
+
+@writes.post("/verify")
+async def verify(write_id: UUID, request: Request, scope: Changer) -> Verification:
+    """Reads the parcel once and compares. It never sends anything and unlocks nothing."""
+    services = services_of(request)
+    wait = services.write_checks.wait_for(str(write_id))
+    if wait is not None:
+        raise too_many(wait)
+    with database_trouble():
+        try:
+            checked = await services.rechecks.look(
+                write_id,
+                lane=Lane.START,
+                deadline=services.clock.monotonic() + _CHECK_SECONDS,
+                actor=scope.actor,
+                tenant_id=scope.tenant_id,
+            )
+        except LookupError:
+            raise ApiError(404, "not_found", "Not found.") from None
+    if checked.finding is Finding.NOT_READABLE:
+        raise unavailable(checked.retry_after or 10)
+    finding = checked.finding.value
+    return Verification(finding=finding, checked_at=checked.at, message=_FINDINGS[finding])
 
 
 @router.post("/take-over")

@@ -14,8 +14,10 @@ concurrency:
 jobs:
   python:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy: { fail-fast: false, matrix: { part: [tests, faults] } }
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { part: [checks, 1/5, 2/5, 3/5, 4/5, 5/5, faults] }
     services:
       postgres:
         image: postgres:17-alpine
@@ -34,13 +36,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { version: "0.11.28", python-version: "3.12" }
       - run: uv sync --frozen
-      - if: matrix.part == 'tests'
+      - if: matrix.part == 'checks'
         run: |
           uv run --frozen ruff check .
           uv run --frozen ruff format --check .
           uv run --frozen mypy
-          uv run --frozen pytest
           uv run --frozen python -m tools.tasks leak-test --made-up-only
+      - if: contains(matrix.part, '/')
+        run: uv run --frozen python -m tools.tasks test --part=${{ matrix.part }}
       - if: matrix.part == 'faults'
         run: uv run --frozen python -m tools.tasks faults
 

@@ -38,6 +38,7 @@ from app.jobs.runner import JobRunner
 from app.jobs.silence import HANDOVER, REMINDER, SilenceJobs
 from app.limits import RecentCalls
 from app.outbox.dispatch import Dispatcher
+from app.outbox.recheck import Rechecks
 from app.outbox.reconcile import Reconciler
 from app.tms.client import TmsClient, build_http
 from app.tms.limiter import TmsLimiter
@@ -56,6 +57,7 @@ class Services:
     client: TmsClient
     tenants: Tenants
     dispatcher: Dispatcher
+    rechecks: Rechecks
     reconciler: Reconciler
     scanner: Scanner
     hints: Hints
@@ -69,6 +71,7 @@ class Services:
     syncs: Syncs
     staff_attempts: RecentCalls  # wrong codes only
     desk_calls: RecentCalls  # changes, per session
+    write_checks: RecentCalls  # "Verify now", per write
     started_at: datetime
     pilot: TenantContext | None = None
     ai_use_known: bool = False
@@ -98,6 +101,7 @@ class Services:
         dispatcher = Dispatcher(
             engine, client, keyring, clock, text=outcome_text, pincodes=pincodes
         )
+        rechecks = Rechecks(engine, client, keyring, clock, text=outcome_text)
         hints = Hints(engine, client, tenants, keyring, clock)
         quiet = QuietHours.parse(settings.quiet_hours)
         silence = SilenceJobs(
@@ -143,6 +147,7 @@ class Services:
             client=client,
             tenants=tenants,
             dispatcher=dispatcher,
+            rechecks=rechecks,
             reconciler=Reconciler(engine, client, tenants, keyring, clock, dispatcher),
             scanner=scanner,
             hints=hints,
@@ -171,6 +176,7 @@ class Services:
                 dispatcher,
                 store,
                 openings,
+                rechecks,
                 pincodes,
                 model,
                 budget_seconds=settings.write_budget_seconds,
@@ -198,6 +204,7 @@ class Services:
             syncs=syncs,
             staff_attempts=RecentCalls(clock, limit=5, seconds=60),
             desk_calls=RecentCalls(clock, limit=60, seconds=60),
+            write_checks=RecentCalls(clock, limit=1, seconds=10),
         )
 
     async def pilot_tenant(self) -> TenantContext | None:

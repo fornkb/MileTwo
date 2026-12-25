@@ -107,6 +107,11 @@ def _test_database() -> dict[str, str]:
 def test(extra: list[str]) -> None:
     """TEST_DATABASE_URL skips Docker, for example in CI. DATABASE_URL is never used here."""
     env = _test_database()
+    if extra and extra[0].startswith("--part="):  # one CI machine of several
+        part, count = (int(number) for number in extra[0].removeprefix("--part=").split("/"))
+        files = _balanced(count)[part - 1]
+        run(PYTHON, "-m", "pytest", "-p", "no:cacheprovider", *files, *extra[1:], env=env)
+        return
     if extra:
         run(PYTHON, "-m", "pytest", *extra, env=env)
         return

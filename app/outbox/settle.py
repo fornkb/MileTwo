@@ -45,6 +45,9 @@ IN_DOUBT = "in_doubt"
 DONE_AFTER_TAKEOVER = "done_after_takeover"
 """A change was proven while a person took the chat over. The customer has not heard of it."""
 
+PROVEN_LATE = "proven_late"
+"""A change that ended in doubt was found on the TMS later. The customer has not heard of it."""
+
 OutcomeText = Callable[[Action, Payload, Ending, str | None], tuple[str, str]]
 """(action, payload, ending, language) -> (template name, text). See app/agent/wording.py."""
 

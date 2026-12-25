@@ -72,6 +72,7 @@ REASONS = {
     "maybe_opt_out": "The customer may want no more messages, but did not clearly say STOP.",
     "change_after_outcome": "The customer wants a change after the result was already fixed.",
     "done_after_takeover": "A change finished on the TMS after a person took the chat over.",
+    "proven_late": "A doubtful change is done after all. The customer has not heard of it yet.",
     "asks_refund": "The customer asks about money after a return.",
     "no_reply": "The customer did not reply, not even to the reminder.",
     "unclear": "The automation could not understand the customer.",
