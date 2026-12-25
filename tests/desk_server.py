@@ -199,6 +199,7 @@ def control(world: Outside) -> FastAPI:
         world.clock.advance(seconds)
         worker = world.app.state.worker
         if worker is not None:
+            await worker.tick()  # its lease ended in the jump, and here nobody waits for the next
             worker.wake()
         return {"now": world.clock.now().astimezone(IST).isoformat()}
 
