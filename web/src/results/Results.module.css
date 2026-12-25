@@ -1,0 +1,40 @@
+.page { max-width: 1120px; margin: 0 auto; padding: 30px clamp(16px, 3vw, 36px) 90px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+.head { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
+.head h1 { font-size: clamp(38px, 5vw, 62px); font-weight: 760; font-stretch: 80%; letter-spacing: -0.012em; line-height: 0.96; }
+.head p { color: var(--soft); font-size: 15px; margin-top: 3px; }
+.state { font-weight: 560; margin-top: -14px; }
+.state:empty { position: absolute; } /* no gap while there is nothing to say */
+
+.tally { background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); padding: 6px 20px; position: relative; }
+.trow { display: grid; grid-template-columns: 44px 250px 1fr; gap: 14px; align-items: center; padding: 11px 0; border-bottom: 1px solid #e6eaf3; }
+.trow:last-child { border: 0; }
+.trow > b { font-size: 27px; font-weight: 740; font-stretch: 80%; text-align: right; font-variant-numeric: tabular-nums; }
+.units { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.units a { display: inline-flex; padding: 4px 3px; border-radius: 4px; }
+.units a:hover { background: #dfe5fb; }
+.units a > * { pointer-events: none; } /* so that the parcel's own title appears */
+
+.page table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+.page caption { text-align: left; font-size: 19px; font-weight: 680; font-stretch: 88%; padding-bottom: 8px; }
+.page th, .page td { text-align: left; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: baseline; }
+.page td { font-variant-numeric: tabular-nums; }
+.page tbody th { font-weight: 560; }
+.page thead th { color: var(--soft); font-size: 13px; }
+.page .v { font-size: 19px; font-weight: 660; white-space: nowrap; }
+.page .base { color: var(--soft); }
+.page .gap .v { color: var(--soft); font-weight: 500; }
+.under { display: none; }
+.breaks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+
+@media (max-width: 860px) {
+  .head { align-items: start; flex-direction: column; }
+  .head select { min-height: 44px; }
+  .trow { grid-template-columns: 34px 1fr; gap: 4px 14px; }
+  .units { grid-column: 2; }
+  .units a { padding: 8px 3px; }
+  .page .base { display: none; }
+  .page .v { white-space: normal; }
+  .page .measures tbody th { width: 38%; }
+  .under { display: block; font-size: 13.5px; font-weight: 400; line-height: 1.35; color: var(--soft); }
+  .breaks { grid-template-columns: minmax(0, 1fr); }
+}

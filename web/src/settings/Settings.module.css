@@ -1,0 +1,33 @@
+.page { max-width: 1120px; margin: 0 auto; padding: 30px clamp(16px, 3vw, 36px) 90px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+.head h1 { font-size: 36px; font-weight: 760; font-stretch: 80%; letter-spacing: -0.012em; }
+.head p { color: var(--soft); font-size: 15px; margin-top: 3px; }
+.problem { color: var(--red); font-weight: 560; margin-top: -14px; }
+.problem:empty { position: absolute; } /* no gap while there is nothing to say */
+
+.switches { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.switches label { background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); padding: 16px 18px; display: flex; gap: 14px; align-items: center; }
+.switches b { display: block; font-size: 16px; }
+.switches small { font-size: 14px; color: var(--soft); }
+.switches .num { justify-content: space-between; flex-wrap: wrap; }
+.num input { width: 76px; }
+.num small { flex-basis: 100%; }
+.switches .num small { color: var(--red); }
+.quiet { grid-column: 1 / -1; color: var(--soft); }
+.toggle input { appearance: none; width: 44px; height: 26px; min-height: 26px; border-radius: 13px; padding: 0; background: #fff; flex: none; position: relative; border-color: var(--edge); cursor: pointer; }
+.toggle input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 17px; height: 17px; border-radius: 50%; background: var(--edge); transition: transform 0.2s var(--out); }
+.toggle input:checked { background: var(--pen); border-color: var(--pen); }
+.toggle input:checked::after { background: #fff; transform: translateX(18px); }
+.toggle input:disabled { background: #e9ecf4; cursor: not-allowed; }
+
+.scrollx { overflow-x: auto; position: relative; }
+.policy { border-collapse: collapse; width: 100%; font-size: 14.5px; white-space: nowrap; }
+.policy caption, .none h2 { text-align: left; font-size: 19px; font-weight: 680; font-stretch: 88%; padding-bottom: 8px; }
+.policy th, .policy td { text-align: left; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: baseline; }
+.policy tbody th { font-weight: 560; }
+.policy thead th { color: var(--soft); font-size: 13px; }
+.policy td label { display: grid; width: 30px; height: 30px; place-items: center start; position: relative; }
+.none p { color: var(--soft); }
+
+@media (max-width: 860px) {
+  .switches { grid-template-columns: minmax(0, 1fr); }
+}
