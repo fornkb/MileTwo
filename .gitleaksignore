@@ -1,2 +1,8 @@
-# The made-up key that the fake judge used in the tests. It was never valid anywhere.
-3a753baed1cf79d2efe502a340ba480abf5e38f4:tests/eval_world.py:generic-api-key:46
+# Made-up keys that the tests use to prove that no key leaks. None was ever valid anywhere.
+# The fake judge's key:
+19faee808483d40203f1f7d8e3239db1d4c38d01:tests/eval_world.py:generic-api-key:46
+# The two AI providers' keys in the classifier tests and in the leak test:
+eeac1898a99cfea5fbdffb8b9607b6e5a8497c3b:tests/test_ai_classifier.py:generic-api-key:23
+79fe534a2187b1cd4c2cb264b9ccf8e7ea08d72a:tests/test_ai_classifier.py:generic-api-key:23
+c094254b396c43ad9aff23b0ecac9dfd4af5760a:tools/leak_test.py:generic-api-key:46
+79fe534a2187b1cd4c2cb264b9ccf8e7ea08d72a:tools/leak_test.py:generic-api-key:46
