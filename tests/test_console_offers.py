@@ -92,7 +92,7 @@ async def test_a_new_day_and_slot_are_shown_with_their_values(desk: Desk) -> Non
     case = await desk.look(await desk.chat("tomorrow evening", "day after tomorrow morning"))
     first, second = case["offers"]
     assert (first["status"], first["ended_by"]) == ("ended", "replaced")
-    assert first["ended_why"] == "A newer offer took its place."
+    assert first["ended_why"] == "The next offer replaced it."
     assert (second["status"], case["receipt"]) == ("open", None)
     assert second["id"] == case["offer"]["id"]
     assert second["what_changed"] == [
@@ -181,7 +181,7 @@ async def test_the_timeline_tells_the_end_of_an_offer(desk: Desk) -> None:
         ("The customer asked for something else than the offer", "It was: new delivery."),
         ("The offer ended", None),
         ("The offer ended", None),
-        ("The courier names another recipient, so a person has to check it first", None),
+        ("The courier names another recipient. Everything stops.", None),
         ("Confirmed that the recipient is right", None),
     ]
     assert steps(case, "desk")[-1]["actor"] == "operator:agent-one"

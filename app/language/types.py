@@ -53,6 +53,7 @@ class AddressParts:
     city: str | None = field(default=None, repr=False)  # only if the customer names one
     pincode: str | None = field(default=None, repr=False)  # six ASCII digits, the first not 0
     bad_pincode: bool = False  # meant as a pincode, but with the wrong number of digits
+    pin_digits: int | None = field(default=None, compare=False)  # how many it had then
 
 
 @dataclass(frozen=True, slots=True)

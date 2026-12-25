@@ -30,6 +30,8 @@ PRESSABLE = frozenset(
 """Names from app/agent/buttons.py that the chat page may send. Days have their own form."""
 
 _DAY = re.compile(r"day-([0-9]{4}-[0-9]{2}-[0-9]{2})")
+_WAITS_FOR_ADDRESS = ADDRESS_QUESTIONS - {"opener_address"}
+"""Our first message may also be answered with a day: "the address is right, come tomorrow"."""
 _ASKS_ABOUT_RETURN = frozenset({"opener_refused", "no_promise"})
 
 
@@ -67,7 +69,7 @@ def _choose(chat: Situation, automatic: bool, now: datetime) -> Iterator[QuickRe
     if offer is not None:
         if isinstance(offer.payload, Reattempt):
             yield from _slots(chat, offer.payload.date, now, without=offer.payload.slot)
-    elif chat.last_question not in ADDRESS_QUESTIONS or Action.ADDRESS in chat.done:
+    elif chat.last_question not in _WAITS_FOR_ADDRESS or Action.ADDRESS in chat.done:
         yield from _open_question(chat, now)
     yield _button("human", chat.language)
 

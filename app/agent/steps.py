@@ -106,6 +106,7 @@ class Reply:
     about: Payload | None = None  # what the text names, for example the offer shown again
     lead: str | None = None  # a sentence that stands before the question
     pincode: str | None = field(default=None, repr=False)
+    wish: Draft | None = None  # the time that they want now, although the result is fixed
 
 
 @dataclass(frozen=True, slots=True)

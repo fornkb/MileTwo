@@ -16,11 +16,13 @@ _ALLOWED_DATA: Final = frozenset(
         "attempt_no",
         "code",
         "count",
+        "digits",
         "discovered_by",
         "dispatches",
         "elapsed_ms",
         "failure",
         "from_state",
+        "given",
         "http_status",
         "kind",
         "late_seconds",
@@ -32,6 +34,8 @@ _ALLOWED_DATA: Final = frozenset(
         "turn",
         "verdict",
         "via",
+        "wish_day",
+        "wish_slot",
     }
 )
 _CODE = re.compile(r"[A-Za-z0-9_.:\-]{0,64}")

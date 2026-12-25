@@ -1162,10 +1162,24 @@ class ChatStore:
             code=step.template,
             kind=step.lead,
             reason=step.reason,
+            **_named(step, heard),
             via=via,
             from_state=chat.state,
             to_state=step.state,
         )
+
+
+def _named(step: Reply, heard: Understood | None) -> dict[str, Any]:
+    """What the message gave us, for the line under it at the desk. Never an address itself."""
+    named: dict[str, Any] = {}
+    if heard is not None and (parts := heard.address) is not None:
+        given = {"house": parts.house, "landmark": parts.landmark, "pincode": parts.pincode}
+        named["given"] = "-".join(part for part, value in given.items() if value) or None
+        named["digits"] = parts.pin_digits if parts.bad_pincode else None
+    if step.wish is not None:
+        named["wish_day"] = None if step.wish.day is None else step.wish.day.isoformat()
+        named["wish_slot"] = step.wish.slot
+    return named
 
 
 def _only_polite(heard: Understood) -> bool:

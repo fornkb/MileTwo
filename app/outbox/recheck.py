@@ -24,10 +24,11 @@ from app.core.tenants import Source, TenantContext, load_tenant
 from app.crypto import Keyring
 from app.db.engine import repeat_lost_races, short_transaction
 from app.db.models import CLOSED_CONVERSATION_STATES, Case, Conversation, Message, Outbox, Shipment
-from app.outbox.effects import Verdict, compare, receipt, seen_instead
+from app.outbox.effects import Verdict, compare, fields_match, receipt, seen_instead
 from app.outbox.enqueue import FINAL_ACTIONS, RECIPIENT_CHANGED
 from app.outbox.settle import (
     CHANGE_AFTER_OUTCOME,
+    CONFLICT,
     CUSTOMER_CHANGED,
     IN_DOUBT,
     PROVEN_LATE,
@@ -41,7 +42,7 @@ from app.safety.suppression import heed_tms_stop
 from app.tms.client import TmsClient
 from app.tms.types import Action, Lane, ShipmentView, TmsReadFailed
 
-_LOOKED_AT = frozenset({"conflicting_evidence", IN_DOUBT, "unresolved"})
+_LOOKED_AT = frozenset({CONFLICT, IN_DOUBT, "unresolved"})
 """These ended after the TMS had answered, or after half an hour. A person decides."""
 
 _WOULD_SHOW_BY = timedelta(seconds=30)  # the same wait as in app/outbox/dispatch.py
@@ -159,9 +160,16 @@ class Rechecks:
             if await heed_tms_stop(connection, self._keyring, now, locked.shipment, view):
                 locked = await lock_write(connection, doubt.write.id)
             if finding is not Finding.PROVEN:
-                seen = seen_instead(Action(locked.write.action), view, finding.value, now)
+                action, before = Action(locked.write.action), locked.write.failure
+                seen = seen_instead(action, view, finding.value, now)
+                another = finding is Finding.DIFFERENT and not fields_match(
+                    action, doubt.payload, view
+                )
+                reason = _reason_after(before, another=another)
                 await connection.execute(
-                    update(Outbox).where(Outbox.id == locked.write.id).values(receipt=seen)
+                    update(Outbox)
+                    .where(Outbox.id == locked.write.id)
+                    .values(receipt=seen, failure=reason)
                 )
                 return finding
             await settle(
@@ -237,6 +245,15 @@ class Rechecks:
             )
             .values(**changes, version=Conversation.version + 1, updated_at=now)
         )
+
+
+def _reason_after(before: str | None, *, another: bool) -> str | None:
+    """Why a person is needed has to fit what the parcel shows now."""
+    if before == CUSTOMER_CHANGED:  # still the first thing to know
+        return before
+    if another:
+        return CONFLICT
+    return IN_DOUBT if before == CONFLICT else before
 
 
 async def _put_on_record(

@@ -48,6 +48,18 @@ async def at_the_desk(screen: Desk, case_id: str) -> dict[str, Any]:
     return dict(view["proof"])
 
 
+async def why(case: DeskCase) -> str | None:
+    """The same code for the row in the queue and for the headline of the case."""
+    case_id = str((await case.row()).case_id)
+    rows = (await case.one.get("/api/desk/cases?tab=all")).body["cases"]
+    (row,) = (each for each in rows if each["case_id"] == case_id)
+    view = (await case.one.get(f"/api/desk/cases/{case_id}")).body
+    assert view["row"]["why_code"] == row["why_code"]
+    code = row["why_code"]
+    assert code is None or isinstance(code, str)
+    return code
+
+
 async def proof_of(case: DeskCase) -> dict[str, Any]:
     """The customer's page and the desk show the same, except for the customer's own words."""
     seen = (await case.customer.look()).body["proof"]
@@ -182,6 +194,7 @@ async def test_a_look_that_finds_something_else_shows_it(case: DeskCase) -> None
     proof = await proof_of(case)
     assert (states(proof)[2], proof["courier"]["value"]) == ("differs", WEDNESDAY_MORNING)
     assert proof["courier"]["at"] is not None
+    assert await why(case) == "conflicting_evidence", "the headline tells the same story"
     # The next look counts, not the one before.
     parcel.next_attempt = booked
     assert (await verify(case, write)).body["finding"] == "proven"
@@ -196,6 +209,21 @@ async def test_our_time_without_our_booking_is_no_other_time(case: DeskCase) -> 
     assert (await verify(case, write)).body["finding"] == "different"
 
     assert states(await proof_of(case))[2] == "unknown"
+    assert await why(case) != "conflicting_evidence", "it is the time that we sent"
+
+
+async def test_a_difference_that_is_gone_is_a_doubt_again(case: DeskCase) -> None:
+    write = await leave_in_doubt(case, saved=False)
+    parcel = case.desk.parcel(case.awb, PILOT_KEY)
+    parcel.next_attempt = {"date": "2026-12-23", "slot": "morning"}
+    assert (await verify(case, write)).body["finding"] == "different"
+    assert await why(case) == "conflicting_evidence"
+
+    parcel.next_attempt = None
+    assert (await verify(case, write)).body["finding"] == "unchanged"
+
+    assert states(await proof_of(case))[2] == "unknown"
+    assert await why(case) == "in_doubt"
 
 
 async def test_a_return_instead_of_our_booking(case: DeskCase) -> None:

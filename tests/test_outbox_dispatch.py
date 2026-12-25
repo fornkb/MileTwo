@@ -181,7 +181,8 @@ async def test_an_old_receipt_for_another_slot_is_not_success(world: World) -> N
 
     done = await world.dispatch(write)
 
-    assert (done.state, done.reason) == ("REVIEW", "conflicting_evidence")
+    # The receipt was for another slot, but the parcel shows none. So nobody can say what is true.
+    assert (done.state, done.reason) == ("REVIEW", "in_doubt")
     assert world.traffic(chat.awb) == ["read", "reattempt", "read"]
     assert (await world.chat_row(chat)).state == "NEEDS_HUMAN"
 

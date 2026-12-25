@@ -96,6 +96,7 @@ class ChatView:
     last_seq: int
     status: Status
     answered_by: Literal["assistant", "person"]
+    handed_over: bool  # a person has to answer next, whether or not somebody does already
     offer: OpenOffer | None
     proof: Proof
     quick_replies: list[QuickReply]
@@ -224,9 +225,8 @@ class CustomerChats:
             messages=messages,
             last_seq=last_seq,
             status=status,
-            answered_by="assistant"
-            if automatic and situation.state is not State.NEEDS_HUMAN
-            else "person",
+            answered_by="assistant" if automatic else "person",
+            handed_over=situation.state is State.NEEDS_HUMAN,
             offer=None if silent else offer,
             proof=proofs[chat.case_id],
             quick_replies=[]

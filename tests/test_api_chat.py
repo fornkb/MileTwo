@@ -114,7 +114,15 @@ async def test_the_page_shows_the_opener_and_nothing_internal(desk: DeskWorld) -
     page = await opened(desk)
     assert set(page.view) == {
         *("brand", "language", "messages", "last_seq", "status", "closed", "opted_out"),
-        *("answered_by", "offer_id", "offer", "proof", "quick_replies", "more_label"),
+        *(
+            "answered_by",
+            "handed_over",
+            "offer_id",
+            "offer",
+            "proof",
+            "quick_replies",
+            "more_label",
+        ),
     }
     assert (page.view["brand"], page.view["language"]) == ("Example Brand", "en")
     assert (page.view["status"], page.view["answered_by"]) == ("open", "assistant")
@@ -529,7 +537,8 @@ async def test_every_reason_can_be_solved(desk: DeskWorld, typing: bool) -> None
 async def test_a_person_can_be_asked_for(desk: DeskWorld) -> None:
     page = await opened(desk)
     assert await page.tap("human")
-    assert (page.view["answered_by"], page.view["quick_replies"]) == ("person", [])
+    assert (page.view["answered_by"], page.view["handed_over"]) == ("assistant", True)
+    assert page.view["quick_replies"] == []
     assert page.view["closed"] is False
 
 

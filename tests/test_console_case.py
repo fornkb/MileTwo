@@ -240,7 +240,7 @@ async def test_what_a_person_did_is_told_as_theirs(desk: Desk) -> None:
     await actions.offer(*who, PaymentChange(), version=version)
     await desk.say("yes")
     case = await desk.look(case_id)
-    assert case["handover"]["have"][0].startswith("The customer's yes at turn")
+    assert case["handover"]["have"][0] == "The customer’s yes"
     async with desk.world.engine.connect() as connection:
         offer = await connection.scalar(select(Proposal.id).where(Proposal.status == "PENDING"))
     assert offer is not None
@@ -339,7 +339,7 @@ async def test_a_case_without_a_chat(desk: Desk) -> None:
     assert kinds(case) == ["failed_attempt", "note"]
     card = case["handover"]
     assert card["suggested_reply"] is None
-    assert card["missing"] == ["Any reply of the customer"]
+    assert card["missing"] == ["Any reply"]
 
 
 async def test_after_a_stop_nothing_can_be_written(desk: Desk) -> None:
@@ -389,14 +389,14 @@ async def test_the_card_for_each_reason(
     if template == "ask_when":
         assert reply["text"] in variants("ask_when")
     if text is None:
-        assert card["missing"] == ["Any reply of the customer"]
+        assert card["missing"] == ["Any reply"]
 
 
 async def test_the_card_keeps_the_time_that_the_customer_named(desk: Desk) -> None:
     case_id = await desk.chat("tomorrow evening", "I want to talk to a person")
     card = (await desk.look(case_id))["handover"]
     assert card["have"][:2] == ["Day: Tue 22 Dec", "Time of day: evening"]
-    assert card["missing"] == ["The customer's yes"]
+    assert card["missing"] == ["The customer’s yes"]
     reply = card["suggested_reply"]
     assert (reply["template"], reply["as_offer"]) == ("confirm_slot", True)
     assert "Tue 22 Dec, evening" in reply["text"]
@@ -405,9 +405,36 @@ async def test_the_card_keeps_the_time_that_the_customer_named(desk: Desk) -> No
 async def test_the_card_names_the_missing_address_part(desk: Desk) -> None:
     case_id = await desk.chat("Flat 12B", "I want to talk to a person", reason="ADDRESS_ISSUE")
     card = (await desk.look(case_id))["handover"]
-    assert "New address: house number given" in card["have"]
+    assert "New house number" in card["have"]
     assert card["missing"] == ["Landmark", "Pincode"]
     assert card["suggested_reply"]["template"] == "ask_landmark"
+
+
+async def test_the_card_knows_the_time_that_they_want_after_the_result(desk: Desk) -> None:
+    case_id = await desk.chat("tomorrow evening", "yes", "no, Thursday morning please")
+    card = (await desk.look(case_id))["handover"]
+    assert card["wants"] == "A different time: Thu 24 Dec, morning."
+    assert not [fact for fact in card["have"] if "evening" in fact]  # that wish is over
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        (
+            "House 12B, near Clock Tower",
+            "New address: house number and landmark given. Asked for the pincode.",
+        ),
+        ("pincode 99900", "The pincode has only 5 digits."),
+    ],
+)
+async def test_the_line_under_an_address_names_its_parts(desk: Desk, text: str, line: str) -> None:
+    case = await desk.look(await desk.chat(text, reason="ADDRESS_ISSUE"))
+    assert steps(case, "understood")[-1]["detail"] == line
+
+
+async def test_a_message_that_goes_to_a_person_says_so(desk: Desk) -> None:
+    case = await desk.look(await desk.chat("tomorrow evening", "I want to talk to a person"))
+    assert [step["status"] for step in steps(case, "understood")] == [None, "handed_over"]
 
 
 class SilentModel:

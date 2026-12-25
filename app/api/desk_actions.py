@@ -28,7 +28,7 @@ from app.api.errors import ApiError
 from app.core.rules import AddressChange, Payload, PaymentChange, Reattempt, Return, Slot
 from app.language.types import Want
 from app.outbox.recheck import Finding
-from app.safety.promises import PromiseBlocked
+from app.safety.promises import PromiseBlocked, promised_words
 from app.tms.types import Lane
 
 router = APIRouter(prefix="/api/desk/chats/{conversation_id}")
@@ -215,7 +215,7 @@ async def confirm_recipient(
 
 @router.post("/messages")
 async def say(conversation_id: UUID, body: Say, request: Request, scope: Changer) -> ChatNow:
-    with _answers():
+    with _answers(body.text):
         return _now(
             await services_of(request).desk.say(
                 scope.tenant_id,
@@ -291,16 +291,18 @@ def _now(standing: Standing) -> ChatNow:
 
 
 @contextmanager
-def _answers() -> Iterator[None]:
+def _answers(text: str = "") -> Iterator[None]:
     """Every refusal as an honest HTTP answer. A chat of somebody else does not exist here."""
     try:
         with database_trouble():
             yield
     except PromiseBlocked:
+        found = promised_words(text)  # only for the person who just typed it
+        what = "This" if found is None else f"“{found}”"
         raise ApiError(
             422,
             "promise_blocked",
-            "This text promises money or something else we may not promise. It was not sent.",
+            f"{what} sounds like money, and nobody here can promise that. Change the text.",
         ) from None
     except DeskRefused as refused:
         code = refused.code

@@ -43,15 +43,16 @@ _REPLIES = {
     "not_done": "not_changed_yet",
 }
 _WISHES = {
+    "recipient_changed": "Not known. Another person gets this parcel now.",
     "asks_refund": "Money back after a return. We never promise that here.",
     "maybe_opt_out": "Perhaps no more messages.",
-    "wants_human": "To talk to a person.",
+    "wants_human": "A person.",
     "courier_instruction": "A special instruction for the courier.",
     "action_not_allowed": "Something that this brand does not allow here.",
     "second_change": "Another change of something that was already changed once.",
-    "change_after_outcome": "Another change after the result.",
 }
 _CHECK_FIRST = "Proof from the courier’s record"
+_YES = "The customer’s yes"
 
 
 class SuggestedReply(BaseModel):
@@ -90,6 +91,7 @@ class Known:
     offer: Offer | None  # still open
     last_offer: Offer | None  # the newest one, open or not
     writes: list[Write]  # oldest first
+    late_wish: tuple[Day | None, str | None]  # the time that they named after the result
     tone: str
     now: datetime
 
@@ -138,19 +140,39 @@ def _wants(known: Known) -> str:
     draft, write = known.draft, known.last_write
     if known.opted_out:
         return "No more messages."
-    if known.offer is not None:
-        return f"Probably: {known.offer.what}. The offer is still open."
+    if known.reason == "recipient_changed":
+        return _WISHES[known.reason]
+    if known.unclear_write is not None:
+        return _wish(known.unclear_write)
+    if known.offer is not None and known.offer.agreed_turn is None:
+        return f"Probably: {known.offer.what}."
+    if known.reason == "change_after_outcome":
+        time = _time(*known.late_wish)
+        return f"A different time: {time}." if time else "Another change after the result."
     if known.reason in _WISHES:
         return _WISHES[known.reason]
     if draft.names_place:
         return "Delivery to a new address."
     if draft.names_time:
-        return "A new delivery at a time that they named."
+        return "A new delivery."
     if write is not None:
-        return f"{write.what[0].upper()}{write.what[1:]}."
+        return _wish(write)
     if known.chat is None or known.chat.last_inbound_at is None:
-        return "Not known. The customer has not written yet."
-    return "Not clear yet. Please read the last messages."
+        return "Not known. They have not written yet."
+    return "Not clear. Read the last messages."
+
+
+def _wish(write: Write) -> str:
+    if write.action is Action.REATTEMPT:
+        return f"A {write.what}."
+    if write.action is Action.ADDRESS:
+        return "Delivery to a new address."
+    return f"{write.what[0].upper()}{write.what[1:]}."
+
+
+def _time(day: Day | None, slot: str | None) -> str:
+    named = None if day is None else say_date(day, Language.ENGLISH)
+    return ", ".join(filter(None, [named, slot]))
 
 
 def _did_not_want(known: Known) -> str | None:
@@ -182,6 +204,10 @@ def _without_refused_time(known: Known) -> Known:
 def _have(known: Known) -> list[str]:
     draft = known.draft
     facts = []
+    if known.offer is not None and known.offer.agreed_turn is not None:
+        facts.append(_YES)
+    if known.reason == "change_after_outcome":  # the old time is no wish any more
+        draft = replace(draft, day=None, slot=None)
     if draft.day is not None:
         facts.append(f"Day: {say_date(draft.day, Language.ENGLISH)}")
     if draft.slot is not None:
@@ -189,9 +215,7 @@ def _have(known: Known) -> list[str]:
     if draft.note:
         facts.append(f"Note for the courier: {draft.note.lower()}")
     given = {"house number": draft.house, "landmark": draft.landmark, "pincode": draft.pincode}
-    facts += [f"New address: {part} given" for part, value in given.items() if value]
-    if known.offer is not None and known.offer.agreed_turn is not None:
-        facts.append(f"The customer's yes at turn {known.offer.agreed_turn}")
+    facts += [f"New {part}" for part, value in given.items() if value]
     facts.append(f"Payment: {known.case.payment_mode}")
     if known.chat is not None and known.chat.attempt_disputed_at is not None:
         facts.append(f"{SAYS_NOBODY_CAME}. {NOT_VERIFIED}")
@@ -202,22 +226,23 @@ def _missing(known: Known) -> list[str]:
     draft = known.draft
     if known.opted_out:
         return []
+    if known.reason == "recipient_changed":
+        return ["Your check of the recipient"]
     if known.unclear_write is not None:
         return [_CHECK_FIRST]
     if known.offer is not None:
-        agreed = known.offer.agreed_turn is not None
-        return [] if agreed else ["The customer's yes to the open offer"]
+        return [_YES] if known.offer.agreed_turn is None else []
     if known.chat is None or known.chat.last_inbound_at is None:
-        return ["Any reply of the customer"]
+        return ["Any reply"]
     if known.chat.state in ("RESOLVED", "CLOSED") and not known.needs_person:
         return []
     if draft.names_place:
         parts = {"House number": draft.house, "Landmark": draft.landmark, "Pincode": draft.pincode}
-        return [part for part, value in parts.items() if not value] or ["The customer's yes"]
+        return [part for part, value in parts.items() if not value] or [_YES]
     if _done(known) is not None:
         return []
     times = {"Day": draft.day, "Time of day": draft.slot}
-    return [part for part, value in times.items() if value is None] or ["The customer's yes"]
+    return [part for part, value in times.items() if value is None] or [_YES]
 
 
 def _done(known: Known) -> Write | None:

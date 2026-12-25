@@ -270,7 +270,9 @@ async def test_t13_a_discount_is_blocked_and_logged(case: Case) -> None:
     with captured_logs() as logs:
         reply = await case.act(case.one, "messages", text=promise, client_id=uuid4().hex)
     assert (reply.status, reply.body["error"]["code"]) == (422, "promise_blocked")
-    assert "10%" not in str(reply.body) + logs.getvalue()
+    message = "“10%” sounds like money, and nobody here can promise that. Change the text."
+    assert reply.body["error"]["message"] == message  # only for the person who typed it
+    assert "10%" not in logs.getvalue()
     assert "text_blocked" in logs.getvalue()
     assert await case.sent() == before
     async with case.desk.engine.connect() as connection:
@@ -279,6 +281,7 @@ async def test_t13_a_discount_is_blocked_and_logged(case: Case) -> None:
         ).one()
     assert event.actor == "operator:agent-one"
     assert promise not in str(event.data)
+    assert "10%" not in str(event.data)
 
 
 # --- A change made by a person

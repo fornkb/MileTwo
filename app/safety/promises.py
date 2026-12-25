@@ -23,6 +23,7 @@ from app.language.normalize import normalize
 from app.language.texts import variants
 
 _REFUSALS: Final = ("no_promise", "no_discount")
+_LONGEST_QUOTE: Final = 4
 
 
 class PromiseBlocked(Exception):
@@ -50,6 +51,17 @@ def find_promise(text: str) -> str | None:
         code = _in_words(spelled) or _in_patterns(" ".join(spelled))
         if code is not None:
             return code
+    return None
+
+
+def promised_words(text: str) -> str | None:
+    """The shortest run of words that alone is an offer, to show it to the person who wrote it."""
+    words = text.split()
+    for size in range(1, _LONGEST_QUOTE + 1):
+        for start in range(len(words) - size + 1):
+            some = " ".join(words[start : start + size])
+            if find_promise(some) is not None:
+                return some.strip(".,!?;:")
     return None
 
 

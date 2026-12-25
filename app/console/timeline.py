@@ -173,6 +173,7 @@ _ASKED = {
     "action_unavailable": "Not possible for this brand. Offered a new delivery or a person.",
     "confirming": "The change is still being confirmed.",
 }
+_PARTS = {"house": "house number", "landmark": "landmark", "pincode": "pincode"}
 _DESK = {
     "taken_over": "Took the chat over",
     "given_back": "Gave the chat back to the automation",
@@ -192,7 +193,7 @@ _NOTES = {
     "text_blocked": "A reply was stopped, because it read like an offer of money",
     "opt_out_sync_alert": "The courier still does not know about the opt-out",
     "drift_found": "A later check showed something else at the courier",
-    "recipient_changed": "The courier names another recipient, so a person has to check it first",
+    "recipient_changed": "The courier names another recipient. Everything stops.",
 }
 _ENDINGS = {
     "write_succeeded": "SUCCEEDED",
@@ -208,7 +209,7 @@ _FINDINGS = {
     "different": "The courier shows something else than this change, so it stays locked.",
 }
 _ENDS: dict[str, str] = {
-    Ended.REPLACED: "A newer offer took its place.",
+    Ended.REPLACED: "The next offer replaced it.",
     Ended.DECLINED: "The customer said no.",
     Ended.CHANGED: "The customer asked for something else.",
     Ended.HANDED_OVER: "The automation left the chat to a person.",
@@ -259,6 +260,19 @@ def why_ended(offer: Offer) -> str | None:
 
 def person(actor: str) -> str:
     return actor.removeprefix("operator:") if actor.startswith("operator:") else "a person"
+
+
+def _understood(data: dict[str, Any]) -> str | None:
+    """Which parts of an address a message held. Only their names."""
+    if (digits := data.get("digits")) is not None and data.get("code") == "ask_pincode":
+        few = "only " if digits < 6 else ""
+        return f"The pincode has {few}{digits} digits."
+    given = [_PARTS[part] for part in (data.get("given") or "").split("-") if part in _PARTS]
+    if not given:
+        return None
+    asked = _ASKED.get(data.get("code") or "", "")
+    names = " and ".join(filter(None, [", ".join(given[:-1]), given[-1]]))
+    return f"New address: {names} given. {asked}".strip()
 
 
 # --- One line for each write
@@ -555,11 +569,22 @@ class _Story:
         offer = self._offers.get(shown.id) if shown is not None else None
         if offer is not None:
             meaning = f"The customer wants: {offer.what}."
+        elif code == "noted":
+            meaning = "A person is already asked to look."
         elif reason is not None:
             meaning = REASONS.get(reason, "This needs a person.")
         else:
-            meaning = _ASKED.get(code or "", "No change to make.")
-        self.add(event.at, "understood", f"Read by {_reader(by)}", actor=by, detail=meaning)
+            meaning = _understood(event.data) or _ASKED.get(code or "", "No change to make.")
+        self.add(
+            event.at,
+            "understood",
+            f"Read by {_reader(by)}",
+            actor=by,
+            detail=meaning,
+            status=None
+            if offer is not None or reason is None or code == "noted"
+            else "handed_over",
+        )
         if not self._message(event, fits):
             self.add(event.at, "note", "A reply was sent", actor=event.actor)
 
@@ -610,6 +635,10 @@ class _Story:
         number, code = event.data.get("dispatches") or 0, event.data.get("http_status")
         name = event.type
         if name in ("write_uncertain", "write_not_applied"):
+            if event.data.get("failure") == "unproven" and write.state == "SUCCEEDED":
+                # The courier did say yes. Only the record could prove it, and later it did.
+                self._try(event.at, write, number, "accepted", None)
+                return
             lost = _LOST.get(event.data.get("failure") or "", "no clear answer")
             answer = lost if code is None or str(code) in lost else f"HTTP {code}: {lost}"
             status = "uncertain" if name == "write_uncertain" else "no_effect"

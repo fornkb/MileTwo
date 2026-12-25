@@ -620,6 +620,7 @@ class _Search:
             city=city,
             pincode=pincode,
             bad_pincode=bad,
+            pin_digits=_count_digits(self._words[nearly[-1]].text) if bad else None,
         )
         return found if found != AddressParts() else None
 
@@ -1494,6 +1495,10 @@ def _add_marks(reading: Reading, words: Sequence[_Word]) -> None:
             k += 1
         if k < len(words) and words[k].start <= token.at:
             words[k].marks += of_token[index]
+
+
+def _count_digits(text: str) -> int:
+    return sum(sign.isdigit() for sign in text)
 
 
 def _tidy(pieces: Sequence[str]) -> str | None:

@@ -150,10 +150,15 @@ def test_a_known_day_adds_its_slots() -> None:
 
 
 def test_a_question_about_the_address_waits_for_typing() -> None:
-    assert names(chat("opener_address")) == ["human"]
+    assert names(chat("ask_address")) == ["human"]
     saved = chat("confirm_address", done=frozenset({Action.ADDRESS}))
     assert "day" in names(saved)
     assert "fix_address" not in names(saved)
+
+
+def test_the_first_message_about_an_address_may_get_a_day() -> None:
+    """ "The address is right, come tomorrow" is an answer too."""
+    assert names(chat("opener_address")).count("day") == 4
 
 
 def test_an_offer_asks_for_yes_or_no() -> None:

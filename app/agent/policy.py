@@ -652,9 +652,12 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
             return _desk_again(chat, "handover", "asks_refund")
         return Reply("no_discount", chat.state, chat.reason)
     if heard.odd_note or heard.condition or _asks_for_change(chat, heard, received):
+        wish = _with_time(Draft(), heard, received)  # only for the person who has to answer
         if isinstance(chat.booked, Reattempt):
-            return _desk_again(chat, "change_to_desk", "change_after_outcome", about=chat.booked)
-        return _desk_again(chat, "handover", "change_after_outcome")
+            told = _desk_again(chat, "change_to_desk", "change_after_outcome", about=chat.booked)
+        else:
+            told = _desk_again(chat, "handover", "change_after_outcome")
+        return replace(told, wish=wish)
     if heard.abuse:
         return Reply("close_politely", chat.state, chat.reason)
     if heard.thanks and not (heard.yes or heard.unknown):

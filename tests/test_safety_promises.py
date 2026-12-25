@@ -9,7 +9,7 @@ from app.agent.wording import outcome_text
 from app.core.rules import Reattempt, Slot
 from app.language import texts
 from app.outbox.settle import Ending
-from app.safety.promises import PromiseBlocked, find_promise, guard
+from app.safety.promises import PromiseBlocked, find_promise, guard, promised_words
 from app.tms.types import Action
 
 OFFERS = """
@@ -525,3 +525,14 @@ def test_no_date_makes_our_own_booking_text_an_offer(language: str) -> None:
 def test_free_delivery_in_another_spelling_is_still_an_offer() -> None:
     assert find_promise("fri delivery milegi") == "free"
     assert find_promise("delivery fri me") == "free"
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("Take it today and you get 10% off", "10%"),
+        ("Tomorrow evening is fine", None),
+    ],
+)
+def test_the_words_that_sound_like_money_are_named(text: str, words: str | None) -> None:
+    assert promised_words(text) == words

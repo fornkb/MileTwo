@@ -78,6 +78,7 @@ class Chat(BaseModel):
     closed: bool  # nothing is open any more. A new message is still read
     opted_out: bool  # nothing will ever be sent again
     answered_by: Literal["assistant", "person"]
+    handed_over: bool  # a person has to answer next, whether or not somebody does already
     offer_id: UUID | None  # set while an offer waits for a yes. Send it with that yes or no
     offer: OfferOut | None  # the same offer with its content
     proof: Proof  # the customer's choice, our booking and the courier's record
@@ -262,6 +263,7 @@ def _shown(view: ChatView) -> dict[str, object]:
         "closed": view.status in ("done", "ended", "opted_out"),
         "opted_out": view.status == "opted_out",
         "answered_by": view.answered_by,
+        "handed_over": view.handed_over,
         "offer_id": None if offer is None else offer.id,
         "offer": None
         if offer is None

@@ -40,6 +40,9 @@ class Ending(StrEnum):
 CUSTOMER_CHANGED = "customer_changed"
 """The customer took their yes back. On an open write it means: check it, never send it again."""
 
+CONFLICT = "conflicting_evidence"
+"""The courier shows something else than what we sent."""
+
 IN_DOUBT = "in_doubt"
 """It may have happened, and we may not send it again to find out. Only a person can."""
 

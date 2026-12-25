@@ -49,6 +49,7 @@ from app.outbox.effects import (
 )
 from app.outbox.enqueue import RECIPIENT_CHANGED
 from app.outbox.settle import (
+    CONFLICT,
     CUSTOMER_CHANGED,
     IN_DOUBT,
     Ending,
@@ -365,10 +366,13 @@ class Dispatcher:
             )
         if verdict is Verdict.CONFLICT or work.rejected_code == _RECEIPT_MISMATCH:
             found = OTHER if verdict is Verdict.CONFLICT else SAME_AS_BEFORE
+            another = verdict is Verdict.CONFLICT and not fields_match(
+                work.action, work.payload, view
+            )
             return await self._finish(
                 work,
                 Ending.REVIEW,
-                reason="conflicting_evidence",
+                reason=CONFLICT if another else IN_DOUBT,
                 receipt=seen_instead(work.action, view, found, self._clock.now()),
             )
         long_enough = self._has_looked_long_enough(work)

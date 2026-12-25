@@ -398,12 +398,22 @@ async def read_case(
                 offer=offer,
                 last_offer=next(reversed(offers.values()), None),
                 writes=writes,
+                late_wish=_late_wish(stored.events),
                 tone=stored.tone,
                 now=now,
             )
         ),
         cursor=str(cursor),
     )
+
+
+def _late_wish(events: list[Row[Any]]) -> tuple[Day | None, str | None]:
+    """The time that the customer named after the result. We only noted it for a person."""
+    for event in reversed(events):
+        if event.type == "reply_sent" and event.data.get("reason") == "change_after_outcome":
+            day = event.data.get("wish_day")
+            return None if day is None else Day.fromisoformat(day), event.data.get("wish_slot")
+    return None, None
 
 
 # --- Reading
