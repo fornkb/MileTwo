@@ -114,6 +114,7 @@ class ChatBlock(BaseModel):
     language: str | None
     turns: int
     unresolved_reason: str | None
+    check_recipient: bool  # nothing goes on before the owner of the chat has confirmed them
     outcome: str | None
     opened_at: datetime | None
     last_inbound_at: datetime | None
@@ -355,7 +356,10 @@ async def read_case(
         chat=None if chat is None else _chat(chat),
         version=None if chat is None else chat.version,
         can_change=may_change,
-        can_write=may_change and chat is not None and not silent,
+        can_write=may_change
+        and chat is not None
+        and not silent
+        and chat.recipient_changed_at is None,
         opt_out=None if stored.opt_out is None else _opt_out(stored.opt_out, case.shipment_id),
         offer=None
         if offer is None
@@ -822,6 +826,7 @@ def _chat(chat: Row[Any]) -> ChatBlock:
         language=chat.language,
         turns=chat.turns,
         unresolved_reason=chat.unresolved_reason,
+        check_recipient=chat.recipient_changed_at is not None,
         outcome=chat.outcome,
         opened_at=_ist(chat.opened_at),
         last_inbound_at=_ist(chat.last_inbound_at),

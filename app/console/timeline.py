@@ -139,6 +139,8 @@ _REFUSALS = {
     "offer_not_shown": "the offer never reached the customer",
     "conversation_changed": "the chat had moved on",
     "customer_changed": "the customer took the yes back",
+    "recipient_changed": "the TMS names another recipient since",
+    "too_old": "it could not be sent for half an hour, so the yes was too old",
     "digest_mismatch": "the content was not exactly what was shown",
     "unresolved": "there was no clear answer for too long",
     "in_doubt": "it may have reached the TMS or not, and it must not be sent again",

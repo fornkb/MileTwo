@@ -14,6 +14,7 @@ from app.core.events import record_event
 from app.core.locks import lock_conversation
 from app.core.messages import add_message, message_context
 from app.core.rules import Payload, Slot, parse_payload
+from app.core.tenants import EVAL_LIFETIME, Source
 from app.crypto import Keyring
 from app.db.models import Conversation, Outbox
 from app.outbox.enqueue import FINAL_ACTIONS
@@ -96,10 +97,16 @@ async def insert_chat(
             language=language,
             created_at=now,
             updated_at=now,
+            expires_at=chat_expiry(source, now),
             **values,
         )
     )
     return await lock_conversation(connection, case.tenant_id, conversation_id)
+
+
+def chat_expiry(source: str, now: datetime) -> datetime | None:
+    """A judge's chat ends by itself. Newer chats keep the tenant alive, but not the old ones."""
+    return now + EVAL_LIFETIME if source == Source.EVAL else None
 
 
 async def remember(

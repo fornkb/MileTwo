@@ -11,8 +11,15 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app.api.chat import chats_of
-from app.api.deps import Changer, Reader, database_trouble, services_of
+from app.api.deps import (
+    RECIPIENT_CHANGED_TEXT,
+    Changer,
+    Reader,
+    database_trouble,
+    services_of,
+)
 from app.api.errors import ApiError
+from app.console.chat import RecipientChanged
 from app.console.demo import MAX_CASES, DemoLimit
 from app.console.scope import Scope
 from app.jobs.silence import fast_forward
@@ -56,8 +63,11 @@ class Moved(BaseModel):
 async def new_link(conversation_id: UUID, request: Request, scope: Changer) -> CustomerLink:
     """A new link each time. The one before it stops working at once."""
     _demo_only(scope)
-    with database_trouble():
-        token = await chats_of(request).new_link(scope, conversation_id)
+    try:
+        with database_trouble():
+            token = await chats_of(request).new_link(scope, conversation_id)
+    except RecipientChanged:
+        raise ApiError(409, "recipient_changed", RECIPIENT_CHANGED_TEXT) from None
     if token is None:
         raise _unknown_chat()
     return CustomerLink(path=f"/chat/{token}")

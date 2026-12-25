@@ -5,10 +5,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.engine import URL
 
-from app.db.models import Case, Event, OptOut, Outbox
+from app.db.models import Case, Conversation, Event, OptOut, Outbox
 from tests.desk_world import PILOT_KEY
 from tests.eval_world import JudgeWorld, Reply
 from tests.test_desk_races import Case as DeskCase
@@ -173,6 +173,21 @@ async def test_verify_unlocks_nothing_without_proof(case: DeskCase, saved: bool)
     change = {"action": "reattempt", "date": "2026-12-23", "slot": "morning"}
     second = await case.act(case.one, "offers", change=change, client_id=uuid4().hex)
     assert (second.status, second.body["error"]["code"]) == (409, "case_not_active")
+
+
+async def test_a_late_proof_does_not_hide_another_recipient(case: DeskCase) -> None:
+    """The change is real, but who is told about it has to be checked first."""
+    write = await leave_in_doubt(case)
+    async with case.desk.engine.begin() as connection:
+        now = case.desk.clock.now()
+        await connection.execute(update(Conversation).values(recipient_changed_at=now))
+
+    assert (await verify(case, write)).body["finding"] == "proven"
+
+    chat = await case.row()
+    assert (chat.state, chat.unresolved_reason) == ("NEEDS_HUMAN", "recipient_changed")
+    view = (await case.one.get(f"/api/desk/cases/{chat.case_id}")).body
+    assert (view["chat"]["check_recipient"], view["can_write"]) == (True, False)
 
 
 async def test_verify_says_when_the_parcel_cannot_be_read(case: DeskCase) -> None:

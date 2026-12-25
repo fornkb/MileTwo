@@ -35,7 +35,7 @@ from app.db.models import (
     Proposal,
     Shipment,
 )
-from app.tms.types import Action, Customer
+from app.tms.types import Action, Customer, ShipmentView
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +147,23 @@ async def record_stop(
     if not told_by_tms:
         opt_out_id = await _queue_opt_out(connection, keyring, now, shipment, origin)
     return Stopped(acknowledge, opt_out_id)
+
+
+async def heed_tms_stop(
+    connection: AsyncConnection,
+    keyring: Keyring,
+    now: datetime,
+    shipment: Row[Any],
+    view: ShipmentView,
+) -> bool:
+    """For everybody who has just read a parcel, whatever for. The caller holds lock_shipment.
+
+    True: the TMS knows an opt-out that we did not have. From now on we are silent too.
+    """
+    if not view.opted_out or await is_suppressed(connection, shipment):
+        return False
+    await record_stop(connection, keyring, now, shipment, origin="tms")
+    return True
 
 
 async def _cancel_unstarted(

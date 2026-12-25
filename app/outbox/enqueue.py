@@ -32,6 +32,9 @@ from app.tms.types import Action
 
 FINAL_ACTIONS = (Action.REATTEMPT, Action.RTO)
 
+RECIPIENT_CHANGED = "recipient_changed"
+"""The TMS names another recipient since. The chat is suspended until a person has checked it."""
+
 
 @dataclass(frozen=True, slots=True)
 class Confirmation:
@@ -119,6 +122,8 @@ async def _decide(
     now = clock.now()
     if await is_suppressed(connection, shipment):
         return Refused("suppressed")
+    if conversation.recipient_changed_at is not None:
+        return Refused(RECIPIENT_CHANGED)
     proposal = (
         await connection.execute(
             select(Proposal)

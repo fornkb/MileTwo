@@ -78,6 +78,7 @@ from app.language.display import safe_display
 from app.language.texts import say
 from app.language.types import Language, Understood
 from app.logs import log_event
+from app.outbox.enqueue import RECIPIENT_CHANGED
 from app.outbox.settle import CUSTOMER_CHANGED, Ending, lock_write, settle
 from app.safety.outbound import Known, Projection, project
 from app.safety.promises import PromiseBlocked
@@ -92,7 +93,7 @@ _IN_OLD_CHAT = "wrote_in_old_chat"
 
 
 class UnknownConversation(Exception):
-    """No chat with this id for this kind of traffic, or its tenant has expired."""
+    """No chat with this id for this kind of traffic, or it has expired, or its tenant has."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +108,7 @@ class Turn:
     received: datetime
     deadline: float  # monotonic
     source: Source = Source.EVAL
-    silent: bool = False  # after STOP, while a person owns the chat, or while paused
+    silent: bool = False  # after STOP, or while a person has to answer
     asks: bool = False  # the message is more than thanks, so somebody has to answer it
     repeats: int | None = None  # the turn that this delivery repeats, proven by its client id
     outbound: str | None = field(default=None, repr=False)  # the masked copy a model may see
@@ -199,7 +200,8 @@ class ChatStore:
             async with short_transaction(self._engine) as connection:
                 shipment, chat = await self._lock(connection, conversation_id, source)
                 tenant = await load_tenant(connection, self._keyring, chat.tenant_id)
-                if tenant.expired(now):
+                ended = chat.expires_at is not None and chat.expires_at <= now
+                if ended or tenant.expired(now):
                     raise UnknownConversation
                 earlier = await _same_event(connection, conversation_id, client_event_id)
                 outbound = None
@@ -213,12 +215,16 @@ class ChatStore:
                 number = chat.turns
                 saw = await _last_turn_seen(connection, chat.id, number - 1 - ahead, seen)
                 suppressed = await is_suppressed(connection, shipment)
-                nobody_answers = chat.owner != "AI" or tenant.mode == "paused"
+                suspended = chat.recipient_changed_at is not None
+                nobody_answers = chat.owner != "AI" or tenant.mode == "paused" or suspended
                 asks = not _only_polite(heard)
                 if earlier is None and not suppressed and nobody_answers:
                     if shipment.active_case_id != chat.case_id:
                         if asks:
                             await self._leave_to_the_newer_chat(connection, shipment, chat, now)
+                    elif suspended:
+                        if asks:
+                            await self._leave_to_the_desk(connection, chat, now, RECIPIENT_CHANGED)
                     elif chat.owner != "AI":
                         await self._hear_for_the_owner(
                             connection, shipment, chat, heard, reads, saw, received, now, by
@@ -627,12 +633,16 @@ class ChatStore:
     async def _may_speak(
         self, connection: AsyncConnection, turn: Turn
     ) -> tuple[Row[Any], Row[Any]] | None:
-        """Not after STOP, not while a person owns the chat, not when a newer message came."""
+        """Not after STOP, not while a person owns the chat, not when a newer message came.
+
+        And not while nobody has checked whether this is still the recipient.
+        """
         shipment = await lock_shipment(connection, turn.tenant_id, turn.shipment_id)
         chat = await lock_conversation(connection, turn.tenant_id, turn.conversation_id)
         if (
             chat.state == State.OPTED_OUT
             or chat.owner != "AI"
+            or chat.recipient_changed_at is not None
             or chat.turns != turn.number
             or await is_suppressed(connection, shipment)
         ):
@@ -690,6 +700,8 @@ class ChatStore:
         self, connection: AsyncConnection, chat: Row[Any], now: datetime, reason: str
     ) -> None:
         """The automation does not answer, so the message must reach a person."""
+        if chat.recipient_changed_at is not None:
+            reason = RECIPIENT_CHANGED  # they have to know this first, whatever else happened
         if chat.state == State.NEEDS_HUMAN:
             return
         if chat.state == State.WRITING:
@@ -845,6 +857,8 @@ class ChatStore:
             return Projection(None, "ai_off")
         if tenant.mode == "paused":
             return Projection(None, "paused")
+        if chat.recipient_changed_at is not None:  # we may not know the writer's name any more
+            return Projection(None, "not_needed")
         if chat.owner != "AI" or chat.state in (State.NEEDS_HUMAN, State.RESOLVED, State.WRITING):
             return Projection(None, "not_needed")
         if chat.last_question in ADDRESS_QUESTIONS or heard.address is not None:

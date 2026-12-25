@@ -7,11 +7,14 @@
   yes to it can they execute exactly that offer, through the same gate, outbox and key as the
   automation.
 - Nothing reaches a customer who said STOP.
+- After the TMS named another recipient, nothing is said, offered or executed until the person
+  who owns the chat has checked who that is.
 """
 
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -39,6 +42,7 @@ from app.language.display import safe_display
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
 from app.outbox.enqueue import (
+    RECIPIENT_CHANGED,
     Confirmation,
     Enqueued,
     GateFacts,
@@ -162,6 +166,7 @@ class Desk:
         async def once(connection: AsyncConnection) -> None:
             _, chat = await self._open(connection, tenant_id, conversation_id)
             self._check_owner(chat, operator)
+            _check_recipient(chat.recipient_changed_at)
             _check_version(chat, version)
             if await _result_open(connection, chat.id):
                 raise DeskRefused("write_running")
@@ -179,6 +184,28 @@ class Desk:
                 redirects=0,
             )
             await note(connection, "given_back", chat, now, actor=_actor(operator))
+
+        return await self._do(conversation_id, once)
+
+    async def confirm_recipient(
+        self, tenant_id: UUID, conversation_id: UUID, operator: str, *, version: int
+    ) -> Standing:
+        """This person has checked who gets the parcel now, so the chat may go on.
+
+        Nothing else comes back. What was offered or agreed before stays dead.
+        """
+
+        async def once(connection: AsyncConnection) -> None:
+            _, chat = await self._open(connection, tenant_id, conversation_id)
+            self._check_owner(chat, operator)
+            if chat.recipient_changed_at is None:
+                return  # a second click, or a lost reply
+            _check_version(chat, version)
+            if await _result_open(connection, chat.id):
+                raise DeskRefused("write_running")  # the old yes could be sent once more
+            now = self._clock.now()
+            await remember(connection, chat, now, recipient_changed_at=None)
+            await note(connection, "recipient_confirmed", chat, now, actor=_actor(operator))
 
         return await self._do(conversation_id, once)
 
@@ -208,6 +235,7 @@ class Desk:
             self._check_owner(chat, operator)
             if await _already_said(connection, chat.id, client_id):
                 return
+            _check_recipient(chat.recipient_changed_at)
             _check_version(chat, version)
             now = self._clock.now()
             if promise is not None:
@@ -249,6 +277,7 @@ class Desk:
                 self._check_owner(chat, operator)
                 if await _already_said(connection, chat.id, client_id):
                     return await _standing(connection, conversation_id)
+                _check_recipient(chat.recipient_changed_at)
                 _check_version(chat, version)
             await self._check_pincode(tenant_id, payload.pincode)
         action = action_of(payload)
@@ -258,6 +287,7 @@ class Desk:
             self._check_owner(chat, operator)
             if await _already_said(connection, chat.id, client_id):
                 return
+            _check_recipient(chat.recipient_changed_at)
             _check_version(chat, version)
             now = self._clock.now()
             proven = await proven_writes(connection, chat.case_id)
@@ -312,7 +342,9 @@ class Desk:
         async with short_transaction(self._engine) as connection:
             offer = (
                 await connection.execute(
-                    select(Proposal).where(
+                    select(Proposal, Conversation.recipient_changed_at)
+                    .join(Conversation, Conversation.id == Proposal.conversation_id)
+                    .where(
                         Proposal.tenant_id == tenant_id,
                         Proposal.conversation_id == conversation_id,
                         Proposal.id == proposal_id,
@@ -322,6 +354,7 @@ class Desk:
         if offer is None:
             raise DeskRefused("unknown_offer")
         if offer.agreed_turn is None:
+            _check_recipient(offer.recipient_changed_at)
             raise DeskRefused("not_agreed")
         confirmation = Confirmation(
             tenant_id=tenant_id,
@@ -431,6 +464,11 @@ def _actor(operator: str) -> str:
 def _check_version(chat: Row[Any], version: int) -> None:
     if chat.version != version:
         raise DeskRefused("changed_meanwhile")
+
+
+def _check_recipient(changed_at: datetime | None) -> None:
+    if changed_at is not None:
+        raise DeskRefused(RECIPIENT_CHANGED)
 
 
 def _event_id(client_id: str | None) -> str | None:

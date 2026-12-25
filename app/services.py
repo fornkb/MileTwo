@@ -114,6 +114,7 @@ class Services:
         )
         openings = Openings(
             engine,
+            client,
             keyring,
             clock,
             remind_after=timedelta(minutes=settings.reminder_after_minutes),

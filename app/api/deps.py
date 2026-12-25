@@ -24,6 +24,7 @@ from app.services import Services
 
 logger = logging.getLogger(__name__)
 CSRF_HEADER = "X-CSRF-Token"
+RECIPIENT_CHANGED_TEXT = "The recipient of this parcel changed. Check who this is first."
 
 
 def unavailable(retry_after: float = 5) -> ApiError:

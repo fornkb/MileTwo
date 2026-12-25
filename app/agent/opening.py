@@ -2,6 +2,10 @@
 
 Both ways use the same text and the same checks. The second one is a stored job, so a restart
 can delay an opener but can never send it twice.
+
+The customer may have opted out at the courier, and then only the TMS knows it. So the parcel
+is read before the first word. Nobody waits for an automatic opener, so without that read it
+stays unsent. Somebody who starts a chat does wait, so there the read may fail.
 """
 
 from datetime import datetime, timedelta
@@ -12,6 +16,7 @@ from sqlalchemy import Row, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.agent.records import (
+    chat_expiry,
     final_write,
     insert_chat,
     note,
@@ -35,14 +40,21 @@ from app.jobs.silence import PAUSE_RECHECK, opener_delivered
 from app.jobs.store import finish_job, postpone_job
 from app.language.texts import say
 from app.language.types import Language
-from app.safety.suppression import is_suppressed
-from app.tms.types import NdrRow
+from app.safety.suppression import heed_tms_stop, is_suppressed
+from app.tms.client import TmsClient
+from app.tms.types import Failure, Lane, NdrRow, ShipmentView, TmsReadFailed
+
+_READ_SECONDS = 6.0  # other jobs wait behind this one
+_READ_RETRY = timedelta(minutes=1)
+# Waiting does not help here. The job runner tries less and less often, and reports it.
+_FINAL = frozenset({Failure.UNAUTHORIZED, Failure.REJECTED})
 
 
 class Openings:
     def __init__(
         self,
         engine: AsyncEngine,
+        client: TmsClient,
         keyring: Keyring,
         clock: Clock,
         *,
@@ -50,6 +62,7 @@ class Openings:
         quiet: QuietHours | None = None,
     ) -> None:
         self._engine = engine
+        self._client = client
         self._keyring = keyring
         self._clock = clock
         self._remind_after = remind_after
@@ -57,15 +70,34 @@ class Openings:
 
     # --- Somebody starts the chat
 
+    async def has_chat(self, tenant: TenantContext, awb: str) -> bool:
+        async with short_transaction(self._engine) as connection:
+            found = await connection.scalar(
+                select(
+                    exists().where(
+                        Shipment.tenant_id == tenant.id,
+                        Shipment.awb == awb,
+                        Conversation.shipment_id == Shipment.id,
+                    )
+                )
+            )
+            return bool(found)
+
     async def open_chat(
-        self, tenant: TenantContext, awb: str, rows: list[NdrRow], *, deadline: float
+        self,
+        tenant: TenantContext,
+        awb: str,
+        rows: list[NdrRow],
+        view: ShipmentView | None,
+        *,
+        deadline: float,
     ) -> OpenedChat:
         """The chat for this parcel's failed delivery: the one we have, or a new one."""
         shipment_id = await repeat_lost_races(
             self._clock, deadline, lambda: self._import(tenant, awb, rows)
         )
         return await repeat_lost_races(
-            self._clock, deadline, lambda: self._open(tenant, shipment_id)
+            self._clock, deadline, lambda: self._open(tenant, shipment_id, view)
         )
 
     async def _import(self, tenant: TenantContext, awb: str, rows: list[NdrRow]) -> UUID:
@@ -92,10 +124,14 @@ class Openings:
                 )
             return shipment_id
 
-    async def _open(self, tenant: TenantContext, shipment_id: UUID) -> OpenedChat:
+    async def _open(
+        self, tenant: TenantContext, shipment_id: UUID, view: ShipmentView | None
+    ) -> OpenedChat:
         now = self._clock.now()
         async with short_transaction(self._engine) as connection:
             shipment = await lock_shipment(connection, tenant.id, shipment_id)
+            if view is not None:
+                await heed_tms_stop(connection, self._keyring, now, shipment, view)
             case = (
                 await connection.execute(select(Case).where(Case.id == shipment.active_case_id))
             ).one()
@@ -110,7 +146,12 @@ class Openings:
             ).one_or_none()
             if known is None:
                 return await self._first_message(connection, tenant, case, now, suppressed)
-            if suppressed:
+            await connection.execute(
+                update(Conversation)
+                .where(Conversation.id == known.id)
+                .values(expires_at=chat_expiry(known.source, now))
+            )
+            if suppressed or known.recipient_changed_at is not None:
                 return OpenedChat(known.id, [])
             finished = final_write(await proven_writes(connection, case.id))
             if finished is not None:
@@ -136,33 +177,81 @@ class Openings:
     # --- A delivery just failed
 
     async def send(self, job: Row[Any], leader: LeaseToken) -> None:
-        """The job behind each new case of a tenant that opted in. Everything is read again."""
+        """The job behind each new case of a tenant that opted in. Everything is read again.
+
+        Our own checks come first, so an opener that must not go out costs no call to the TMS.
+        They are repeated after the read, because the world went on during it.
+        """
+        async with short_transaction(self._engine) as connection:
+            await assert_fence(connection, leader)
+            shipment = await lock_shipment(connection, job.tenant_id, job.shipment_id)
+            ready = await self._ready(connection, job, shipment)
+        if ready is None:
+            return
+        view = await self._read(job, leader, ready[0], shipment.awb)
+        if view is None:
+            return
         async with short_transaction(self._engine) as connection:
             await assert_fence(connection, leader)
             now = self._clock.now()
             shipment = await lock_shipment(connection, job.tenant_id, job.shipment_id)
-            tenant = await load_tenant(connection, self._keyring, job.tenant_id)
-            case = (
-                await connection.execute(
-                    select(Case).where(
-                        Case.id == UUID(job.payload["case_id"]), Case.tenant_id == tenant.id
-                    )
-                )
-            ).one()
-            reason = await _why_not(connection, tenant, shipment, case, now)
-            if reason is not None:
-                await finish_job(connection, job, reason, now)
+            if await heed_tms_stop(connection, self._keyring, now, shipment, view):
+                return  # a STOP ends every job of the parcel, this one too
+            ready = await self._ready(connection, job, shipment)
+            if ready is None:
                 return
-            if tenant.mode == "paused":
-                await postpone_job(connection, job, now + PAUSE_RECHECK)
-                return
-            if self._quiet is not None and tenant.source is Source.PILOT:
-                ends = self._quiet.ends_after(now)
-                if ends is not None:
-                    await postpone_job(connection, job, ends)
-                    return
-            await self._first_message(connection, tenant, case, now, suppressed=False)
+            await self._first_message(connection, *ready, now, suppressed=False)
             await finish_job(connection, job, "sent", now)
+
+    async def _ready(
+        self, connection: AsyncConnection, job: Row[Any], shipment: Row[Any]
+    ) -> tuple[TenantContext, Row[Any]] | None:
+        """The tenant and the case, or None when the job has been ended or postponed."""
+        now = self._clock.now()
+        tenant = await load_tenant(connection, self._keyring, job.tenant_id)
+        case = (
+            await connection.execute(
+                select(Case).where(
+                    Case.id == UUID(job.payload["case_id"]), Case.tenant_id == tenant.id
+                )
+            )
+        ).one()
+        reason = await _why_not(connection, tenant, shipment, case, now)
+        if reason is not None:
+            await finish_job(connection, job, reason, now)
+            return None
+        if tenant.mode == "paused":
+            await postpone_job(connection, job, now + PAUSE_RECHECK)
+            return None
+        if self._quiet is not None and tenant.source is Source.PILOT:
+            ends = self._quiet.ends_after(now)
+            if ends is not None:
+                await postpone_job(connection, job, ends)
+                return None
+        return tenant, case
+
+    async def _read(
+        self, job: Row[Any], leader: LeaseToken, tenant: TenantContext, awb: str
+    ) -> ShipmentView | None:
+        """None: not readable now, so the job waits. No transaction is open during the call."""
+        try:
+            return await self._client.shipment(
+                tenant.credential,
+                awb,
+                # Below everybody who waits for an answer: a rush of new failed deliveries may
+                # not use up the calls of people who are writing to us or opening a chat.
+                lane=Lane.RECONCILE,
+                deadline=self._clock.monotonic() + _READ_SECONDS,
+                attempts=1,
+            )
+        except TmsReadFailed as error:
+            if error.failure in _FINAL:
+                raise
+            wait = max(_READ_RETRY, timedelta(seconds=error.retry_after or 0))
+        async with short_transaction(self._engine) as connection:
+            await assert_fence(connection, leader)
+            await postpone_job(connection, job, self._clock.now() + wait)
+        return None
 
     # --- Both
 

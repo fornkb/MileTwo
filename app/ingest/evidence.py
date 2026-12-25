@@ -36,7 +36,7 @@ from app.db.models import (
 )
 from app.ingest.cases import activate_case, case_context
 from app.jobs.store import finish_job, postpone_job
-from app.safety.suppression import identify
+from app.safety.suppression import heed_tms_stop, identify
 from app.tms.client import TmsClient
 from app.tms.types import Action, Customer, Failure, Lane, ShipmentView, TmsReadFailed
 
@@ -85,6 +85,8 @@ class EvidenceCheck:
             now = self._clock.now()
             case = (await connection.execute(select(Case).where(Case.id == case_id))).one()
             shipment = await lock_shipment(connection, tenant.id, case.shipment_id)
+            if view is not None:
+                await heed_tms_stop(connection, self._keyring, now, shipment, view)
             current = (
                 await connection.execute(select(Case).where(Case.id == shipment.active_case_id))
             ).one()

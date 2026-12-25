@@ -25,9 +25,17 @@ from app.crypto import Keyring
 from app.db.engine import repeat_lost_races, short_transaction
 from app.db.models import CLOSED_CONVERSATION_STATES, Case, Conversation, Message, Outbox, Shipment
 from app.outbox.effects import Verdict, compare, receipt
-from app.outbox.enqueue import FINAL_ACTIONS
-from app.outbox.settle import IN_DOUBT, PROVEN_LATE, Ending, OutcomeText, lock_write, settle
-from app.safety.suppression import is_suppressed, record_stop
+from app.outbox.enqueue import FINAL_ACTIONS, RECIPIENT_CHANGED
+from app.outbox.settle import (
+    IN_DOUBT,
+    PROVEN_LATE,
+    Ending,
+    OpenWrite,
+    OutcomeText,
+    lock_write,
+    settle,
+)
+from app.safety.suppression import heed_tms_stop
 from app.tms.client import TmsClient
 from app.tms.types import Action, Lane, ShipmentView, TmsReadFailed
 
@@ -154,8 +162,7 @@ class Rechecks:
                 action=locked.write.action,
                 verdict=finding.value,
             )
-            if view.opted_out and not await is_suppressed(connection, locked.shipment):
-                await record_stop(connection, self._keyring, now, locked.shipment, origin="tms")
+            if await heed_tms_stop(connection, self._keyring, now, locked.shipment, view):
                 locked = await lock_write(connection, doubt.write.id)
             if finding is not Finding.PROVEN:
                 return finding
@@ -170,7 +177,7 @@ class Rechecks:
                 text=self._text,
                 receipt=receipt(Action(locked.write.action), view, "read"),
             )
-            await self._tell_the_chat(connection, doubt, locked.write, now)
+            await self._tell_the_chat(connection, doubt, locked, now)
             return finding
 
     def _compare(self, doubt: _Doubt, write: Row[Any], view: ShipmentView) -> Finding:
@@ -188,16 +195,17 @@ class Rechecks:
         }[verdict]
 
     async def _tell_the_chat(
-        self, connection: AsyncConnection, doubt: _Doubt, write: Row[Any], now: datetime
+        self, connection: AsyncConnection, doubt: _Doubt, locked: OpenWrite, now: datetime
     ) -> None:
         """The chat still stands where the doubt left it, and settle() only moves an open one.
 
         A judge's chat has nobody at the desk, so the automation goes on with it. Everywhere
         else the customer was told that a person looks at it, so that person has to tell them.
         """
+        write, chat = locked.write, locked.conversation
         action = Action(write.action)
         final = action in FINAL_ACTIONS
-        if action is Action.OPT_OUT or write.conversation_id is None:
+        if action is Action.OPT_OUT or chat is None:
             return
         if not final:  # the review had closed it, but the delivery itself is still open
             await connection.execute(
@@ -215,14 +223,16 @@ class Rechecks:
             .values(delivery_state="cancelled")  # it said that nobody knows
         )
         changes: dict[str, Any] = {"state": "NEEDS_HUMAN", "unresolved_reason": PROVEN_LATE}
-        if doubt.tenant.source is Source.EVAL:
+        if chat.recipient_changed_at is not None:  # they have to know this first
+            changes["unresolved_reason"] = RECIPIENT_CHANGED
+        elif doubt.tenant.source is Source.EVAL:
             changes = {"state": "RESOLVED" if final else "COLLECTING", "unresolved_reason": None}
         if final:
             changes |= {"outcome": action.value, "resolved_at": now}
         await connection.execute(
             update(Conversation)
             .where(
-                Conversation.id == write.conversation_id,
+                Conversation.id == chat.id,
                 Conversation.state.not_in(CLOSED_CONVERSATION_STATES),
             )
             .values(**changes, version=Conversation.version + 1, updated_at=now)

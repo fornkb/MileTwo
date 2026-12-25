@@ -184,6 +184,8 @@ async def test_a_crash_in_the_middle_continues_where_it_stopped(
     desk: DeskWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     visitor, _, own = await visitor_with(desk, 5)
+    desk.clock.advance(61)  # the openers used up calls, and a wait for a call is a try as well
+    await desk.app.state.worker.tick()
     hints, seen = desk.services.hints, list[str]()
     real = hints.read_parcel
 

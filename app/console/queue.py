@@ -53,7 +53,13 @@ Tab = Literal["needs_human", "active", "resolved", "all"]
 Owner = Literal["ai", "human", "me"]
 NO_CHAT = "NO_CHAT"  # the state filter for cases without a chat
 
-ESCALATED = ("wants_human", "maybe_opt_out", "change_after_outcome", "done_after_takeover")
+ESCALATED = (
+    "wants_human",
+    "maybe_opt_out",
+    "change_after_outcome",
+    "done_after_takeover",
+    "recipient_changed",
+)
 _FINAL = ("RESOLVED", "CLOSED", "OPTED_OUT")
 # These texts only say that a person will look at it, so the customer is still waiting.
 _NO_ANSWER_YET = (
@@ -89,6 +95,8 @@ REASONS = {
     "new_message": "The customer wrote, and nobody has answered it yet.",
     "wrote_in_old_chat": "The customer wrote in the chat of an earlier failed delivery.",
     "not_done": "A change that a person sent was not made on the TMS.",
+    "recipient_changed": "The recipient of this parcel changed on the TMS."
+    " Check who this is before you go on.",
 }
 _REVIEWS = {
     "conflicting_evidence": "The TMS shows something else than what we sent.",

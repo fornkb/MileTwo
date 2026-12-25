@@ -46,6 +46,10 @@ class ChatExpired(Exception):
     """The demo behind this link is over."""
 
 
+class RecipientChanged(Exception):
+    """No new link before a person has checked who the recipient is."""
+
+
 @dataclass(frozen=True, slots=True)
 class CustomerChat:
     """What a valid link opens."""
@@ -94,16 +98,23 @@ class CustomerChats:
 
         There is one digest per chat, so the link before it stops working in the same moment.
         The version of the chat stays, because a link changes nothing for a running answer.
+        Raises RecipientChanged.
         """
         token = self._keys.new_token()
         async with short_transaction(self._engine) as connection:
             changed = await connection.scalar(
                 update(Conversation)
-                .where(*_own_demo(scope, conversation_id))
+                .where(
+                    *_own_demo(scope, conversation_id), Conversation.recipient_changed_at.is_(None)
+                )
                 .values(chat_token_hash=self._keys.chat_digest(token))
                 .returning(Conversation.id)
             )
-        return token if changed is not None else None
+        if changed is not None:
+            return token
+        if await self.is_own_demo(scope, conversation_id):
+            raise RecipientChanged
+        return None
 
     async def is_own_demo(self, scope: Scope, conversation_id: UUID) -> bool:
         async with short_transaction(self._engine) as connection:

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.clock import Clock
 from app.core.events import record_event
+from app.core.locks import lock_shipment
 from app.core.rules import parse_payload
 from app.core.tenants import Tenants
 from app.crypto import Keyring
@@ -31,15 +32,18 @@ from app.db.models import UNSETTLED_STATES, Outbox, Shipment
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
 from app.outbox.effects import fields_match
+from app.safety.suppression import heed_tms_stop
 from app.tms.client import TmsClient
-from app.tms.limiter import AGING_SECONDS
-from app.tms.types import Action, Lane
+from app.tms.limiter import AGING_SECONDS, UnknownCredential
+from app.tms.types import Action, Lane, TmsReadFailed
 
 logger = logging.getLogger(__name__)
 
 PASS_SECONDS = 20.0
 _TENANTS_AT_ONCE = 3  # the database pool has five connections
 _DRIFT_AFTER = timedelta(minutes=10)
+_DRIFT_SECONDS = 10.0  # customers' writes wait behind this check
+_DRIFT_RETRY = timedelta(hours=1)
 
 
 class Reconciler:
@@ -58,6 +62,8 @@ class Reconciler:
         self._keyring = keyring
         self._clock = clock
         self._dispatcher = dispatcher
+        # Finished writes whose parcel could not be read, with the time of the last try.
+        self._unread: dict[UUID, datetime] = {}
 
     async def run_due(self, leader: LeaseToken, *, limit: int = 20) -> int:
         """Returns how many writes were due. A full batch means there may be more."""
@@ -106,32 +112,33 @@ class Reconciler:
             return rows.all()
 
     async def sample_drift(self, leader: LeaseToken) -> str | None:
-        """Read one finished parcel again. A difference is reported, never repaired."""
-        now = self._clock.now()
-        async with short_transaction(self._engine) as connection:
-            row = (
-                await connection.execute(
-                    select(Outbox, Shipment.awb)
-                    .join(Shipment, Shipment.id == Outbox.shipment_id)
-                    .where(
-                        Outbox.state == "SUCCEEDED",
-                        Outbox.drift_checked_at.is_(None),
-                        Outbox.guard_released_at.is_(None),
-                        Outbox.verified_at <= now - _DRIFT_AFTER,
-                    )
-                    .order_by(Outbox.verified_at.desc())
-                    .limit(1)
-                )
-            ).one_or_none()
+        """Read one finished parcel again. A difference is reported, never repaired.
+
+        "unreadable" means not now. All others have their turn before that one is tried again.
+        """
+        row = await self._next_sample()
         if row is None:
             return None
         tenant = await self._tenants.load(row.tenant_id)
         action = Action(row.action)
         payload = parse_payload(action, self._keyring.open(row.payload, f"outbox.payload:{row.id}"))
-        view = await self._client.shipment(tenant.credential, row.awb, lane=Lane.POLL)
+        try:
+            view = await self._client.shipment(
+                tenant.credential,
+                row.awb,
+                lane=Lane.POLL,
+                deadline=self._clock.monotonic() + _DRIFT_SECONDS,
+                attempts=1,
+            )
+        except (TmsReadFailed, UnknownCredential):
+            self._unread[row.id] = self._clock.now()
+            return "unreadable"
+        self._unread.pop(row.id, None)
         verdict = "same" if fields_match(action, payload, view) else "changed"
         async with short_transaction(self._engine) as connection:
             await assert_fence(connection, leader)
+            shipment = await lock_shipment(connection, row.tenant_id, row.shipment_id)
+            await heed_tms_stop(connection, self._keyring, self._clock.now(), shipment, view)
             await connection.execute(
                 update(Outbox).where(Outbox.id == row.id).values(drift_checked_at=self._clock.now())
             )
@@ -149,6 +156,33 @@ class Reconciler:
                     action=row.action,
                 )
         return verdict
+
+    async def _next_sample(self) -> Any:
+        now = self._clock.now()
+        waiting = (
+            select(Outbox, Shipment.awb)
+            .join(Shipment, Shipment.id == Outbox.shipment_id)
+            .where(
+                Outbox.state == "SUCCEEDED",
+                Outbox.drift_checked_at.is_(None),
+                Outbox.guard_released_at.is_(None),
+                Outbox.verified_at <= now - _DRIFT_AFTER,
+            )
+        )
+        newest = waiting.order_by(Outbox.verified_at.desc()).limit(1)
+        async with short_transaction(self._engine) as connection:
+            row = (
+                await connection.execute(newest.where(Outbox.id.not_in(list(self._unread))))
+            ).one_or_none()
+            if row is not None or not self._unread:
+                return row
+            oldest = min(self._unread, key=self._unread.__getitem__)
+            if now - self._unread[oldest] < _DRIFT_RETRY:
+                return None
+            row = (await connection.execute(waiting.where(Outbox.id == oldest))).one_or_none()
+        if row is None:  # the parcel failed again since, so nobody has to check that write
+            del self._unread[oldest]
+        return row
 
 
 def _lane(created_at: datetime, now: datetime) -> Lane:

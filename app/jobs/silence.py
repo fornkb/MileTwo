@@ -176,6 +176,8 @@ class SilenceJobs:
         reason = None
         if await is_suppressed(connection, shipment):
             reason = "suppressed"
+        elif conversation.recipient_changed_at is not None:
+            reason = "recipient_changed"
         elif conversation.last_inbound_at is not None:
             reason = "answered"
         elif conversation.owner != "AI":

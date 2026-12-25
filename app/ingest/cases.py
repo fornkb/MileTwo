@@ -31,6 +31,7 @@ from app.db.models import (
     Outbox,
     Shipment,
 )
+from app.ingest.recipient import is_another, suspend_chats
 from app.jobs.store import add_job
 from app.logs import log_event
 from app.safety.masking import mask_remark
@@ -354,6 +355,9 @@ async def _refresh(
     """The TMS changed details of an NDR we have, for example its address or phone."""
     shipment = await lock_shipment(connection, tenant.id, old.shipment_id)
     values = _details(keyring, tenant.id, old.id, row)
+    # Read under the lock, because another reader may have stored the same change just now.
+    before = (await connection.execute(select(Case).where(Case.id == old.id))).one()
+    known = keyring.open_json(before.pii, case_context(old.id))
     await connection.execute(update(Case).where(Case.id == old.id).values(**values, updated_at=now))
     if shipment.active_case_id == old.id:
         identity = identify(
@@ -370,6 +374,15 @@ async def _refresh(
                 updated_at=now,
             )
         )
+        # The digest of the phone is stored for every tenant. The identity above is not, because
+        # it says whom a STOP silences, and for that a sandbox phone proves nothing.
+        if is_another(
+            known["customer_id"],
+            row.customer.customer_id,
+            before.phone_subject,
+            values["phone_subject"],
+        ):
+            await suspend_chats(connection, shipment, now)
     await record_event(
         connection,
         "case_updated",

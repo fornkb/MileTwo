@@ -44,6 +44,7 @@ from app.outbox.effects import (
     snapshot,
     why_not_eligible,
 )
+from app.outbox.enqueue import RECIPIENT_CHANGED
 from app.outbox.settle import (
     CUSTOMER_CHANGED,
     IN_DOUBT,
@@ -59,8 +60,11 @@ from app.tms.pincodes import Pincodes
 from app.tms.types import Action, Failure, Lane, ShipmentView, TmsReadFailed, WriteResult
 
 _RECEIPT_MISMATCH = "RECEIPT_MISMATCH"
+TOO_OLD = "too_old"
 NOT_SERVICEABLE = "NOT_SERVICEABLE"  # the TMS uses the same code
 _CORRECTABLE = frozenset({400, 422})
+# The yes counts no more, and no later yes of this customer can bring the same write back.
+_YES_IS_GONE = frozenset({CUSTOMER_CHANGED, RECIPIENT_CHANGED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,7 +284,7 @@ class Dispatcher:
             if settled is not None:
                 return settled
             reason = await self._why_no_repeat(work)
-            if reason == CUSTOMER_CHANGED and self._has_looked_long_enough(work):
+            if reason in _YES_IS_GONE and self._has_looked_long_enough(work):
                 return await self._finish(work, Ending.REVIEW, reason=IN_DOUBT)
             if reason is not None:
                 return _Again()  # keep checking, but do not use up a call slot
@@ -387,6 +391,8 @@ class Dispatcher:
             locked = await self._reopen(connection, work)
             if work.action is not Action.OPT_OUT:
                 reason = await self._why_not(connection, locked, work, now)
+                if reason is None and self._is_too_old(work, locked.write.created_at, now):
+                    reason = TOO_OLD
                 if reason is not None:
                     if work.ever_uncertain:
                         return _Again()
@@ -420,6 +426,13 @@ class Dispatcher:
         work.may_resend = False
         return None
 
+    def _is_too_old(self, work: _Work, created_at: datetime, now: datetime) -> bool:
+        """The host slept or the key was busy, and the yes is from long ago. Better ask again.
+
+        Only when nothing can have happened yet. An unclear write is checked to its end.
+        """
+        return not work.ever_uncertain and now - created_at >= self._timing.max_age
+
     async def _why_no_repeat(self, work: _Work) -> str | None:
         async with short_transaction(self._engine) as connection:
             locked = await self._reopen(connection, work)
@@ -433,6 +446,8 @@ class Dispatcher:
         write, conversation = locked.write, locked.conversation
         if await is_suppressed(connection, locked.shipment):
             return "suppressed"
+        if conversation is not None and conversation.recipient_changed_at is not None:
+            return RECIPIENT_CHANGED
         if conversation is None or conversation.state != "WRITING":
             return "conversation_changed"
         if current_actor(conversation) != write.actor:

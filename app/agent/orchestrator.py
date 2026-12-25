@@ -68,18 +68,27 @@ from app.language.types import Understood, Want
 from app.language.understand import understand
 from app.logs import log_event
 from app.outbox.dispatch import Dispatcher
-from app.outbox.enqueue import Confirmation, Enqueued, Refused, enqueue_confirmed
+from app.outbox.enqueue import (
+    RECIPIENT_CHANGED,
+    Confirmation,
+    Enqueued,
+    Refused,
+    enqueue_confirmed,
+)
 from app.outbox.recheck import Finding, Rechecks
 from app.outbox.settle import Ending, drop_outcome, take_outcome
 from app.tms.client import TmsClient
 from app.tms.limiter import UnknownCredential
 from app.tms.pincodes import Pincodes
-from app.tms.types import Failure, Lane, TmsReadFailed
+from app.tms.types import Failure, Lane, NdrRow, ShipmentView, TmsReadFailed
 
 logger = logging.getLogger(__name__)
 
 START_SECONDS = 25.0  # three tries of a slow read
 RETRY_SOON_SECONDS = 5.0
+# For the second read of a start: at most so long, and so long after the first one is back.
+_OPT_OUT_READ_SECONDS = 3.0
+_OPT_OUT_GRACE_SECONDS = 1.0
 # With less time than this a pass could only read nothing and count as a failed try.
 _WORTH_TRYING_SECONDS = 1.0
 # Kept back from a lookup or a model, so that there is still time to answer.
@@ -87,7 +96,7 @@ _KEEP_SECONDS = 2.0
 _MAX_LOOKS = 6
 _JUDGE_WAITS = timedelta(minutes=30)  # like the worker. Then a person has to look
 _TIME_IS_OVER = frozenset({"date_past", "slot_over", "date_too_far", "sunday"})
-_NOT_OURS_TO_ANSWER = frozenset({"suppressed", "not_owner", "tenant_expired"})
+_NOT_OURS_TO_ANSWER = frozenset({"suppressed", "not_owner", "tenant_expired", RECIPIENT_CHANGED})
 
 
 class KeyRefused(Exception):
@@ -240,9 +249,7 @@ class Orchestrator:
         """Open the chat about this parcel, or show again where it stands."""
         deadline = self._clock.monotonic() + START_SECONDS
         try:
-            rows = await self._client.ndrs_for_awb(
-                tenant.credential, awb, lane=Lane.START, deadline=deadline
-            )
+            rows, view = await self._read_parcel(tenant, awb, deadline)
         except UnknownCredential:
             raise KeyRefused from None  # another request just learned that and removed the key
         except TmsReadFailed as error:
@@ -254,12 +261,59 @@ class Orchestrator:
             raise TmsUnavailable(error.retry_after) from None
         if not rows:
             raise UnknownParcel
-        opened = await self._openings.open_chat(tenant, awb, rows, deadline=deadline)
+        opened = await self._openings.open_chat(tenant, awb, rows, view, deadline=deadline)
         texts = opened.texts
         if opened.outcome is not None:
             told = await take_outcome(self._engine, self._keyring, self._clock, opened.outcome)
             texts = [told] if told else []
         return Started(opened.conversation_id, texts)
+
+    async def _read_parcel(
+        self, tenant: TenantContext, awb: str, deadline: float
+    ) -> tuple[list[NdrRow], ShipmentView | None]:
+        """The failed deliveries, and beside them the parcel itself if it answers in time.
+
+        Only the first read has to succeed, so only its errors count.
+        """
+        second = asyncio.create_task(self._read_for_opt_out(tenant, awb))
+        try:
+            rows = await self._client.ndrs_for_awb(
+                tenant.credential, awb, lane=Lane.START, deadline=deadline
+            )
+            if not rows:
+                return rows, None
+            await asyncio.wait({second}, timeout=_OPT_OUT_GRACE_SECONDS)
+            if second.done():
+                return rows, second.result()
+            log_event(logger, logging.INFO, "opt_out_not_checked", error_type="slow")
+            return rows, None
+        finally:
+            second.cancel()
+            await asyncio.gather(second, return_exceptions=True)
+
+    async def _read_for_opt_out(self, tenant: TenantContext, awb: str) -> ShipmentView | None:
+        """Did the customer opt out at the courier? None: we do not know.
+
+        Without an answer the chat starts all the same, because every booking reads the parcel
+        again. A parcel that has a chat is not read, because a key has only 28 calls a minute
+        and a start is often repeated.
+        """
+        try:
+            if await self._openings.has_chat(tenant, awb):
+                return None
+            return await self._client.shipment(
+                tenant.credential,
+                awb,
+                lane=Lane.POLL,  # it may never take the call that somebody else's start needs
+                deadline=self._clock.monotonic() + _OPT_OUT_READ_SECONDS,
+                attempts=1,
+            )
+        except TmsReadFailed as error:
+            reason = error.failure.value
+        except (UnknownCredential, SQLAlchemyError, OSError, TimeoutError) as error:
+            reason = type(error).__name__
+        log_event(logger, logging.INFO, "opt_out_not_checked", error_type=reason)
+        return None
 
     async def _forget(self, tenant: TenantContext) -> None:
         """Tidying up. If it fails, the caller still has to hear that the key is wrong."""

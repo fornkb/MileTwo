@@ -24,7 +24,7 @@ from app.core.tenants import is_paused
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.models import Case, Conversation, Message, OptOut, Outbox, Shipment
-from app.outbox.enqueue import FINAL_ACTIONS
+from app.outbox.enqueue import FINAL_ACTIONS, RECIPIENT_CHANGED
 from app.safety.suppression import is_suppressed
 from app.tms.types import Action
 
@@ -184,6 +184,7 @@ async def _close_chat(
         return
     final = ending is Ending.SUCCEEDED and action in FINAL_ACTIONS
     taken = current_actor(conversation) != locked.write.actor
+    suspended = conversation.recipient_changed_at is not None  # it may be another person now
     refused = CUSTOMER_CHANGED in (reason, conversation.unresolved_reason)
     # The customer wrote during this write, and nobody has answered that yet.
     unanswered = None if refused else conversation.unresolved_reason
@@ -202,6 +203,10 @@ async def _close_chat(
     if suppressed:
         # The STOP came from another parcel of this customer and did not touch this chat.
         changes = {"state": "OPTED_OUT", "outcome": action.value if final else "opted_out"}
+    elif suspended:
+        changes = {"state": "NEEDS_HUMAN", "unresolved_reason": RECIPIENT_CHANGED}
+        if final:
+            changes |= {"outcome": action.value, "resolved_at": now}
     elif ending is Ending.REVIEW:
         changes = {"state": "NEEDS_HUMAN", "unresolved_reason": reason}
     elif final:
@@ -227,7 +232,7 @@ async def _close_chat(
         .where(Conversation.id == conversation.id)
         .values(**changes, version=Conversation.version + 1, updated_at=now)
     )
-    if suppressed or taken:
+    if suppressed or suspended or taken:
         return
     if refused and ending is Ending.CANCELLED and not paused:
         return  # never sent, and the answer to their "no" is on its way
@@ -265,6 +270,7 @@ async def take_outcome(
             message is None
             or message.delivery_state == "cancelled"
             or locked.conversation is None
+            or locked.conversation.recipient_changed_at is not None
             or await is_suppressed(connection, locked.shipment)
         ):
             return None

@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.agent.desk import MAX_TEXT, DeskRefused, Standing
 from app.agent.policy import RETURN_WISHES
 from app.api.deps import (
+    RECIPIENT_CHANGED_TEXT,
     Changer,
     database_trouble,
     demo_used_up,
@@ -49,6 +50,7 @@ _CONFLICTS = {
     "already_done": "This delivery is already settled.",
     "case_not_active": "This failed delivery is no longer open.",
     "tenant_expired": "This demo has ended.",
+    "recipient_changed": RECIPIENT_CHANGED_TEXT,
 }
 # 422: the request itself cannot be done.
 _INVALID = {
@@ -193,6 +195,18 @@ async def give_back(conversation_id: UUID, body: Move, request: Request, scope: 
     with _answers():
         return _now(
             await services_of(request).desk.give_back(
+                scope.tenant_id, conversation_id, scope.operator, version=body.version
+            )
+        )
+
+
+@router.post("/confirm-recipient")
+async def confirm_recipient(
+    conversation_id: UUID, body: Move, request: Request, scope: Changer
+) -> ChatNow:
+    with _answers():
+        return _now(
+            await services_of(request).desk.confirm_recipient(
                 scope.tenant_id, conversation_id, scope.operator, version=body.version
             )
         )
