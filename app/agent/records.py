@@ -1,5 +1,6 @@
 """Small reads and writes that every part of a chat shares. Callers hold the locks."""
 
+import json
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -123,6 +124,24 @@ async def remember(
 
 def read_message(keyring: Keyring, message: Row[Any]) -> str:
     return keyring.open(message.body, message_context(message.id)).decode()
+
+
+def request_digest(keyring: Keyring, tenant_id: UUID, *parts: str | None) -> str:
+    """What a client id stands for, so that nobody can use the id again for something else."""
+    return keyring.payload_digest(tenant_id, "message_request", json.dumps(parts).encode())
+
+
+def is_same_request(
+    keyring: Keyring, stored: Row[Any], digest: str | None, text: str | None
+) -> bool:
+    """A message from before we stored digests is compared by its text, if we have one."""
+    if stored.request_digest is not None:
+        return bool(stored.request_digest == digest)
+    return text is None or one_line(read_message(keyring, stored)) == one_line(text)
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 async def proven_writes(connection: AsyncConnection, case_id: UUID) -> list[Row[Any]]:

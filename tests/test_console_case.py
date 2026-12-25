@@ -296,10 +296,13 @@ async def test_the_open_offer_and_who_may_confirm_it(desk: Desk) -> None:
     offer = (await colleague.look(case_id))["offer"]
     assert (offer["agreed"], offer["can_confirm"]) == (True, False), "not their chat"
 
-    await desk.say("no")
+    await desk.say("how long does it take?")
     case = await desk.look(case_id)
     assert (case["offer"]["agreed"], case["offer"]["can_confirm"]) == (False, False)
     assert "The customer took the yes back" in [entry["title"] for entry in case["timeline"]]
+
+    await desk.say("no")
+    assert (await desk.look(case_id))["offer"] is None, "a no ends the offer for good"
 
 
 @pytest.mark.parametrize("reason", ["new_message", "not_done", "paused", "done_after_takeover"])

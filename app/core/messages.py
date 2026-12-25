@@ -28,6 +28,9 @@ async def add_message(
     client_event_id: str | None = None,
     classifier_input: str | None = None,
     classifier_skip_reason: str | None = None,
+    request_digest: str | None = None,
+    saw: int | None = None,
+    received_at: datetime | None = None,
 ) -> UUID:
     """`display_text` is what staff lists and logs may show. It holds no personal data.
 
@@ -54,6 +57,9 @@ async def add_message(
             classifier_input=classifier_input,
             classifier_skip_reason=classifier_skip_reason,
             client_event_id=client_event_id,
+            request_digest=request_digest,
+            saw=saw,
+            received_at=received_at,
             outbox_id=outbox_id,
             delivery_state=delivery_state,
             created_at=now,

@@ -218,6 +218,7 @@ class _Message:
             odd_note=odd_note,
             other_days=other_days,
             condition=self._limits_time(slot) or (settled and note is None and self._calls()),
+            reserved=yes and self._has(Kind.BUT),
             foreign=_is_foreign(self._text),
         )
 

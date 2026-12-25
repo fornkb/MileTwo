@@ -138,6 +138,8 @@ STOP skips the queue. It is stored first, then sent to the TMS. The customer get
 
 Queueing, the wait for a call slot, calls, checks and retries share one limit of 15 seconds from the arrival of the message. If the truth is unknown then, the reply is a 503 with `Retry-After`: the time the TMS asked for, or 5 seconds. It never says that the booking failed. A later yes, question or repeat joins the same write. The contest contract does not define this case, so the status code is our assumption.
 
+Since phase 5 the same answer covers a write that may have worked while the TMS refuses to show us the parcel. Each new message reads once more. Proof gives the receipt. If the parcel can be read and does not show the change, or after 30 minutes, a person takes over and the judge gets a 200 that says so.
+
 ### 33. A change of mind takes back a booking that has not left (phase 3)
 
 After a 503 the write may still be waiting, for example because the TMS asked us to slow down. At first every later message joined it, so "nahi" sent the booking that the customer had just refused. Now a no, another time or another wish cancels the write under the same lock that every send needs. If the request may have left already, only the TMS can tell what is true. Then the write is marked: we read it back but never send it again. If it was booked after all, we say so and the desk gets the change. If no read shows it within 30 seconds, a person takes over and the write goes on blocking a second one. Until phase 5 the chat went on at that point and could book again. A read can be behind, so that could have become two bookings (decision 61).
@@ -158,9 +160,11 @@ The TMS would accept a second booking, so we never send one. The customer hears 
 
 The chat needs the key for every later message, so it is stored encrypted for 14 days of access. If the TMS answers 401 at the start, we delete the key unless parcels already depend on it. Our own keys are refused at this door with 401.
 
-### 37. One known gap in STOP (phase 3)
+### 37. An opt-out that only the TMS knows (phase 3, changed in phase 5)
 
-An opt-out that only the TMS knows, for example from a phone call to the courier, is not visible in the NDR list. We learn it when we read the parcel right before a booking. So the first message and an offer may still go out, but no booking. Reading the parcel at every start would close this gap for one more call out of 28 a minute.
+Such an opt-out, for example from a phone call to the courier, is not visible in the NDR list. Until phase 5 we learnt it only right before a booking, so a first message could still go out. Now every read of a parcel records it, whatever the read was for.
+
+An automatic first message reads the parcel first. Nobody waits for that message, so without an answer it stays unsent and tries again. When somebody starts a chat, the parcel is read beside the NDR list, once for each parcel, and the start waits at most one second longer for it. If that read fails the chat starts anyway, because a booking reads the parcel again. That is a choice: a judge should not get an error because a second, optional read was slow. Still open: a reminder does not read the parcel again.
 
 ### 38. An address comes before a time (phase 4)
 
@@ -240,7 +244,7 @@ Visitors need no login, but nobody may see somebody else's demo. Each visitor ge
 
 ### 54. A person needs the customer's yes too (phase 5)
 
-Somebody at the desk cannot type a booking into the TMS. They make an offer in our fixed words, the customer answers it with a plain yes, and only then can the owner of the chat execute exactly that offer. It goes through the same gate, outbox and key as the automation. Any later message that is not a yes ends the agreement. A free message never counts as an offer. This is slower than a direct booking on a phone call, but afterwards nobody has to argue about who agreed to which date.
+Somebody at the desk cannot type a booking into the TMS. They make an offer in our fixed words, the customer answers it with a plain yes, and only then can the owner of the chat execute exactly that offer. It goes through the same gate, outbox and key as the automation. A later no or another wish ends the offer for good, so the person has to make a new one. Words that we cannot read, or a question, only take the yes back. Thanks change nothing. A free message never counts as an offer. This is slower than a direct booking on a phone call, but afterwards nobody has to argue about who agreed to which date.
 
 ### 55. A write that lands after a take-over stays with the person (phase 5)
 
@@ -283,6 +287,32 @@ An audit of phases 1 to 4, supplied by the owner, showed cases that our own test
 - **Promises** (decision 46).
 - **Privacy** (decision 41), and phone numbers with dots, slashes or brackets in the remark of the courier.
 
-The price: a customer who changes their mind after an unclear failure waits for a person instead of booking again at once. The app has no button yet with which that person lifts the lock. They check the parcel on the TMS and act there.
+The price: a customer who changes their mind after an unclear failure waits for a person instead of booking again at once. No button lifts the lock without proof. The person can have the parcel read again (decision 63), or act on the TMS.
 
-Known and not fixed yet: a changed message sent again with the same event ID, a "No" button of an older offer, drift checks that can hold up other background work, the languages of a brand, and opt-outs that only the TMS knows (decision 37).
+What this left open was fixed after a second audit (decision 62).
+
+### 62. A yes belongs to one offer, one message and one recipient (phase 5)
+
+A second outside audit found ways in which an old yes could still book. All were reproduced first. What holds now:
+
+- **One offer.** A no, another day or a "yes, but" ends the offer at once, also one that a person made, and the reason is stored. A no counts from the moment it is stored, so it also holds if we stopped before answering. The buttons yes and no both carry the ID of the offer beside them and mean nothing beside another one. In our own chat page a typed yes counts only if the page also says which message it showed last. A judge sends plain text and nothing else, so there the order of the messages has to be enough.
+- **One message.** A message ID stands for its first content. The same ID with other content gets a 409. A repeat keeps the time and the screen of the first delivery, so "tomorrow" cannot move over midnight. A STOP under a used ID still counts.
+- **One recipient.** If the TMS shows another customer ID or phone for the same failed delivery, the chat stops: the link and the offer end, a change that has not been sent is cancelled, and a person has to check who the recipient is. A new phone does not prove that it is another person. It is only reason enough to ask. A new name alone does not count, because spellings change. A change that may already have been sent is checked but never sent again.
+- **Not for ever.** A change that could not be sent for 30 minutes is not sent any more, also when a call slot becomes free just then. Until now that limit was checked only after a failed try. A judge's chat ends 14 days after its own last start. Other chats of the same key no longer keep it alive.
+- **In a language that the brand serves.** We understand all four languages everywhere. But a typed yes that is clearly in a language outside the brand's list does not book. "Ok", "yes", the buttons and STOP always work.
+
+Not changed on purpose: if a second plain yes on the judge route follows a lost answer, it can confirm the next offer that this yes was shown. Without a message ID nobody can tell a repeat from an answer.
+
+Still open: a newer failed delivery with another recipient closes the old chat only after our evidence check, a few seconds later in normal operation.
+
+### 63. "Verify now" reads and never sends (phase 5)
+
+A change that ends in doubt keeps the parcel locked (decision 61). A person can now have the parcel read once more. The result is compared with the snapshot from before our request, by the same rules as always. If the TMS shows exactly our change, it ends as done, and the person tells the customer, who had heard that somebody is looking into it. Every other result changes nothing, because a read can be behind. Each look is in the history. One write can be read once in ten seconds, because the key has few calls.
+
+There is no button "it did not happen, unlock". It would let one wrong click book twice.
+
+### 64. What the desk sees about offers, open deliveries and visits (phase 5)
+
+- **Every offer with its end.** The case lists all offers in order, what changed from one to the next, why each one ended, and which one was executed after whose yes. For an address it names only the parts that changed.
+- **"Still needs a slot".** A corrected address or a sent payment link books no delivery, but such a parcel looks half done. The queue can show only these. A link that was sent is never called paid.
+- **"Nobody came".** If a customer says so, the case and the queue show it beside the courier's own reason, and the numbers count it. It is a claim. We cannot check it, and it changes no answer. A question such as "nobody came?" is not counted, and neither is a claim that only the AI recognised.

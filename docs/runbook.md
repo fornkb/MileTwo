@@ -110,7 +110,8 @@ All of it needs `DEMO_SESSION_SECRET` and the storage secrets.
 |---|---|
 | `POST /api/demo/session`, `POST /api/staff/session`, `GET /api/session`, `POST /api/session/end` | Everybody, staff with a code |
 | `GET /api/desk/cases`, `/api/desk/cases/{id}`, `/api/desk/changes`, `/api/desk/metrics`, `/api/desk/tests` | Signed in |
-| `POST /api/desk/chats/{id}/take-over`, `/messages`, `/offers`, `/confirm`, `/give-back` | Signed in, own tenant. The body has the `version` that the screen shows. 409 means it changed meanwhile, so load the case again |
+| `POST /api/desk/chats/{id}/take-over`, `/messages`, `/offers`, `/confirm`, `/confirm-recipient`, `/give-back` | Signed in, own tenant. The body has the `version` that the screen shows. 409 means it changed meanwhile, so load the case again. `message_id_reused` means that a `client_id` was used for something else |
+| `POST /api/desk/writes/{id}/verify` | Signed in, own tenant. Reads the parcel once and never sends anything. Once in ten seconds for each write |
 | `GET` and `PATCH /api/desk/settings`, `POST /api/ops/sync`, `GET /api/ops/sync/{job_id}` | Signed in, own tenant |
 | `POST /api/demo/cases`, `/api/demo/chats/{id}/link`, `/api/demo/chats/{id}/skip-wait`, `GET /api/demo/status` | Visitors |
 | `GET /api/chat/{token}`, `POST /api/chat/{token}/messages` | Whoever has the link |
@@ -125,6 +126,8 @@ All of it needs `DEMO_SESSION_SECRET` and the storage secrets.
 | A visitor cannot start a demo (429) | 60 are open, or 12 started within 10 minutes, or 3 from one address if that limit is on. It frees itself |
 | A demo answers `demo_limit` | It has 300 stored messages. STOP still works. Leave it and start a new one |
 | `wrote_in_old_chat` | The delivery failed again, and the customer wrote through the link of the older chat. `earlier` in the case names the older cases, and the message is there |
+| `recipient_changed` | The TMS shows another customer ID or phone. Take the chat over, find out who gets the parcel, then `/confirm-recipient`. Old offers and the old link stay dead |
+| A change ended with `too_old` | It could not be sent for 30 minutes, for example because the host slept. Nothing was booked. Ask the customer again |
 | Stop the automation for a while | `PATCH /api/desk/settings {"mode": "paused"}`. STOP, checks of running writes and people go on. Judge chats never pause |
 | A person left with chats open | Another person cannot take them over. Remove the name from `STAFF_ACCESS` only after the chats were given back |
 | Two people see different data | Compare the cursor of `/api/desk/changes`. A long transaction on the database server delays the feed |

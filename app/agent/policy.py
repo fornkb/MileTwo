@@ -124,9 +124,11 @@ def decide(
     if heard.odd_note:
         return _to_desk(chat, heard, received, "courier_instruction")
     if chat.offer is not None and _agrees(chat.offer.payload, heard, received):
-        if chat.offer.shown_turn <= saw:
-            return Book(chat.offer)
-        return _ask_again(chat)  # two quick messages: this yes was sent before the offer
+        if chat.offer.shown_turn > saw:
+            return _ask_again(chat)  # two quick messages: this yes was sent before the offer
+        if _not_allowed(chat, heard):
+            return _unclear(chat, heard)
+        return Book(chat.offer)
     if chat.offer is not None and _agrees(chat.offer.payload, _without_extras(heard), received):
         return _unclear(chat, heard)  # "yes, tomorrow after 11 pm", "yes, Friday 22 Dec"
     if _pays_online_and_more(chat, heard):
@@ -243,6 +245,25 @@ def says_more(payload: Payload, heard: Understood, received: datetime) -> bool:
     other_wish = heard.want is not None and heard.want not in _SAME_WISH.get(type(payload), ())
     place = heard.address is not None and not isinstance(payload, AddressChange)
     return heard.names_time or heard.note is not None or heard.odd_note or other_wish or place
+
+
+def ends_offer(payload: Payload, heard: Understood, received: datetime) -> bool:
+    """After this message nobody may use the offer any more, whatever the customer says next."""
+    return (
+        contradicts(payload, heard, received)
+        or heard.odd_note
+        or (heard.reserved and heard.unknown)  # "yes, but" and then words we cannot place
+    )
+
+
+def only_refuses(payload: Payload, heard: Understood) -> bool:
+    """A no that asks for nothing else instead. A doubtful STOP is one too."""
+    same_wish = heard.want in _SAME_WISH.get(type(payload), ())
+    instead = (
+        *(heard.names_time, heard.deliver, heard.note, heard.odd_note, heard.address),
+        *(heard.condition, heard.reserved, heard.want is not None and not same_wish),
+    )
+    return heard.maybe_stop or (heard.no and not any(instead))
 
 
 def with_details(chat: Situation, heard: Understood, received: datetime) -> Draft:
@@ -542,9 +563,14 @@ def _unclear(chat: Situation, heard: Understood) -> Reply:
     """Ask once. The second time in a row a person takes it."""
     if chat.unclear_turns >= 1:
         return Reply("handover", State.NEEDS_HUMAN, "unclear")
-    if heard.foreign or (heard.language is not None and heard.language not in chat.languages):
+    if heard.foreign or _not_allowed(chat, heard):
         return replace(_with_lead(chat, "language_choices", "language_choices"), unclear=True)
     return replace(_with_lead(chat, "not_understood", "unclear"), unclear=True)
+
+
+def _not_allowed(chat: Situation, heard: Understood) -> bool:
+    """Clearly written in a language that this brand does not serve. "Ok" and a button are not."""
+    return heard.language is not None and heard.language not in chat.languages
 
 
 def _ask_again(chat: Situation) -> Reply:

@@ -11,9 +11,10 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, exists, func, insert, or_, select, update
+from sqlalchemy import Row, and_, exists, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.agent.buttons import BOUND
 from app.agent.demo_limits import no_model_calls_left
 from app.agent.policy import (
     ADDRESS_QUESTIONS,
@@ -21,17 +22,22 @@ from app.agent.policy import (
     action_of,
     contradicts,
     decide,
+    ends_offer,
+    only_refuses,
     says_more,
 )
 from app.agent.records import (
     final_write,
     insert_chat,
+    is_same_request,
     note,
+    one_line,
     open_draft,
     payload_of,
     proven_writes,
     read_message,
     remember,
+    request_digest,
     seal_draft,
     speak,
 )
@@ -41,6 +47,7 @@ from app.agent.steps import (
     Book,
     Draft,
     NewOffer,
+    PendingOffer,
     Reply,
     Situation,
     known_details,
@@ -90,10 +97,25 @@ logger = logging.getLogger(__name__)
 _CONFIRMING = "confirming"
 _NEW_MESSAGE = "new_message"
 _IN_OLD_CHAT = "wrote_in_old_chat"
+_CLEAR = "clear"
 
 
 class UnknownConversation(Exception):
     """No chat with this id for this kind of traffic, or it has expired, or its tenant has."""
+
+
+class MessageIdReused(Exception):
+    """This client id already belongs to a message with another meaning."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Sent:
+    """What a client id stands for, so that a repeat of it can only mean the same again."""
+
+    client_id: str
+    digest: str
+    saw: int
+    received: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +144,7 @@ class View:
     write: UUID | None
     writing: Payload | None  # what that write changes
     outcome: UUID | None
+    write_offer: UUID | None = None  # the offer that the customer confirmed with that write
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,8 +171,9 @@ class News:
 type Reads = Callable[[View], Understood]
 """What the customer's words mean beside the chat they were written in."""
 
-type Hears = Callable[[Payload, str | None], Understood]
-"""What the customer's words mean beside this open write. Second: our last question."""
+type Hears = Callable[[Payload, str | None, UUID | None], Understood]
+"""What the customer's words mean beside this open write. Then: our last question, and the
+offer behind the write."""
 
 
 class ChatStore:
@@ -185,6 +209,8 @@ class ChatStore:
         hears: Hears | None = None,
         reads: Reads | None = None,
         seen: int | None = None,
+        button: str | None = None,
+        offer_id: UUID | None = None,
     ) -> Turn:
         """Store the message and give it its number. From here on it cannot get lost.
 
@@ -193,6 +219,10 @@ class ChatStore:
         could send that write again before we get to the answer.
         `seen` is the number of the last message on the customer's screen, if the page says so.
         A yes cannot mean an offer that arrived while they were typing.
+        `offer_id` is the offer beside a yes or no button. It proves that they saw that offer.
+
+        A client id that comes again keeps what it was first stored with: what the customer had
+        seen, and when. Otherwise "tomorrow" could move, or a yes could reach a newer offer.
         """
 
         async def once() -> Turn:
@@ -204,21 +234,42 @@ class ChatStore:
                 if ended or tenant.expired(now):
                     raise UnknownConversation
                 earlier = await _same_event(connection, conversation_id, client_event_id)
+                digest = self._digest(chat, text, button, offer_id)
+                if earlier is not None and not is_same_request(
+                    self._keyring, earlier, digest, text
+                ):
+                    raise MessageIdReused
+                before = chat.turns if earlier is None else chat.turns - 1
+                if earlier is not None and earlier.saw is not None:
+                    saw = earlier.saw
+                elif button in BOUND:
+                    saw = before
+                else:
+                    saw = await _last_turn_seen(connection, chat.id, before - ahead, seen)
+                since = received
+                if earlier is not None and earlier.received_at is not None:
+                    since = earlier.received_at
+                # A yes or no beside an offer that is no longer open means nothing.
+                stale = button in BOUND and not await _is_open(connection, chat.id, offer_id)
+                meant = Understood(empty=True) if stale else heard
                 outbound = None
                 if earlier is None:
                     if hears is not None and chat.state == State.WRITING:
                         await self._hear_during_write(connection, tenant, chat, hears, received)
+                    sent = (
+                        _Sent(client_event_id, digest, saw, received) if client_event_id else None
+                    )
                     outbound = await self._store_inbound(
-                        connection, tenant, shipment, chat, text, heard, client_event_id, now, by
+                        connection, tenant, shipment, chat, text, heard, sent, now, by
                     )
                     chat = await lock_conversation(connection, chat.tenant_id, chat.id)
-                number = chat.turns
-                saw = await _last_turn_seen(connection, chat.id, number - 1 - ahead, seen)
                 suppressed = await is_suppressed(connection, shipment)
                 suspended = chat.recipient_changed_at is not None
                 nobody_answers = chat.owner != "AI" or tenant.mode == "paused" or suspended
-                asks = not _only_polite(heard)
-                if earlier is None and not suppressed and nobody_answers:
+                asks = not _only_polite(meant)
+                if earlier is not None or suppressed:
+                    pass  # heard already, or never to be answered again
+                elif nobody_answers:
                     if shipment.active_case_id != chat.case_id:
                         if asks:
                             await self._leave_to_the_newer_chat(connection, shipment, chat, now)
@@ -227,22 +278,26 @@ class ChatStore:
                             await self._leave_to_the_desk(connection, chat, now, RECIPIENT_CHANGED)
                     elif chat.owner != "AI":
                         await self._hear_for_the_owner(
-                            connection, shipment, chat, heard, reads, saw, received, now, by
+                            connection, shipment, chat, meant, reads, saw, received, now, by
                         )
                     elif asks and chat.state != State.WRITING:
                         await self._leave_to_the_desk(connection, chat, now, PAUSED_REASON)
+                elif chat.state == State.AWAITING_CONFIRMATION and reads is not None:
+                    await self._hear_beside_our_offer(
+                        connection, shipment, chat, reads, received, now, by
+                    )
                 return Turn(
                     tenant_id=chat.tenant_id,
                     shipment_id=shipment.id,
                     conversation_id=chat.id,
-                    number=number,
+                    number=chat.turns,
                     saw=saw,
-                    received=received,
+                    received=since,
                     deadline=deadline,
                     source=tenant.source,
                     silent=suppressed or nobody_answers,
                     asks=asks,
-                    repeats=earlier,
+                    repeats=None if earlier is None else earlier.turn,
                     outbound=outbound,
                 )
 
@@ -273,14 +328,24 @@ class ChatStore:
                     write=write.id if write is not None else None,
                     writing=payload_of(self._keyring, write),
                     outcome=finished.id if finished is not None else None,
+                    write_offer=write.proposal_id if write is not None else None,
                 )
 
         return await repeat_lost_races(self._clock, turn.deadline, once)
 
     async def apply(
-        self, turn: Turn, seen: Situation, step: Reply | NewOffer, *, via: str = "rules"
+        self,
+        turn: Turn,
+        seen: Situation,
+        step: Reply | NewOffer,
+        *,
+        via: str = "rules",
+        heard: Understood | None = None,
     ) -> str | None:
-        """Say it, if the chat is still as we saw it. None means: look again."""
+        """Say it, if the chat is still as we saw it. None means: look again.
+
+        `heard` is the message that this answers. It tells why an open offer ends.
+        """
         try:
             said = words_for(step, seen, self._ops_contact)
         except PromiseBlocked as error:
@@ -300,7 +365,7 @@ class ChatStore:
                 if isinstance(step, NewOffer):
                     await self._show_offer(connection, locked[1], seen, step, said, now, via)
                 else:
-                    await self._reply(connection, locked[1], seen, step, said, now, via)
+                    await self._reply(connection, locked[1], seen, step, said, now, via, heard)
                 return said.text
 
         return await repeat_lost_races(self._clock, turn.deadline, once)
@@ -393,14 +458,17 @@ class ChatStore:
             )
             return state == State.OPTED_OUT or await is_suppressed(connection, shipment)
 
-    async def said_in(self, turn: Turn, number: int) -> tuple[list[str], Payload | None]:
+    async def said_in(
+        self, turn: Turn, number: int
+    ) -> tuple[list[str], Payload | None, UUID | None]:
         """What we answered in that turn, for a delivery that is proven to be a repeat.
 
-        The payload is that of a finished write, if its result is all we said.
+        The payload is that of a finished write, if its result is all we said. Last: the offer
+        behind that write.
         """
         async with short_transaction(self._engine) as connection:
             if await self._may_speak(connection, turn) is None:
-                return [], None
+                return [], None, None
             rows = await connection.execute(
                 select(Message)
                 .where(
@@ -412,11 +480,12 @@ class ChatStore:
                 .order_by(Message.seq)
             )
             said = list(rows)
-            result_of = None
+            result_of, offer_id = None, None
             if said and all(row.kind == "outcome" for row in said):
                 query = select(Outbox).where(Outbox.id == said[-1].outbox_id)
-                result_of = payload_of(self._keyring, (await connection.execute(query)).one())
-            return [read_message(self._keyring, row) for row in said], result_of
+                write = (await connection.execute(query)).one()
+                result_of, offer_id = payload_of(self._keyring, write), write.proposal_id
+            return [read_message(self._keyring, row) for row in said], result_of, offer_id
 
     async def keep_draft(self, turn: Turn, seen: Situation, draft: Draft) -> None:
         """New details that came while a write is open. They are asked about after it."""
@@ -538,18 +607,29 @@ class ChatStore:
         client_event_id: str | None,
         deadline: float,
         by: str = "rules",
+        button: str | None = None,
     ) -> StopTaken:
-        """Suppress, cancel and queue the opt-out in one transaction. Safe to repeat."""
+        """Suppress, cancel and queue the opt-out in one transaction. Safe to repeat.
+
+        A STOP under the id of another message still counts. It is then stored without that id.
+        """
 
         async def once() -> StopTaken:
             now = self._clock.now()
             async with short_transaction(self._engine) as connection:
                 shipment, chat = await self._lock(connection, conversation_id, source)
                 earlier = await _same_event(connection, conversation_id, client_event_id)
-                if earlier is None:
+                digest = self._digest(chat, text, button, None)
+                other = earlier is not None and not is_same_request(
+                    self._keyring, earlier, digest, text
+                )
+                if earlier is None or (other and chat.state != State.OPTED_OUT):
                     tenant = await load_tenant(connection, self._keyring, chat.tenant_id)
+                    sent = None
+                    if client_event_id is not None and not other:
+                        sent = _Sent(client_event_id, digest, chat.turns, now)
                     await self._store_inbound(
-                        connection, tenant, shipment, chat, text, heard, client_event_id, now, by
+                        connection, tenant, shipment, chat, text, heard, sent, now, by
                     )
                 stopped = await record_stop(
                     connection,
@@ -630,6 +710,11 @@ class ChatStore:
         shipment = await lock_shipment(connection, found.tenant_id, found.shipment_id)
         return shipment, await lock_conversation(connection, found.tenant_id, conversation_id)
 
+    def _digest(self, chat: Row[Any], text: str, button: str | None, offer_id: UUID | None) -> str:
+        kind, words = ("text", one_line(text)) if button is None else ("button", button)
+        beside = None if offer_id is None else str(offer_id)
+        return request_digest(self._keyring, chat.tenant_id, kind, words, beside)
+
     async def _may_speak(
         self, connection: AsyncConnection, turn: Turn
     ) -> tuple[Row[Any], Row[Any]] | None:
@@ -664,7 +749,8 @@ class ChatStore:
         """A person owns this chat, so nothing is answered here. Note what it means for them.
 
         Only a clear yes to their open offer lets that person execute it, by the same rules
-        that the automation follows. Any other wish afterwards takes the yes back.
+        that the automation follows. A no or another wish ends the offer for good, agreed or not.
+        The person has to make a new one. Words that we do not understand only end the yes.
         """
         if chat.state in (State.RESOLVED, State.CLOSED):
             if not _only_polite(heard):
@@ -687,14 +773,79 @@ class ChatStore:
         step = decide(situation, meant, saw=saw, received=received, now=now)
         if isinstance(step, Book):
             # After "or would Friday be better?" a typed yes can mean either. A button cannot.
-            doubtful = by == "rules" and await _said_since(connection, offer.id)
+            doubtful = by == "rules" and await _doubt_since(connection, offer.id, chat.turns)
             if offer.agreed_turn is not None or doubtful:
                 return
             await _set_agreement(connection, offer.id, chat.turns)
             await note(connection, "offer_agreed", chat, now, actor="customer", via=by)
-        elif offer.agreed_turn is not None and not _only_polite(meant):
+        elif _only_polite(meant):
+            return
+        elif ends_offer(offer.payload, meant, received):
+            if offer.agreed_turn is not None:
+                await _set_agreement(connection, offer.id, None)
+            why = Ended.DECLINED if only_refuses(offer.payload, meant) else Ended.CHANGED
+            await self._end_offer(connection, chat, offer, now, why, by)
+            await remember(
+                connection,
+                chat,
+                now,
+                state=State.NEEDS_HUMAN,
+                unresolved_reason=_NEW_MESSAGE,
+                last_question=None,  # so a bare yes answers nothing
+            )
+        elif offer.agreed_turn is not None and not meant.plain_yes:
             await _set_agreement(connection, offer.id, None)
             await note(connection, "agreement_ended", chat, now, actor="customer", via=by)
+
+    async def _hear_beside_our_offer(
+        self,
+        connection: AsyncConnection,
+        shipment: Row[Any],
+        chat: Row[Any],
+        reads: Reads,
+        received: datetime,
+        now: datetime,
+        by: str,
+    ) -> None:
+        """A no to our own offer counts from here on, even if we never get to answer it.
+
+        The answer ends or repeats the offer and clears this mark. If the process ended before
+        that, the mark is still there when the next message comes. The offer is over then, so a
+        yes leads to a new offer and not to a booking.
+        """
+        proven = await proven_writes(connection, chat.case_id)
+        situation = await read_situation(connection, self._keyring, shipment, chat, proven)
+        offer = situation.offer
+        if offer is None:
+            return
+        meant = reads(View(situation, None, None, None))
+        if meant.unknown or ends_offer(offer.payload, meant, received):
+            await _mark(connection, chat, CUSTOMER_CHANGED)
+        elif chat.unresolved_reason == CUSTOMER_CHANGED:
+            await self._end_offer(connection, chat, offer, now, Ended.CHANGED, by)
+            await remember(connection, chat, now, state=State.COLLECTING)
+
+    async def _end_offer(
+        self,
+        connection: AsyncConnection,
+        chat: Row[Any],
+        offer: PendingOffer,
+        now: datetime,
+        why: Ended,
+        by: str,
+    ) -> None:
+        await withdraw_offer(connection, now, chat.id, why)
+        action = action_of(offer.payload).value
+        await note(
+            connection,
+            "offer_declined",
+            chat,
+            now,
+            actor="customer",
+            code=why.value,
+            action=action,
+            via=by,
+        )
 
     async def _leave_to_the_desk(
         self, connection: AsyncConnection, chat: Row[Any], now: datetime, reason: str
@@ -763,7 +914,7 @@ class ChatStore:
             payload = payload_of(self._keyring, write)
             if payload is None:
                 continue
-            heard = hears(payload, chat.last_question)
+            heard = hears(payload, chat.last_question, write.proposal_id)
             if contradicts(payload, heard, received):
                 await _mark(connection, chat, CUSTOMER_CHANGED)
             elif says_more(payload, heard, received) or heard.unknown or heard.off_topic:
@@ -780,7 +931,7 @@ class ChatStore:
         chat: Row[Any],
         text: str,
         heard: Understood,
-        client_event_id: str | None,
+        sent: _Sent | None,
         now: datetime,
         by: str,
     ) -> str | None:
@@ -813,7 +964,10 @@ class ChatStore:
             text=text,
             display_text=safe_display(text),
             delivery_state="received",
-            client_event_id=client_event_id,
+            client_event_id=sent.client_id if sent is not None else None,
+            request_digest=sent.digest if sent is not None else None,
+            saw=sent.saw if sent is not None else None,
+            received_at=sent.received if sent is not None else None,
             now=now,
             classifier_input=projection.text,
             classifier_skip_reason=None if projection.text is not None else projection.reason,
@@ -852,7 +1006,7 @@ class ChatStore:
     ) -> Projection:
         """What a model would see. Decided here, once, and stored beside the message."""
         if by != "rules" or heard.stop or not heard.unknown:
-            return Projection(None, "clear")
+            return Projection(None, _CLEAR)
         if not self._ai_enabled or not tenant.ai_enabled:
             return Projection(None, "ai_off")
         if tenant.mode == "paused":
@@ -927,13 +1081,13 @@ class ChatStore:
         said: Said,
         now: datetime,
         via: str,
+        heard: Understood | None,
     ) -> None:
         check_move(State(chat.state), step.state)
         kind = "handover" if step.template == "handover" else "reply"
         await speak(connection, self._keyring, chat, kind, step.template, said, now)
         if step.state is not State.AWAITING_CONFIRMATION:
-            why = Ended.HANDED_OVER if step.state is State.NEEDS_HUMAN else Ended.DECLINED
-            await withdraw_offer(connection, now, chat.id, why)
+            await withdraw_offer(connection, now, chat.id, _why_over(seen, step, heard))
         draft = step.draft or known_details(seen)
         await remember(
             connection,
@@ -965,6 +1119,16 @@ def _only_polite(heard: Understood) -> bool:
     return heard.empty or heard == Understood(thanks=True, language=heard.language)
 
 
+def _why_over(seen: Situation, step: Reply, heard: Understood | None) -> Ended:
+    """Why this answer ends the offer that was open."""
+    if step.state is State.NEEDS_HUMAN:
+        refused = heard is not None and (heard.no or heard.maybe_stop)
+        return Ended.DECLINED if refused else Ended.HANDED_OVER
+    if heard is None or seen.offer is None or not only_refuses(seen.offer.payload, heard):
+        return Ended.CHANGED
+    return Ended.DECLINED
+
+
 async def _mark(connection: AsyncConnection, chat: Row[Any], reason: str) -> None:
     """For the moment when the running write settles. Nothing outweighs a change of mind."""
     if chat.unresolved_reason is None or reason == CUSTOMER_CHANGED:
@@ -981,8 +1145,12 @@ async def _set_agreement(connection: AsyncConnection, proposal_id: UUID, turn: i
     )
 
 
-async def _said_since(connection: AsyncConnection, proposal_id: UUID) -> bool:
-    """Did we say anything after the message that shows this offer?"""
+async def _doubt_since(connection: AsyncConnection, proposal_id: UUID, turn: int) -> bool:
+    """Can a typed yes in this turn mean something else than this offer?
+
+    It can if we said anything after the message that shows the offer, or if the customer wrote
+    something before this turn that the rules could not place.
+    """
     shown = (
         select(Message.conversation_id, Message.seq)
         .join(Proposal, Proposal.shown_message_id == Message.id)
@@ -995,8 +1163,17 @@ async def _said_since(connection: AsyncConnection, proposal_id: UUID) -> bool:
                 exists().where(
                     Message.conversation_id == shown.c.conversation_id,
                     Message.seq > shown.c.seq,
-                    Message.sender != "customer",
-                    Message.delivery_state == "delivered",
+                    or_(
+                        and_(
+                            Message.sender != "customer",
+                            Message.delivery_state == "delivered",
+                        ),
+                        and_(
+                            Message.sender == "customer",
+                            Message.turn < turn,
+                            Message.classifier_skip_reason.is_distinct_from(_CLEAR),
+                        ),
+                    ),
                 )
             )
         )
@@ -1039,14 +1216,28 @@ async def _write_with_news(connection: AsyncConnection, conversation_id: UUID) -
     ).one_or_none()
 
 
+async def _is_open(
+    connection: AsyncConnection, conversation_id: UUID, offer_id: UUID | None
+) -> bool:
+    """Does this offer still wait for an answer, or its write for a result?"""
+    if offer_id is None:
+        return False
+    writing = exists().where(Outbox.proposal_id == Proposal.id, Outbox.state.in_(UNSETTLED_STATES))
+    query = select(Proposal.id).where(
+        Proposal.id == offer_id,
+        Proposal.conversation_id == conversation_id,
+        or_(Proposal.status == "PENDING", writing),
+    )
+    return await connection.scalar(query) is not None
+
+
 async def _same_event(
     connection: AsyncConnection, conversation_id: UUID, client_event_id: str | None
-) -> int | None:
+) -> Row[Any] | None:
     if client_event_id is None:
         return None
-    return await connection.scalar(
-        select(Message.turn).where(
-            Message.conversation_id == conversation_id,
-            Message.client_event_id == client_event_id,
-        )
+    query = select(Message).where(
+        Message.conversation_id == conversation_id,
+        Message.client_event_id == client_event_id,
     )
+    return (await connection.execute(query)).one_or_none()

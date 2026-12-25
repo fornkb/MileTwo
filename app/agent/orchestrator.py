@@ -28,7 +28,7 @@ from uuid import UUID
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.agent.buttons import BUTTONS
+from app.agent.buttons import BOUND, BUTTONS
 from app.agent.gate import STALE, still_the_same_chat
 from app.agent.guess import from_model, worth_asking
 from app.agent.opening import Openings
@@ -135,22 +135,36 @@ class _Words:
 
     text: str = field(repr=False)
     pressed: Understood | None = None  # a button has a fixed meaning
-    offer_id: UUID | None = None  # the offer beside that button
+    button: str | None = None
+    offer_id: UUID | None = None  # the offer beside a yes or no button
+    counts: bool = False  # that offer, or its write, was still open when we looked
     guess: Understood | None = None  # a model's reading, asked for at most once
     asked: bool = False
 
     def read(self, view: View) -> Understood:
-        if self.pressed is not None:
-            offer = view.chat.offer
-            stale = self.offer_id is not None and (offer is None or offer.id != self.offer_id)
-            return Understood(empty=True) if self.pressed.yes and stale else self.pressed
         chat = view.chat
+        if self.pressed is not None:
+            return self._press(chat.offer.id if chat.offer is not None else view.write_offer)
         payload = chat.offer.payload if chat.offer is not None else view.writing
         return self._hear(asked_for(chat), payload)
 
-    def beside(self, writing: Payload, question: str | None) -> Understood:
+    def beside(self, writing: Payload, question: str | None, offer_id: UUID | None) -> Understood:
         """What they mean while this write is still open. Asked while they are stored."""
-        return self.pressed or self._hear(asked_by(question), writing)
+        if self.pressed is not None:
+            return self._press(offer_id)
+        return self._hear(asked_by(question), writing)
+
+    def _press(self, on_screen: UUID | None) -> Understood:
+        """A yes or no counts only for its own offer. `on_screen` is the open one.
+
+        A no to a write stays a no after that write has ended, so that a person hears of it.
+        """
+        assert self.pressed is not None  # noqa: S101 - checked by the callers
+        if self.button not in BOUND:
+            return self.pressed
+        if on_screen is not None or self.button == "yes":
+            self.counts = on_screen is not None and self.offer_id == on_screen
+        return self.pressed if self.counts else Understood(empty=True)
 
     def _hear(self, asked: Asked | None, payload: Payload | None) -> Understood:
         found = find_address(self.text, asked=asked)
@@ -330,6 +344,7 @@ class Orchestrator:
         text: str,
         *,
         source: str,
+        button: str | None = None,
         client_event_id: str | None = None,
         seen: int | None = None,
     ) -> list[str]:
@@ -337,9 +352,11 @@ class Orchestrator:
 
         `client_event_id` marks a delivery that may be a repeat. Without it, the same text
         again is a new message, because customers do say yes twice.
+        With another message behind it, it raises MessageIdReused.
         `seen` is the number of the last message on their screen, for pages that know it.
+        `button` is the name of a button whose label goes the way of a typed text.
         """
-        words = _Words(text)
+        words = _Words(text, button=button)
         return await self._take(
             conversation_id, words, understand(text), source, client_event_id, seen, by="rules"
         )
@@ -354,9 +371,10 @@ class Orchestrator:
         client_event_id: str | None = None,
         seen: int | None = None,
     ) -> list[str]:
-        """A tap goes the same way as a message. `offer_id` is the offer beside a yes button."""
+        """A tap goes the same way as a message. `offer_id` is the offer beside a yes or no."""
         chosen = BUTTONS[button]
-        words = _Words(chosen.label, pressed=chosen.means, offer_id=offer_id)
+        offer_id = offer_id if button in BOUND else None
+        words = _Words(chosen.label, pressed=chosen.means, button=button, offer_id=offer_id)
         return await self._take(
             conversation_id, words, chosen.means, source, client_event_id, seen, by="buttons"
         )
@@ -376,7 +394,7 @@ class Orchestrator:
         deadline = self._clock.monotonic() + self._budget
         if heard.stop:
             return await self._stop(
-                conversation_id, words.text, heard, source, client_event_id, deadline, by
+                conversation_id, words, heard, source, client_event_id, deadline, by
             )
         async with self._queue.place(conversation_id, self._budget) as ahead:
             turn = await self._store.accept(
@@ -392,6 +410,8 @@ class Orchestrator:
                 hears=words.beside,
                 reads=words.read,
                 seen=seen,
+                button=words.button,
+                offer_id=words.offer_id,
             )
             if turn.silent:
                 return []
@@ -404,7 +424,7 @@ class Orchestrator:
     async def _stop(
         self,
         conversation_id: UUID,
-        text: str,
+        words: _Words,
         heard: Understood,
         source: str,
         client_event_id: str | None,
@@ -415,11 +435,12 @@ class Orchestrator:
         taken = await self._store.take_stop(
             conversation_id,
             source,
-            text,
+            words.text,
             heard,
             client_event_id=client_event_id,
             deadline=deadline,
             by=by,
+            button=words.button,
         )
         if taken.opt_out_id is not None and self._time_left(deadline) > 0:
             try:
@@ -478,7 +499,7 @@ class Orchestrator:
         if worth_asking(chat, heard, step):
             guess = await self._ask_model(turn, chat, words, heard)
             if guess is not None:
-                via = "ai"
+                via, heard = "ai", guess
                 step = decide(chat, guess, saw=turn.saw, received=turn.received, now=now)
         if isinstance(step, CheckPincode):
             step = await self._check_pincode(turn, chat, step)
@@ -489,7 +510,7 @@ class Orchestrator:
         if isinstance(step, Book):
             booked = await self._book(turn, view, step)
             return None if booked is None else told + booked
-        text = await self._store.apply(turn, chat, step, via=via)
+        text = await self._store.apply(turn, chat, step, via=via, heard=heard)
         return None if text is None else [*told, text]
 
     async def _ask_model(
@@ -632,12 +653,15 @@ class Orchestrator:
         assert turn.repeats is not None  # noqa: S101 - checked by the caller
         if turn.repeats != turn.number:
             return []
-        said, result_of = await self._store.said_in(turn, turn.repeats)
+        said, result_of, offer_id = await self._store.said_in(turn, turn.repeats)
         view = await self._store.look(turn) if result_of is not None else None
         if result_of is None or view is None:
             return said or await self._answer(turn, words)
         # Only a result was told. Something may have failed before the rest of the answer.
-        if says_more(result_of, words.read(view), turn.received):
+        heard = words.read(view)
+        if words.button in BOUND:
+            heard = words.beside(result_of, None, offer_id)
+        if says_more(result_of, heard, turn.received):
             return await self._answer(turn, words, said)
         return said + await self._next_question(turn, result_of, _Told(said))
 

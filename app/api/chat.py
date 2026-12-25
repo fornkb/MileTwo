@@ -17,8 +17,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
+from app.agent.buttons import BOUND
 from app.agent.orchestrator import NotSettled, TmsUnavailable
-from app.agent.store import UnknownConversation
+from app.agent.store import MessageIdReused, UnknownConversation
 from app.api.deps import (
     database_trouble,
     demo_used_up,
@@ -67,7 +68,7 @@ class Chat(BaseModel):
     closed: bool  # nothing is open any more. A new message is still read
     opted_out: bool  # nothing will ever be sent again
     answered_by: Literal["assistant", "person"]
-    offer_id: UUID | None  # set while an offer waits for a yes. Send it with that yes
+    offer_id: UUID | None  # set while an offer waits for a yes. Send it with that yes or no
     quick_replies: list[QuickReplyOut]
 
 
@@ -84,7 +85,9 @@ class Say(BaseModel):
     ) = None
     button: Annotated[str, StringConstraints(max_length=40)] | None = None
     offer_id: UUID | None = None
-    after: After | None = None  # the `last_seq` that the page has. It proves what they saw
+    # The `last_seq` that the page has. It proves what they saw, so without it a typed yes
+    # agrees to nothing. The offer is shown again instead.
+    after: After | None = None
 
     @field_validator("button")
     @classmethod
@@ -97,8 +100,8 @@ class Say(BaseModel):
     def _one_meaning(self) -> Self:
         if (self.text is None) == (self.button is None):
             raise ValueError("either a text or a button")
-        if self.button == "yes" and self.offer_id is None:
-            raise ValueError("a yes button belongs to an offer")
+        if self.button in BOUND and self.offer_id is None:
+            raise ValueError("a yes or no button belongs to an offer")
         return self
 
 
@@ -146,7 +149,12 @@ async def _tell(request: Request, chat: CustomerChat, body: Say) -> list[str]:
             seen=body.after,
         )
     return await agent.receive(
-        chat.id, _words(chat, body), source=source, client_event_id=body.client_id, seen=body.after
+        chat.id,
+        _words(chat, body),
+        source=source,
+        button=body.button,
+        client_event_id=body.client_id,
+        seen=body.after or 0,
     )
 
 
@@ -204,6 +212,12 @@ def _not_known_yet() -> Iterator[None]:
         yield
     except UnknownConversation:  # the demo ended while this message was on its way
         raise ApiError(410, "chat_expired", "This chat has ended.") from None
+    except MessageIdReused:
+        raise ApiError(
+            409,
+            "message_id_reused",
+            "This client_id already belongs to another message. Use a new one.",
+        ) from None
     except (NotSettled, TmsUnavailable) as wait:
         raise ApiError(
             503,

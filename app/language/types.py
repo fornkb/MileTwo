@@ -81,6 +81,8 @@ class Understood:
     other_days: tuple[DayWords, ...] = ()
     # Beside a time or a wish: "after 11 pm", "but call me". No offer of ours can hold this.
     condition: bool = False
+    # "Yes, but ...". Only tells a reservation from words that we merely do not know.
+    reserved: bool = False
     address: AddressParts | None = field(default=None, repr=False)  # see address.py
     # Set only from a model's answer. A model can never agree to an offer or record a STOP.
     guessed: bool = False

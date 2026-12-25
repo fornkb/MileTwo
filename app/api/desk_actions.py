@@ -40,6 +40,7 @@ _CONFLICTS = {
     "already_taken": "Somebody else has taken this chat over.",
     "changed_meanwhile": "The chat changed. Please look at it again.",
     "state_changed": "The chat changed. Please look at it again.",
+    "message_id_reused": "This client_id already belongs to another message. Use a new one.",
     "not_pending": "This offer is no longer open.",
     "not_owner": "Take the chat over first.",
     "not_agreed": "The customer has not said yes to this offer.",

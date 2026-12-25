@@ -12,6 +12,9 @@ class Button:
     means: Understood
 
 
+BOUND = frozenset({"yes", "no"})
+"""These answer the one offer they stood beside. Beside any other offer they mean nothing."""
+
 BUTTONS: dict[str, Button] = {
     "yes": Button("Yes", Understood(yes=True)),
     "no": Button("No", Understood(no=True)),

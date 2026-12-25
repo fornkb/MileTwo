@@ -23,7 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.agent.demo_limits import no_messages_left
 from app.agent.policy import action_of, offer_of
-from app.agent.records import final_write, note, proven_writes, remember
+from app.agent.records import (
+    final_write,
+    is_same_request,
+    note,
+    proven_writes,
+    remember,
+    request_digest,
+)
 from app.agent.situation import read_situation
 from app.agent.states import State
 from app.agent.steps import Situation
@@ -32,7 +39,13 @@ from app.clock import Clock
 from app.core.locks import current_actor, lock_conversation, lock_shipment
 from app.core.messages import add_message
 from app.core.proposals import Ended, put_proposal, withdraw_offer
-from app.core.rules import AddressChange, Payload, is_unpaid_handover, why_not_now
+from app.core.rules import (
+    AddressChange,
+    Payload,
+    canonical_payload,
+    is_unpaid_handover,
+    why_not_now,
+)
 from app.core.tenants import Tenants
 from app.crypto import Keyring
 from app.db.engine import repeat_lost_races, short_transaction
@@ -224,16 +237,18 @@ class Desk:
         """Raises PromiseBlocked for a discount, a refund and the like. That is on record.
 
         `client_id` marks one press on Send, so a retry after a lost reply sends nothing twice.
+        With another text it is refused, because the person would believe that it was sent.
         """
         words = " ".join(text.split())
         if not words or len(words) > MAX_TEXT:
             raise DeskRefused("empty" if not words else "too_long")
         promise = find_promise(words)
+        digest = request_digest(self._keyring, tenant_id, "say", words)
 
         async def once(connection: AsyncConnection) -> None:
             _, chat = await self._open(connection, tenant_id, conversation_id)
             self._check_owner(chat, operator)
-            if await _already_said(connection, chat.id, client_id):
+            if await self._already_said(connection, chat.id, client_id, digest, words):
                 return
             _check_recipient(chat.recipient_changed_at)
             _check_version(chat, version)
@@ -243,7 +258,7 @@ class Desk:
                     connection, "promise_blocked", chat, now, actor=_actor(operator), code=promise
                 )
                 return
-            await self._speak(connection, chat, Said(words, safe_display(words)), client_id)
+            await self._speak(connection, chat, Said(words, safe_display(words)), client_id, digest)
             await connection.execute(
                 update(Conversation)
                 .where(Conversation.id == chat.id)
@@ -270,22 +285,23 @@ class Desk:
         client_id: str | None = None,
     ) -> Standing:
         """Ask the customer, in fixed words, for a yes to exactly this change."""
+        action, wanted = action_of(payload), canonical_payload(payload).decode()
+        digest = request_digest(self._keyring, tenant_id, "offer", action, wanted)
         if isinstance(payload, AddressChange):
             # The lookup costs a call to the TMS, so first see whether the offer can count.
             async with short_transaction(self._engine) as connection:
                 _, chat = await self._open(connection, tenant_id, conversation_id)
                 self._check_owner(chat, operator)
-                if await _already_said(connection, chat.id, client_id):
+                if await self._already_said(connection, chat.id, client_id, digest):
                     return await _standing(connection, conversation_id)
                 _check_recipient(chat.recipient_changed_at)
                 _check_version(chat, version)
             await self._check_pincode(tenant_id, payload.pincode)
-        action = action_of(payload)
 
         async def once(connection: AsyncConnection) -> None:
             shipment, chat = await self._open(connection, tenant_id, conversation_id)
             self._check_owner(chat, operator)
-            if await _already_said(connection, chat.id, client_id):
+            if await self._already_said(connection, chat.id, client_id, digest):
                 return
             _check_recipient(chat.recipient_changed_at)
             _check_version(chat, version)
@@ -304,7 +320,7 @@ class Desk:
             step = offer_of(situation, payload)
             said = words_for(step, situation, None)
             message_id = await self._speak(
-                connection, chat, said, client_id, template=step.template
+                connection, chat, said, client_id, digest, template=step.template
             )
             await put_proposal(
                 connection,
@@ -421,6 +437,7 @@ class Desk:
         chat: Row[Any],
         said: Said,
         client_id: str | None,
+        digest: str,
         *,
         template: str | None = None,
     ) -> UUID:
@@ -437,8 +454,30 @@ class Desk:
             display_text=said.shown,
             delivery_state="delivered",
             client_event_id=_event_id(client_id),
+            request_digest=None if client_id is None else digest,
             now=self._clock.now(),
         )
+
+    async def _already_said(
+        self,
+        connection: AsyncConnection,
+        conversation_id: UUID,
+        client_id: str | None,
+        digest: str,
+        words: str | None = None,
+    ) -> bool:
+        if client_id is None:
+            return False
+        query = select(Message).where(
+            Message.conversation_id == conversation_id,
+            Message.client_event_id == _event_id(client_id),
+        )
+        known = (await connection.execute(query)).one_or_none()
+        if known is None:
+            return False
+        if not is_same_request(self._keyring, known, digest, words):
+            raise DeskRefused("message_id_reused")
+        return True
 
     async def _check_pincode(self, tenant_id: UUID, pincode: str) -> None:
         tenant = await self._tenants.load(tenant_id)
@@ -474,20 +513,6 @@ def _check_recipient(changed_at: datetime | None) -> None:
 def _event_id(client_id: str | None) -> str | None:
     """An own name space, so a customer's message id can never hide a person's message."""
     return None if client_id is None else f"desk:{client_id}"
-
-
-async def _already_said(
-    connection: AsyncConnection, conversation_id: UUID, client_id: str | None
-) -> bool:
-    if client_id is None:
-        return False
-    known = await connection.scalar(
-        select(Message.id).where(
-            Message.conversation_id == conversation_id,
-            Message.client_event_id == _event_id(client_id),
-        )
-    )
-    return known is not None
 
 
 async def _endings(connection: AsyncConnection, outbox_ids: Sequence[UUID | None]) -> set[str]:
