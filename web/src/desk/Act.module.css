@@ -1,0 +1,47 @@
+/* The bottom of a case: always the one next step. */
+.act { padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 66px; background: var(--work); }
+.act:focus { outline: none; }
+.act p { font-size: 15px; }
+.btns { display: flex; gap: 8px; flex: none; }
+.act :global(.primary) { min-height: 42px; padding-inline: 20px; }
+.open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; background: #fff; box-shadow: inset 0 3px 0 var(--yellow); }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.bare { display: contents; }
+.pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+
+.modes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.modes > div { display: flex; flex-wrap: wrap; gap: 2px; margin-right: auto; }
+.modes [role='tab'] { border-color: transparent; background: none; padding-inline: 10px; min-height: 34px; }
+.modes [aria-selected='true'] { background: #e2e6f1; }
+.write { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.write textarea { resize: vertical; min-height: 56px; width: 100%; font-size: 15px; display: block; }
+.hint { display: flex; justify-content: space-between; gap: 12px; align-items: center; background: #f3f5fa; border-radius: 8px; padding: 6px 8px 6px 12px; }
+.hint button { white-space: nowrap; }
+.slots { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: end; }
+.slots fieldset { display: flex; gap: 5px; }
+.slots legend { font-size: 13px; color: var(--soft); padding: 0 0 3px; }
+.slots [aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.slots > :global(.primary) { margin-left: auto; }
+.addr { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr 0.7fr auto; gap: 8px; align-items: end; }
+.addr label { display: grid; gap: 3px; font-size: 13px; color: var(--soft); min-width: 0; }
+.addr input { width: 100%; color: var(--ink); }
+.one { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+
+@media (max-width: 860px) {
+  .act { order: 9; position: sticky; bottom: 0; margin-top: auto; padding: 10px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; gap: 8px 14px; z-index: 5; }
+  .line > p, .bare > p { flex: 1 1 200px; }
+  .line { flex-wrap: wrap; gap: 8px 14px; }
+  .line > button, .bare > button { flex: 1 0 auto; min-height: 44px; }
+  .btns { flex: 1 0 auto; }
+  .btns button { flex: 1; min-height: 44px; }
+  .slots fieldset { flex-wrap: wrap; }
+  .slots button { min-height: 44px; }
+  .slots > :global(.primary) { margin: 0; width: 100%; }
+  .addr { grid-template-columns: 1fr 1fr; }
+  .addr button { min-height: 44px; }
+  .one { flex-wrap: wrap; }
+  .modes { flex-wrap: nowrap; }
+  .modes > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .modes button { white-space: nowrap; }
+  .modes [role='tab'], .modes > button { min-height: 40px; }
+}

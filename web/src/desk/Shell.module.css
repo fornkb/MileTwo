@@ -1,0 +1,28 @@
+/* The frame of the operator pages. */
+.app { height: 100dvh; display: flex; flex-direction: column; font-size: 14px; line-height: 1.4; }
+.top { display: flex; align-items: center; gap: 22px; height: 52px; padding: 0 18px; background: var(--ink); color: #fff; flex: none; }
+.top :global(.markk) { width: 34px; }
+.top nav { display: flex; align-self: stretch; gap: 2px; }
+.top nav a { color: #d5daf0; text-decoration: none; padding: 0 13px; display: grid; place-items: center; font-weight: 550; border-block: 3px solid transparent; }
+.top nav a:hover { color: #fff; }
+.top nav [aria-current] { color: #fff; border-bottom-color: var(--yellow); }
+.sync { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.sync progress { accent-color: var(--pen); width: 90px; }
+.top .sync { color: #d5daf0; }
+.top .sync button { color: #fff; }
+.top .sync button:hover { background: #2a3263; }
+.top .sync button:disabled { color: #b0b8d8; background: none; }
+.top .sync progress { accent-color: var(--yellow); }
+.inpage { display: none; }
+.otherside { color: #fff; text-underline-offset: 3px; white-space: nowrap; }
+.offline { background: var(--ink); color: #fff; padding: 9px 20px; border-top: 1px solid #2a3263; }
+.body { flex: 1; min-height: 0; overflow-y: auto; }
+
+@media (max-width: 860px) {
+  .top { gap: 8px; padding: 0 10px; height: 50px; overflow-x: auto; scrollbar-width: none; }
+  .top nav a { padding: 0 7px; font-size: 13.5px; }
+  .top .sync, .whoami { display: none; }
+  .inpage { display: flex; margin: -8px 0 -6px; justify-content: space-between; color: var(--soft); }
+  .inpage button { min-height: 44px; }
+  .otherside { margin-left: auto; font-size: 13.5px; }
+}
