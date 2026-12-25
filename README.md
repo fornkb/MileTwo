@@ -96,7 +96,7 @@ The commands above were run on Windows. On every push, CI runs the checks, tests
 | T4: 100 requests at once for each of two keys | At most 28 in any 60 seconds. The TMS allows 30 |
 | Time limit with a real clock | An answer or an honest "unknown" within 15.1 seconds, also through the judge routes |
 | Private sample conversations, rules only | 300 of 300 right, 0 safety violations. The rules were tuned on these samples, so this is a development score and no independent accuracy |
-| Leak test | 0 leaks in 788 AI requests to stand-ins, 2,777 log lines and 223 readable columns |
+| Leak test | 0 leaks in 788 AI requests to stand-ins, 2,777 log lines and 249 readable columns |
 
 Database tests need a real Postgres. If it is missing they fail, they do not skip. Current results are in [docs/HANDOFF.md](docs/HANDOFF.md).
 
@@ -127,6 +127,7 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 | 24 Dec 2026 | Claude Code (Opus 5.6), with helper agents for the templates, masking and promise guard, address reader and two read-only reviews | Wrote the phase 4 code, texts, tests and documents, and ran the fault runs and the sandbox check | Automated tests, type checks, leak test, sample replay, sandbox check | **Pending** |
 | 24 Dec 2026 | Claude Code (Opus 5.6), with three helper agents for the queue and case view, the numbers, settings and sync, and the customer chat and demo parcels, and two read-only reviews (access and privacy, handover between automation and people) | Wrote the phase 5 server code, migration 0004, tests, the desk check and documents. No screens, because no design is approved | Automated tests on real Postgres, fault runs, leak test, image smoke test, desk check on the sandbox. The reviews found 15 defects. Each was fixed with a test | **Pending.** The owner has not reviewed this code yet |
 | 25 Dec 2026 | Claude Code (Opus 5.6), without helper agents. The owner supplied an audit of phases 1 to 4. Which tool wrote it is for the owner to add here | Checked the audit against the code. Fixed the five groups that the owner chose: STOP wording, a yes with something else in it, doubtful bookings, money promises, privacy (decision 61) | Automated tests on real Postgres, the audit's own tests, fault runs, leak test, sample replay, image smoke test | **Pending.** The owner chose what to fix and has not reviewed the code |
+| 25 Dec 2026 | Claude Code (Opus 5.6), with three helper agents (consent, recipient and opt-outs, desk views) and three reviewers. The owner supplied a second audit, of the phase 5 server side. Which tool wrote it is for the owner to add here | Checked the audit against the code, fixed its findings, added the offer history, "Still needs a slot", "Verify now" and the note that nobody came (decisions 62 to 64) | Automated tests on real Postgres, the audit's own tests, fault runs, leak test, sample replay, image smoke test, desk check. The reviews found 18 different defects. 17 were fixed with tests, one is a documented limit (decision 64) | **Pending.** The owner has not reviewed this code yet |
 
 The running service may use AI in one place: a masked, unclear customer message can go to Gemini or Groq, which only fills in a form with fixed choices. No key has been set so far, so no message was ever sent.
 
