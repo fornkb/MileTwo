@@ -23,9 +23,9 @@ export function joins(proof: Proof): [boolean, boolean] {
 export function verdict(proof: Proof, { needsPerson = false, checking = false } = {}): string {
   const { customer, booking, courier } = proof;
   if (customer.state === "stopped") {
-    return courier.state === "shows"
-      ? "Opted out. The courier knows too."
-      : "Opted out. Telling the courier.";
+    if (courier.state === "shows") return "Opted out. The courier knows too.";
+    // Said about another parcel of the same customer. The courier was told there.
+    return booking.state === "none" ? "Opted out. Nobody writes to them again." : "Opted out. Telling the courier.";
   }
   if (checking) return "Looking at the courier’s record.";
   if (courier.state === "differs") return "The courier has a different time.";

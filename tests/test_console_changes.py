@@ -3,7 +3,7 @@
 import asyncio
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import text, true
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.console.changes import BadCursor, Cursor, changes_after, current_cursor
@@ -102,3 +102,12 @@ async def test_the_condition_keeps_other_tenants_out(world: World) -> None:
 def test_a_broken_cursor_is_refused(raw: str) -> None:
     with pytest.raises(BadCursor):
         Cursor.parse(raw)
+
+
+async def test_a_cursor_that_is_ahead_of_the_database_is_refused(world: World) -> None:
+    """The database was restored from a copy. Nothing would ever come after this cursor."""
+    async with world.engine.connect() as connection:
+        now = await current_cursor(connection)
+        assert not (await changes_after(connection, now, true())).events
+        with pytest.raises(BadCursor):
+            await changes_after(connection, Cursor(now.tx + 1, 0), true())

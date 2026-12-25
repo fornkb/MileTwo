@@ -62,9 +62,13 @@ async def postpone_job(
     due_at: datetime,
     *,
     payload: dict[str, Any] | None = None,
+    failures: int = 0,
 ) -> None:
-    """It is too early. The handler did its work, so earlier failures no longer count."""
-    values: dict[str, Any] = {"due_at": due_at, "lease_expires_at": None, "attempts": 0}
+    """It is too early. The handler did its work, so earlier failures no longer count.
+
+    A handler that could not even begin keeps them: `failures` are the ones before this try.
+    """
+    values: dict[str, Any] = {"due_at": due_at, "lease_expires_at": None, "attempts": failures}
     if payload is not None:
         values["payload"] = payload
     await _update_owned(connection, job, values)

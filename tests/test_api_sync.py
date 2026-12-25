@@ -250,11 +250,17 @@ async def test_staff_hurry_the_sweep_and_see_its_end(desk: DeskWorld) -> None:
 
 async def test_a_sweep_that_cannot_read_ends_as_failed(desk: DeskWorld) -> None:
     desk.new_parcel(PILOT_KEY)
+    desk.new_parcel(PILOT_KEY)
     staff = await desk.staff()
+    first = await staff.post(PATH)
+    seen = await ended(desk, staff, first.body["job_id"], step=10)
+    assert (seen["state"], seen["total"]) == ("done", 2)
+    desk.clock.advance(seen["cooldown_seconds"] or 0)
     desk.tms.faults.outage = Fault.UNREACHABLE
     job = (await staff.post(PATH)).body["job_id"]
     result = await ended(desk, staff, job, step=10)
-    assert (result["state"], result["failed"], result["retryable"]) == ("failed", 1, True)
+    assert (result["state"], result["failed"], result["retryable"]) == ("failed", 2, True)
+    assert result["done"] == 0, "nothing was read, so nothing is called read"
     desk.tms.faults.outage = None
     desk.clock.advance(result["cooldown_seconds"] or 0)
     again = await staff.post(PATH)

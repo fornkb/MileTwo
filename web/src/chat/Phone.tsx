@@ -360,10 +360,13 @@ export const Exact = ({ text, shown, over = false }: ExactProps) => (
 
 function Trouble({ each, lang, resend }: { each: Outgoing; lang: Language; resend: Resend }) {
   if (each.state === "sending" && each.why === null) return null;
+  const used = each.why?.code === "demo_limit"; // sending it again would change nothing
   return (
     <p className={cx("alert", css.failed)} role="alert" lang={lang}>
       <b>{PHONE.unsent[lang]}</b> {each.why?.offline && PHONE.offline[lang]}{" "}
-      {each.state === "failed" ? (
+      {used ? (
+        PHONE.used[lang]
+      ) : each.state === "failed" ? (
         <button className="quiet" onClick={() => resend(each.body.client_id)}>
           {PHONE.again[lang]}
         </button>

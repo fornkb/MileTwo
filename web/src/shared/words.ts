@@ -111,6 +111,8 @@ export function choiceLines(value: Choice): [string, string] {
       return ["Return", "cancel the delivery"];
     case "opt_out":
       return ["STOP", "no more messages"];
+    default: // a newer server may know more than this page
+      return ["Another change", ""];
   }
 }
 export const choiceText = (value: Choice): string => choiceLines(value).filter(Boolean).join(", ");
@@ -136,7 +138,7 @@ const DONE: Record<string, string> = {
 /** The headline of a row and of a case. `me` is the name of the person who looks. */
 export function whyHere(row: QueueRow, me: string): string {
   if (row.tab === "needs_human") {
-    if (row.owner === "human" && row.why_code !== "recipient_changed") {
+    if (row.owner === "human" && row.operator === me && row.why_code !== "recipient_changed") {
       if (row.proof.booking.state === "ready") return "Said yes to your offer. Book it now.";
       if (row.proof.customer.state === "asked") return "Your offer waits for a yes.";
     }

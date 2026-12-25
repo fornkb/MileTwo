@@ -8,6 +8,7 @@ somebody else's parcels.
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
+from hashlib import blake2s
 from typing import Literal
 from uuid import UUID
 
@@ -37,6 +38,13 @@ class Scope:
     def actor(self) -> str:
         """The same form as current_actor() in app/core/locks.py."""
         return f"operator:{self.operator}"
+
+    @property
+    def mark(self) -> str:
+        """The same for the same person with the same parcels. A page compares it, because
+        another tab of the browser can enter as somebody else at any time."""
+        who = f"{self.kind}/{self.tenant_id}/{self.operator}"
+        return blake2s(who.encode(), digest_size=8).hexdigest()
 
     def may_change(self, tenant_id: UUID) -> bool:
         return tenant_id == self.tenant_id

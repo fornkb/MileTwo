@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, func, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.clock import Clock
@@ -20,7 +20,7 @@ from app.db.engine import short_transaction
 from app.db.lease import LeaseToken, assert_fence
 from app.db.models import Job, Tenant
 from app.ingest.cases import import_rows
-from app.jobs.store import add_job, finish_job, postpone_job
+from app.jobs.store import add_job, finish_job, postpone_job, retry_job
 from app.tms.client import TmsClient
 from app.tms.types import Failure, Lane, NdrRow, TmsReadFailed
 
@@ -39,6 +39,10 @@ FIRST_CASES = (
 _CREATED = "created"
 _CALL_SECONDS = 8.0
 _BUSY_WAIT = timedelta(seconds=15)
+# A visitor looks at the page meanwhile, so this grows less than the wait of other jobs.
+_FIRST_RETRY = timedelta(seconds=30)
+_LONGEST_RETRY = timedelta(minutes=2)
+_NEXT_START = timedelta(seconds=30)  # after the last parcel was given up
 # Trying again cannot help. A refused key would only use up calls.
 _FINAL = {Failure.UNAUTHORIZED: "key_refused", Failure.REJECTED: "rejected"}
 _NO_CALL_LEFT = frozenset({Failure.BUDGET, Failure.THROTTLED})
@@ -86,7 +90,8 @@ async def _queue(
 
 async def _status(connection: AsyncConnection, tenant_id: UUID) -> DemoStatus:
     waiting, created = Job.done_at.is_(None), Job.result == _CREATED
-    failed_before = (Job.attempts > 0) & Job.lease_expires_at.is_(None)
+    # During a try, `attempts` already counts that try.
+    failed_before = (Job.attempts > 1) | ((Job.attempts > 0) & Job.lease_expires_at.is_(None))
     row = (
         await connection.execute(
             select(
@@ -134,10 +139,25 @@ class DemoCases:
             await _queue(connection, tenant_id, [(reason_code, language)], known, self._clock.now())
             return await _status(connection, tenant_id)
 
+    async def try_again(self, tenant_id: UUID) -> bool:
+        """Start the parcels once more if every one of them was given up. True if it did."""
+        async with short_transaction(self._engine) as connection:
+            found = await _status(connection, tenant_id)
+            if found.prepared or found.pending or not found.failed:
+                return False
+            now = self._clock.now()
+            mine = (Job.tenant_id == tenant_id, Job.kind == DEMO_CASE)
+            last = await connection.scalar(select(func.max(Job.done_at)).where(*mine))
+            if last is not None and now - last < _NEXT_START:
+                return False  # quick clicks must not use up the calls of the other visitors
+            again = {"done_at": None, "result": None, "attempts": 0, "due_at": now}
+            await connection.execute(update(Job).where(*mine).values(**again))
+            return True
+
     # --- The job
 
     async def create(self, job: Row[Any], leader: LeaseToken) -> None:
-        """No transaction is open during the call. Other failures raise, so the job runs again."""
+        """No transaction is open during the call."""
         allowed = await self._allowed(job, leader)
         if allowed is None:
             return
@@ -159,7 +179,7 @@ class DemoCases:
             elif error.failure in _NO_CALL_LEFT:
                 await self._wait(job, leader, error.retry_after)
             else:
-                raise
+                await self._retry(job, leader)
             return
         await self._store(job, leader, tenant, row)
 
@@ -194,8 +214,20 @@ class DemoCases:
             await finish_job(connection, job, result, self._clock.now())
 
     async def _wait(self, job: Row[Any], leader: LeaseToken, seconds: float | None) -> None:
-        """All visitors share the calls of one key. Waiting for a free one is no failure."""
+        """All visitors share the calls of one key. Waiting for a free one is no failure.
+
+        It does not undo one either: in an outage the tries use up the calls, and the page has to
+        go on saying that there is trouble.
+        """
         wait = max(_BUSY_WAIT, timedelta(seconds=seconds or 0))
         async with short_transaction(self._engine) as connection:
             await assert_fence(connection, leader)
-            await postpone_job(connection, job, self._clock.now() + wait)
+            due_at, failures = self._clock.now() + wait, job.attempts - 1
+            await postpone_job(connection, job, due_at, failures=failures)
+
+    async def _retry(self, job: Row[Any], leader: LeaseToken) -> None:
+        """Real trouble. It counts as a try, so the page can say that there is trouble."""
+        wait = min(_LONGEST_RETRY, _FIRST_RETRY * 2 ** min(job.attempts - 1, 5))
+        async with short_transaction(self._engine) as connection:
+            await assert_fence(connection, leader)
+            await retry_job(connection, job, self._clock.now() + wait)

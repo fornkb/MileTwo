@@ -34,8 +34,16 @@ class UnknownBrand(Exception):
     """None of this tenant's parcels has that brand."""
 
 
+class NothingLeft(Exception):
+    """A brand needs at least one language and one action."""
+
+
 class BrandPatch(BaseModel):
-    """At least one language, because the opener needs one. The defaults are never read."""
+    """At least one language, because the opener needs one. The defaults are never read.
+
+    `turn_on` and `turn_off` name single entries. A page uses them, because a whole list would
+    bring back what somebody else has just taken out.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -43,6 +51,8 @@ class BrandPatch(BaseModel):
     tone: Tone = "friendly"
     languages: Annotated[list[LanguageCode], Field(min_length=1, max_length=4)] = ["en"]
     actions: Annotated[list[ActionCode], Field(min_length=1, max_length=4)] = ["reattempt"]
+    turn_on: Annotated[list[LanguageCode | ActionCode], Field(max_length=8)] = []
+    turn_off: Annotated[list[LanguageCode | ActionCode], Field(max_length=8)] = []
 
 
 class SettingsPatch(BaseModel):
@@ -125,10 +135,14 @@ async def _change_brand(
     if not await _is_known(connection, scope, patch.brand):
         raise UnknownBrand
     before = await load_brand_policy(connection, scope.tenant_id, patch.brand)
-    sent: dict[str, Any] = patch.model_dump(include=patch.model_fields_set - {"brand"})
+    single = {"turn_on", "turn_off"}
+    sent: dict[str, Any] = patch.model_dump(include=patch.model_fields_set - {"brand", *single})
     for name, order in (("languages", ALL_LANGUAGES), ("actions", ALL_ACTIONS)):
-        if name in sent:  # one order, so that the same choice is the same value
-            sent[name] = tuple(each for each in order if each in sent[name])
+        wanted = {*sent.get(name, getattr(before, name)), *patch.turn_on} - {*patch.turn_off}
+        # One order, so that the same choice is the same value.
+        sent[name] = tuple(each for each in order if each in wanted)
+        if not sent[name]:
+            raise NothingLeft
     changed = {name: value for name, value in sent.items() if getattr(before, name) != value}
     if not changed:
         return

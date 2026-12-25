@@ -206,9 +206,8 @@ class Syncs:
         moved = max(run.requested_at, scan.updated_at) if scan else run.requested_at
         stalled = self._clock.now() - moved >= _STALLED_AFTER
         done, total = _swept(run, scan)
-        await self._save(
-            job, leader, run, done=done, failed=int(stalled), total=total, finished=stalled
-        )
+        missing = max(1, (total or 0) - done) if stalled else 0
+        await self._save(job, leader, run, done=done, failed=missing, total=total, finished=stalled)
 
     async def _read_parcels(self, job: Row[Any], leader: LeaseToken, run: Row[Any]) -> None:
         async with short_transaction(self._engine) as connection:

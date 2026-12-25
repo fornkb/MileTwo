@@ -100,10 +100,15 @@ The commands above were run on Windows. On every push, CI runs the checks, tests
 | Private sample conversations, rules only | 300 of 300 right, 0 safety violations. The rules were tuned on these samples, so this is a development score and no independent accuracy |
 | Leak test | 0 leaks in 788 AI requests to stand-ins, 2,777 log lines and 249 readable columns |
 
+`e2e` plays the screens in a real Chrome at desktop and phone size, each test with its own people and its own parcels: the way from the start page to the stamp, four languages by typing only, a courier that gives no clear answer, STOP in bad moments, two operators who take over at the same time, two visitors who must not see each other's parcels, and every page by keyboard. Any error in the console and any request to another server fails the test. Safari, Firefox, real phones and screen readers have not been tried.
+
 Database tests need a real Postgres. If it is missing they fail, they do not skip. Current results are in [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## Limits
 
+- The screens were checked in Chrome on one computer, against our simulated courier. They have not been used with the sandbox, on a deployed host or by a customer yet.
+- Staff sign in through the API only. The approved design has no sign-in page.
+- The desk covers every word that it does not know, so that no name or address can slip out. A harmless new word is covered too.
 - One process and one worker by design. See [ARCHITECTURE.md](ARCHITECTURE.md).
 - A free host sleeps when idle, so the first request can be slow.
 - The TMS allows 30 calls a minute per key. We stop at 28.

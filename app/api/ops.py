@@ -27,6 +27,7 @@ from app.console.settings import (
     ActionCode,
     LanguageCode,
     Mode,
+    NothingLeft,
     SettingsPatch,
     Tone,
     UnknownBrand,
@@ -157,6 +158,10 @@ async def change(body: SettingsPatch, request: Request, scope: Changer) -> Setti
         return await _settings(services_of(request), scope, body)
     except UnknownBrand:
         raise ApiError(422, "unknown_brand", "None of your parcels has this brand.") from None
+    except NothingLeft:
+        raise ApiError(
+            422, "nothing_left", "A brand needs at least one language and one choice for customers."
+        ) from None
 
 
 async def _settings(services: Services, scope: Scope, patch: SettingsPatch | None) -> SettingsReply:

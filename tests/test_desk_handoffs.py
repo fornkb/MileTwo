@@ -143,6 +143,21 @@ async def test_a_replaced_chat_never_blocks_the_new_one(
     await offer(world, new, world.slot())
 
 
+async def test_nobody_works_in_a_chat_that_was_replaced_after_its_booking(
+    world: World, fake_clock: FakeClock
+) -> None:
+    """Its state stays "resolved", but a newer chat of the same parcel goes on."""
+    chat = await world.open_chat(await world.tenant())
+    await booked_by_a_person(world, chat)
+    old = await world.chat_row(chat)
+    await fail_again(world, chat, fake_clock)
+    await world.services.agent.start(chat.tenant, chat.awb)
+    assert (await world.chat_row(chat)).state == "RESOLVED"
+    view = await case_view(world, chat, old.case_id)
+    assert (view.is_current, view.can_write) == (False, False)
+    assert await refusal(take(world, chat)) == "chat_is_over"
+
+
 async def test_a_replaced_chat_during_a_pause(world: World, fake_clock: FakeClock) -> None:
     chat = await world.open_chat(await world.tenant())
     await fail_again(world, chat, fake_clock)

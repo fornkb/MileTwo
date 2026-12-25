@@ -22,6 +22,7 @@ export const PHONE = {
   unsent: { en: "Not sent.", "hi-Latn": "Nahi gaya.", hi: "नहीं भेजा गया।", ta: "அனுப்பப்படவில்லை." },
   again: { en: "Send again", "hi-Latn": "Phir se bhejein", hi: "फिर से भेजें", ta: "மீண்டும் அனுப்பு" },
   trying: { en: "We keep trying.", "hi-Latn": "Hum koshish kar rahe hain.", hi: "हम कोशिश कर रहे हैं।", ta: "தொடர்ந்து முயற்சிக்கிறோம்." },
+  used: { en: "The sample messages are used up.", "hi-Latn": "Sample messages khatam ho gaye.", hi: "नमूना संदेश समाप्त हो गए।", ta: "மாதிரி செய்திகள் முடிந்துவிட்டன." },
   offline: { en: "No connection.", "hi-Latn": "Connection nahi hai.", hi: "कनेक्शन नहीं है।", ta: "இணைப்பு இல்லை." },
 } satisfies Record<string, Words>;
 

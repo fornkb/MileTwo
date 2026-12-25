@@ -31,6 +31,9 @@
 
 .here { background: #e6ebff; box-shadow: inset 4px 0 0 var(--pen); }
 .here::before { display: none; }
+.left .wait, .left .booking, .left .marks, .left .cause { visibility: hidden; }
+.left::before { display: none; }
+.left .why { color: var(--soft); font-weight: 450; }
 
 @media (min-width: 861px) and (max-width: 1240px) {
   .wide, .cols { --cols: 64px minmax(210px, 2fr) minmax(180px, 1.4fr) minmax(130px, 1fr) 60px; }

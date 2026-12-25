@@ -35,6 +35,7 @@ class Session(BaseModel):
     operator: str
     expires_at: datetime
     csrf_token: str  # send it back as X-CSRF-Token with every change
+    mark: str  # changes when somebody else, or a new demo, uses this browser
 
 
 class StaffLogin(BaseModel):
@@ -44,7 +45,10 @@ class StaffLogin(BaseModel):
 
 @router.post("/demo/session", status_code=201, dependencies=[Depends(same_origin)])
 async def enter_demo(request: Request, response: Response) -> Session:
-    """A visitor who already has a demo keeps it, so a reload does not create parcels again."""
+    """A visitor who already has a demo keeps it, so a reload does not create parcels again.
+
+    Only if none of them could be created, this starts them once more.
+    """
     try:
         scope = await signed_in(request)
     except ApiError as error:
@@ -52,13 +56,14 @@ async def enter_demo(request: Request, response: Response) -> Session:
             raise
     else:
         if scope.kind == "demo":
+            with database_trouble():
+                if await services_of(request).demo.try_again(scope.tenant_id):
+                    _wake(request)
             response.status_code = 200
             return _session(request, scope)
     with database_trouble(), _refusals():
         entered = await access_of(request).enter_demo(_address(request))
-    worker = cast("LeaderWorker | None", request.app.state.worker)
-    if worker is not None:
-        worker.wake()  # it creates the first parcels
+    _wake(request)  # the worker creates the first parcels
     return _remember(request, response, entered)
 
 
@@ -93,6 +98,12 @@ async def leave(request: Request, response: Response, scope: Changer) -> None:
     response.delete_cookie(cookie_name(settings), path="/", secure=settings.is_production)
 
 
+def _wake(request: Request) -> None:
+    worker = cast("LeaderWorker | None", request.app.state.worker)
+    if worker is not None:
+        worker.wake()
+
+
 def _address(request: Request) -> str | None:
     """The visitor's address as the host reports it. An IPv6 home has 2^64 of them, so its net."""
     header = cast("Settings", request.app.state.settings).client_ip_header
@@ -110,6 +121,7 @@ def _session(request: Request, scope: Scope) -> Session:
         operator=scope.operator,
         expires_at=scope.expires_at,
         csrf_token=access_of(request).csrf_token(scope),
+        mark=scope.mark,
     )
 
 

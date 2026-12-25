@@ -63,7 +63,13 @@ async def changes_after(
     *,
     limit: int = MAX_CHANGES,
 ) -> Changes:
-    """`where` holds the scope, for example visible(scope, Event.tenant_id)."""
+    """`where` holds the scope, for example visible(scope, Event.tenant_id).
+
+    Raises BadCursor for one that lies ahead of this database, for example after it was restored
+    from a copy. Nothing would ever come after it, and the reader would wait for ever.
+    """
+    if cursor.tx > (await current_cursor(connection)).tx:
+        raise BadCursor
     rows = list(
         await connection.execute(
             select(Event)

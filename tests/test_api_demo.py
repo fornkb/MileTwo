@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -191,9 +192,13 @@ async def test_a_lost_reply_leaves_no_double_chat(desk: DeskWorld) -> None:
     desk.tms.faults.next("setup", Fault.DROP_AFTER)
     visitor = await desk.visitor()
 
+    tenant_id = await tenant_of(desk, visitor)
+
     async def four_ready() -> bool:
         found = await status(visitor)
-        return (found["prepared"], found["retrying"]) == (4, 1)
+        # Their chats too: a call that is under way would run out of time when the clock jumps.
+        opened = len(await chats_by_reason(desk, tenant_id))
+        return (found["prepared"], found["retrying"], opened) == (4, 1, 4)
 
     await eventually(desk, four_ready, "one lost reply stopped the others")
     await pass_time(desk, 31)
@@ -279,6 +284,59 @@ async def test_a_refused_key_is_not_tried_again(desk: DeskWorld) -> None:
     await asyncio.sleep(0.3)
     assert len([c for c in desk.tms.calls_log[calls:] if c.path == "/v1/sandbox/ndr"]) == 0
     desk.tms.tenants[DEMO_KEY] = tenant
+
+
+async def test_a_visitor_whose_parcels_were_all_given_up_can_start_them_again(
+    desk: DeskWorld,
+) -> None:
+    tenant = desk.tms.tenants.pop(DEMO_KEY)
+    visitor = await desk.visitor()
+
+    async def given_up() -> bool:
+        return (await status(visitor))["failed"] == 5
+
+    await eventually(desk, given_up, "the refusal is not shown")
+    desk.tms.tenants[DEMO_KEY] = tenant
+    assert (await visitor.post("/api/demo/session")).status == 200
+    assert (await status(visitor))["failed"] == 5, "a quick click costs nothing"
+    await pass_time(desk, 31)
+    assert (await visitor.post("/api/demo/session")).status == 200
+    await ready(desk, visitor)
+    assert (await status(visitor))["prepared"] == 5
+    assert (await visitor.post("/api/demo/session")).status == 200
+    found = await status(visitor)
+    assert (found["prepared"], found["pending"]) == (5, 0), "what is there stays as it is"
+
+
+async def test_a_long_outage_does_not_make_a_visitor_wait_for_an_hour(desk: DeskWorld) -> None:
+    desk.tms.faults.outage = Fault.ERROR_BEFORE
+    visitor = await desk.visitor()
+    tenant_id = await tenant_of(desk, visitor)
+    longest = timedelta(0)
+
+    async def all_wait_again() -> bool:
+        nonlocal longest
+        async with desk.engine.connect() as connection:
+            query = select(
+                func.min(Job.due_at),
+                func.max(Job.due_at),
+                func.min(Job.attempts),
+                func.count(Job.lease_expires_at),
+            ).where(Job.tenant_id == tenant_id)
+            earliest, latest, tries, running = (await connection.execute(query)).one()
+        if earliest <= desk.clock.now() or tries == 0 or running:
+            return False
+        longest = max(longest, latest - desk.clock.now())
+        return True
+
+    for _ in range(8):
+        await eventually(desk, all_wait_again, "a parcel is not tried again")
+        assert (await status(visitor))["retrying"] == 5, "the page goes on saying so"
+        await pass_time(desk, 121)
+    assert longest <= timedelta(minutes=2)
+    desk.tms.faults.outage = None
+    await pass_time(desk, 121)
+    await ready(desk, visitor)
 
 
 async def test_only_an_open_demo_creates_parcels(desk: DeskWorld) -> None:

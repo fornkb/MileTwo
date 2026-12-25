@@ -43,22 +43,24 @@ export function Row(props: {
   compact?: boolean;
   here?: boolean;
   search?: string;
+  /** It belongs to another tab now, and only keeps its place while somebody points at the list. */
+  left?: boolean;
 }) {
-  const { row, me, readAt, compact = false, here = false, search = "" } = props;
+  const { row, me, readAt, compact = false, here = false, search = "", left = false } = props;
   const seconds = waitingNow(row, readAt, useNow());
   const late = row.tab === "active" && row.state === null && (seconds ?? 0) > FIRST_MESSAGE_SECONDS;
   const wanted = row.proof.customer.value;
   return (
     <Link
       href={`/desk/${row.case_id}${search && `?${search}`}`}
-      className={cx(css.row, compact ? css.compact : css.wide, row.escalated && css.urgent, late && css.late, here && css.here)}
+      className={cx(css.row, compact ? css.compact : css.wide, row.escalated && css.urgent, late && css.late, here && css.here, left && css.left)}
       aria-current={here ? "true" : undefined}
       data-row={row.case_id}
     >
       <span className={css.wait}>
         {seconds === null ? <span className="sr">Nobody is waiting</span> : seconds < 60 ? "Just now" : waited(seconds)}
       </span>
-      <span className={css.why}>{late ? "Not contacted yet. The 30 minutes are over." : whyHere(row, me)}</span>
+      <span className={css.why}>{left ? "Not in this list any more." : late ? "Not contacted yet. The 30 minutes are over." : whyHere(row, me)}</span>
       <span className={css.parcel}>
         <Awb awb={row.awb} /> <span>{[row.brand, row.city].filter(Boolean).join(", ")}</span>
       </span>

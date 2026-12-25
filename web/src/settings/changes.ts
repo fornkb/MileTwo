@@ -18,14 +18,26 @@ export function withChange(now: Settings, change: Change): Settings {
     ai: { ...now.ai, enabled, in_use: enabled && now.ai.allowed_here },
     remind_after_minutes: minutes(now.remind_after_minutes, change.remind_after_minutes),
     hand_over_after_minutes: minutes(now.hand_over_after_minutes, change.hand_over_after_minutes),
-    brands: now.brands.map((rules) => ({ ...rules, ...change.brands?.find((each) => each.brand === rules.brand) })),
+    brands: now.brands.map((rules) => {
+      const { tone, turn_on = [], turn_off = [] } = change.brands?.find((each) => each.brand === rules.brand) ?? {};
+      const switched = <T extends Entry>(all: T[], list: T[]): T[] =>
+        all.filter((each) => !turn_off.includes(each) && (list.includes(each) || turn_on.includes(each)));
+      return {
+        ...rules,
+        tone: tone ?? rules.tone,
+        languages: switched(now.all_languages, rules.languages),
+        actions: switched(now.all_actions, rules.actions),
+      };
+    }),
   };
 }
 
-/** The list with one entry more or less, or null when nothing would be left. */
-export function flipped<T>(list: T[], entry: T): T[] | null {
-  const next = list.includes(entry) ? list.filter((each) => each !== entry) : [...list, entry];
-  return next.length > 0 ? next : null;
+type Entry = NonNullable<BrandChange["turn_on"]>[number];
+/** Names one entry only. A whole list would bring back what somebody else has just taken out.
+    Null when nothing would be left. */
+export function flipped<T extends Entry>(list: T[], entry: T): Pick<BrandChange, "turn_on" | "turn_off"> | null {
+  if (!list.includes(entry)) return { turn_on: [entry] };
+  return list.length > 1 ? { turn_off: [entry] } : null;
 }
 
 /** A whole number of minutes that the server takes, or null. */

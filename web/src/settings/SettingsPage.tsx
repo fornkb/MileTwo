@@ -105,7 +105,8 @@ const ACTIONS: Record<BrandRules["actions"][number], string> = {
 
 const LANGUAGE_ORDER = Object.keys(LANGS) as Language[]; // as everywhere at the desk
 
-function Tick<T extends string>(props: { list: T[]; entry: T; name: string; save: (list: T[]) => void; refuse: () => void }) {
+type Flip = Omit<BrandChange, "brand">;
+function Tick<T extends Language | BrandRules["actions"][number]>(props: { list: T[]; entry: T; name: string; save: (flip: Flip) => void; refuse: () => void }) {
   const { list, entry, name, save, refuse } = props;
   const flip = (): void => {
     const next = flipped(list, entry);
@@ -148,7 +149,7 @@ function Brands({ settings, change, refuse }: { settings: Settings; change: (wha
         </thead>
         <tbody>
           {brands.map(({ brand, tone, languages, actions }) => {
-            const set = (what: Omit<BrandChange, "brand">): void => change({ brands: [{ brand, ...what }] });
+            const set = (what: Flip): void => change({ brands: [{ brand, ...what }] });
             return (
               <tr key={brand}>
                 <th scope="row">{brand}</th>
@@ -159,10 +160,10 @@ function Brands({ settings, change, refuse }: { settings: Settings; change: (wha
                   </select>
                 </td>
                 {languagesHere.map((each) => (
-                  <Tick key={each} list={languages} entry={each} name={`${LANGS[each]}, ${brand}`} save={(next) => set({ languages: next })} refuse={() => refuse(`Not changed. ${brand} needs at least one language.`)} />
+                  <Tick key={each} list={languages} entry={each} name={`${LANGS[each]}, ${brand}`} save={set} refuse={() => refuse(`Not changed. ${brand} needs at least one language.`)} />
                 ))}
                 {all_actions.map((each) => (
-                  <Tick key={each} list={actions} entry={each} name={`${ACTIONS[each]}, ${brand}`} save={(next) => set({ actions: next })} refuse={() => refuse(`Not changed. ${brand} needs at least one thing that customers can choose.`)} />
+                  <Tick key={each} list={actions} entry={each} name={`${ACTIONS[each]}, ${brand}`} save={set} refuse={() => refuse(`Not changed. ${brand} needs at least one thing that customers can choose.`)} />
                 ))}
               </tr>
             );

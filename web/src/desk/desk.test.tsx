@@ -18,6 +18,7 @@ import { Side } from "./Side";
 import { nextStep, type Step } from "./step";
 import { stream } from "./stream";
 import { Talk } from "./Talk";
+import { whyHere } from "../shared/words";
 import { findingWords, KNOWN_CODES, readWords, refusal } from "./words";
 
 const ME = "agent-one";
@@ -313,5 +314,23 @@ describe("how did this happen", () => {
     expect(doubt.title).toBe("Why this is not proven");
     expect(doubt.unknown).toContain("Check the record before a new try");
     expect(asText(view, explain(view))).toContain(base.shipment.awb);
+  });
+});
+
+describe("what somebody else did meanwhile", () => {
+  it("calls an offer mine only if I answer the chat", () => {
+    const asked = row({ owner: "human", operator: "agent-two", tab: "needs_human", proof: PROOFS.asked });
+    const mine = whyHere({ ...asked, operator: ME }, ME);
+    expect(mine).toMatch(/your/i);
+    expect(whyHere(asked, ME)).not.toMatch(/your/i);
+  });
+  it("keeps the place of a parcel that left the list, and says so", () => {
+    const drawn = plain(html(<Row row={row()} me={ME} readAt={0} left />));
+    expect(drawn).toContain("Not in this list any more.");
+    expect(html(<Row row={row()} me={ME} readAt={0} left />)).toContain("data-row");
+  });
+  it("draws a change that it does not know", () => {
+    const strange = { ...row(), proof: { ...PROOFS.proven, customer: { ...PROOFS.proven.customer, value: { action: "swap", date: null, slot: null } } } } as unknown as QueueRow;
+    expect(plain(html(<Row row={strange} me={ME} readAt={0} />))).toContain("AWB");
   });
 });

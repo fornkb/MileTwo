@@ -18,6 +18,10 @@ export const GETTING_READY: Guide = {
   title: "Getting your parcel ready.",
   text: "We create it in the courier’s test system.",
 };
+export const KEEP_TRYING: Guide = {
+  title: GETTING_READY.title,
+  text: "The courier’s test system did not answer. We keep trying.",
+};
 
 const ADDRESS: Record<string, Asked> = {
   ask_address: "house",
@@ -61,7 +65,9 @@ export function guide(moment: Moment): Guide {
       text:
         courier.state === "shows"
           ? "One goodbye, then silence. The courier knows too."
-          : "One goodbye, then silence. We are telling the courier.",
+          : booking.state === "none"
+            ? "One goodbye, then silence."
+            : "One goodbye, then silence. We are telling the courier.",
       next: { text: "Try another parcel", to: "other" },
     };
   }

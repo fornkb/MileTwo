@@ -7,6 +7,7 @@ import { ApiFailure } from "../api/client";
 import { InkFilter } from "../shared/bill/Bill";
 import { Toasts } from "../shared/ui";
 import { StartPage } from "../start/StartPage";
+import { Guard } from "./Guard";
 import { keepFocus } from "./keepFocus";
 import { withMotion } from "./motion";
 
@@ -36,20 +37,22 @@ function Pages() {
     scrollTo(0, 0);
   }, [area]);
   return (
-    <Suspense fallback={null}>
-      <Switch>
-        <Route path="/" component={StartPage} />
-        <Route path="/try/:caseId?">{({ caseId }) => <CustomerSide caseId={caseId ?? null} />}</Route>
-        <Route path="/chat/:token">{({ token }) => <ChatPage token={token} />}</Route>
-        <Route path="/desk/:caseId?">{({ caseId }) => <DeskPage caseId={caseId ?? null} />}</Route>
-        <Route path="/results" component={ResultsPage} />
-        <Route path="/tests" component={TestsPage} />
-        <Route path="/settings" component={SettingsPage} />
-        <Route>
-          <Redirect to="/" replace />
-        </Route>
-      </Switch>
-    </Suspense>
+    <Guard key={area}>
+      <Suspense fallback={null}>
+        <Switch>
+          <Route path="/" component={StartPage} />
+          <Route path="/try/:caseId?">{({ caseId }) => <CustomerSide caseId={caseId ?? null} />}</Route>
+          <Route path="/chat/:token">{({ token }) => <ChatPage token={token} />}</Route>
+          <Route path="/desk/:caseId?">{({ caseId }) => <DeskPage caseId={caseId ?? null} />}</Route>
+          <Route path="/results" component={ResultsPage} />
+          <Route path="/tests" component={TestsPage} />
+          <Route path="/settings" component={SettingsPage} />
+          <Route>
+            <Redirect to="/" replace />
+          </Route>
+        </Switch>
+      </Suspense>
+    </Guard>
   );
 }
 

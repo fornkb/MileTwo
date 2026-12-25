@@ -47,6 +47,7 @@ class Change(BaseModel):
 class ChangeFeed(BaseModel):
     cursor: str  # ask again with this one
     more: bool  # ask again at once
+    mark: str  # whose feed it is, see Session
     changes: list[Change]
 
 
@@ -139,7 +140,7 @@ async def changes(
     try:
         cursor = None if after is None else Cursor.parse(after)
     except BadCursor:
-        raise ApiError(422, "bad_cursor", "This cursor is not valid. Reload the page.") from None
+        raise _bad_cursor() from None
     with database_trouble():
         async with short_transaction(services_of(request).engine) as connection:
             if case_id is not None:
@@ -149,13 +150,21 @@ async def changes(
                 where = visible(scope, Event.tenant_id, chosen)
             if cursor is None:
                 now = await current_cursor(connection)
-                return ChangeFeed(cursor=str(now), more=False, changes=[])
-            found = await changes_after(connection, cursor, where)
+                return ChangeFeed(cursor=str(now), more=False, mark=scope.mark, changes=[])
+            try:
+                found = await changes_after(connection, cursor, where)
+            except BadCursor:
+                raise _bad_cursor() from None
             return ChangeFeed(
                 cursor=str(found.cursor),
                 more=found.more,
+                mark=scope.mark,
                 changes=await _safe_changes(connection, found),
             )
+
+
+def _bad_cursor() -> ApiError:
+    return ApiError(422, "bad_cursor", "This cursor is not valid. Reload the page.")
 
 
 async def _of_case(connection: AsyncConnection, scope: Scope, case_id: UUID) -> ColumnElement[bool]:

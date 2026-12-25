@@ -372,3 +372,46 @@ A review found the opposite mistake too. Some words of our rules are also names:
 - **Before the chat has loaded.** If the first read fails, the page already offers STOP. The link is known, and that is enough.
 - **A replaced link.** The server cannot know whose old link that was, so this STOP is lost. The page says so and asks to send it in the newest chat.
 - **Another parcel of the same customer.** Its chat closes too and shows that messages are off. Its bill shows no stamp, because the courier was not told about that parcel. Before, a STOP that we had learned from the courier for one parcel put CHECKED on the bill of the other one.
+
+### 74. A look that proves nothing is not a contradiction (phase 5)
+
+"Check the courier again" used to call every record without our value a conflict. So a parcel whose booking had simply not arrived said that the courier shows something else. Now only a record that really names another day or slot is a conflict, and it is shown as DIFFERENT. Everything else stays "no clear answer". The reason in the list always belongs to the latest look: a difference that is gone becomes a doubt again.
+
+### 75. "Handed over" and "a person answers" are two things (phase 5)
+
+After "Call me please" nobody answers yet, but the automation has stopped. The chat used to say that a person answers here. That was a promise about somebody who may not have looked yet. The customer's page now gets both facts: `answered_by` is a person only after somebody took over or the automation was paused, and `handed_over` says that a person has to answer next.
+
+The desk also keeps which parts of a new address were given and how many digits a wrong pincode had, for the line "New address: house number and landmark given". It never keeps the values there. The list of allowed event data has these names, and a test reads every answer of the desk for the values.
+
+If a promise about money is refused, the message quotes the words that caused it, such as "10%". Only the person who typed them sees it. The log and the stored event have only the kind of promise.
+
+### 76. The keyboard's place (phase 5)
+
+When a pressed button disappears, a browser puts the focus back to the top of the page. That happened after almost every action here, because the pages show only the next possible step. One small part (`web/src/app/keepFocus.ts`) now handles it for all pages: the nearest marked part takes the focus, and after a change of page the headline does. The browser tests press the buttons with the keyboard and check it.
+
+### 77. A page is never blank, and never silently old (phase 5)
+
+The change feed names every change once. A review found five ways in which a page then stayed old or empty without saying so. The rules now:
+
+- An answer that is cut off, or that is no JSON, counts as no answer.
+- A read that failed repeats itself every four seconds. Meanwhile the desk says from when its picture is.
+- After any change the whole screen is read again, not only the parcel that the change names. A STOP also ends the chats of the customer's other parcels.
+- The feed waits for these reads before it asks again. Before, a slow server and steady news could cancel every read before it arrived.
+- If the code of a page does not load, or if it fails while it is drawn, the page says so and offers to load again.
+- A feed position that lies ahead of the database is refused. This happens after a restore from a copy, and nothing would ever have come after it.
+
+### 78. Somebody else in the same browser (phase 5)
+
+A browser has one session. If another tab enters as somebody else, an open page would show the parcels of the first person and act with the rights of the second. Every session now has a mark: a short digest of kind, tenant and name, which is no secret and opens nothing. The feed sends it too. If it changes, the page empties itself and reads everything again. A click from before that moment is not repeated for the new person.
+
+### 79. Settings change one entry, not a list (phase 5)
+
+The page used to save the whole list of languages. If one person took Tamil out and another one then changed Hindi on an older page, Tamil came back. The page now sends `turn_on` and `turn_off` with single entries, and the server applies them to what is stored. It refuses to take the last language or the last choice away.
+
+### 80. An old case is for reading only (phase 5)
+
+If a parcel fails again after a booking, its old chat stays "resolved". It could still be taken over, and a person could write into a chat that the customer had left behind. Now only the newest case of a parcel can be worked on.
+
+### 81. Sample parcels in an outage (phase 5)
+
+The wait between two tries grows to two minutes at most, because a visitor is looking at the page. The page says that the courier did not answer and that we keep trying. Waiting for a free call neither counts as a failure nor hides an earlier one. If the courier refused all parcels for good, "Try again" starts them once more, at most every 30 seconds.

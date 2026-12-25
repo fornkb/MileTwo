@@ -70,8 +70,8 @@ test("results: what nobody measures is unknown, never zero", async ({ person, ou
     ["Resolved", "resolved"],
     ["Rescued", "rescued"],
     ["Median time to resolve", "time_to_resolve"],
-    ["From first contact to resolved", "contact_to_resolve"],
-    ["From failed delivery to a proven change", "time_to_write"],
+    ["From the first contact", "contact_to_resolve"],
+    ["To a proven change", "time_to_write"],
     ["Delivered", "delivered"],
     ["Cost for each rescue", "cost"],
   ];

@@ -29,6 +29,8 @@ export function changeWords(action: Action, change: Pick<ChangeContent, "date" |
       return "the return";
     case "opt_out":
       return "opted out";
+    default:
+      return "another change";
   }
 }
 
@@ -56,6 +58,7 @@ const TOO_LATE: Record<string, string> = {
   chat_is_over: `This chat has ended, and a newer one took its place. ${CHANGED_NOTHING}`,
   case_not_active: `This failed delivery is no longer open. ${CHANGED_NOTHING}`,
   suppressed: "The customer said STOP. Nobody can write to them any more.",
+  other_session: `Somebody else entered in this browser. ${CHANGED_NOTHING}`,
 };
 const REASONS: Record<string, string> = {
   not_agreed: "The customer has not said yes to this offer.",

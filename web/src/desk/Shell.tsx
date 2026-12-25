@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { ApiFailure } from "../api/client";
 import { useConnection } from "../api/connection";
-import { QUEUE_MS, useDeskFeed } from "../api/desk";
+import { QUEUE_MS, useBehind, useDeskFeed } from "../api/desk";
 import { useSession } from "../api/session";
 import type { Session } from "../api/types";
 import { Empty, Mark, toast, useGround } from "../shared/ui";
@@ -82,6 +82,7 @@ function useNoticeEnd(): void {
 export function Shell({ feedMs = QUEUE_MS, children }: { feedMs?: number; children: ReactNode }) {
   const { data: session, isError, refetch } = useSession();
   const { ok, lastAnswer } = useConnection();
+  const behind = useBehind();
   const [, navigate] = useLocation();
   useGround("work");
   useNoticeEnd();
@@ -93,7 +94,7 @@ export function Shell({ feedMs = QUEUE_MS, children }: { feedMs?: number; childr
   return (
     <div className={css.app}>
       <TopBar session={session ?? null} />
-      {!ok && <NoConnection since={lastAnswer} />}
+      {(!ok || behind !== null) && <NoConnection since={behind ?? lastAnswer} />}
       <div className={css.body} data-scroll="page">
         {session ? (
           <>

@@ -342,9 +342,7 @@ async def read_case(
         else None,
     )
     # The desk refuses every step here, see Desk._open.
-    over = silent or (
-        chat is not None and chat.state == "CLOSED" and case.active_case_id != case.id
-    )
+    over = silent or case.active_case_id != case.id
     row = await read_row(connection, keyring, scope, case.id, now=now)
     return CaseView(
         case_id=case.id,

@@ -41,7 +41,8 @@ const SEND_MS = 90_000;
 let csrf = "";
 let renew: (() => Promise<string>) | null = null;
 
-/** Set by the session, which also knows how to read the token again. */
+/** Set by the session, which also knows how to read the token again. `again` refuses when
+    somebody else uses this browser now, because the click was not meant for their parcels. */
 export function setCsrf(token: string, again?: () => Promise<string>): void {
   csrf = token;
   if (again !== undefined) renew = again;
@@ -105,8 +106,15 @@ async function call<T>(
     else if (method === "GET") connection.lost();
     throw failed;
   }
-  connection.works();
-  return reply.status === 204 ? (undefined as T) : ((await reply.json()) as T);
+  try {
+    const answer = reply.status === 204 ? undefined : await reply.json();
+    connection.works();
+    return answer as T;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    connection.lost(); // cut off on the way, so we know as little as without an answer
+    throw new ApiFailure(0, "offline", "The answer did not arrive completely.");
+  }
 }
 
 export const get = <T>(path: string, params?: Params, signal?: AbortSignal): Promise<T> =>
@@ -116,7 +124,7 @@ async function change<T>(method: string, path: string, body?: unknown): Promise<
   try {
     return await call<T>(method, path, { body });
   } catch (error) {
-    // Another tab entered again, so our token belongs to the session before. Nothing happened yet.
+    // Another tab signed in again, so our token belongs to the session before. Nothing happened yet.
     if (!(error instanceof ApiFailure && error.code === "csrf") || renew === null) throw error;
     csrf = await renew();
     return call<T>(method, path, { body });

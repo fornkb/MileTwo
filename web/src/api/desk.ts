@@ -2,7 +2,7 @@
    action names the version of the case on the screen, so nobody acts on something unread. */
 
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ApiFailure, get, patch, post } from "./client";
 import { poll } from "./poll";
 import type {
@@ -17,6 +17,7 @@ import type {
   QueueFacets,
   QueueFilters,
   Reason,
+  Session,
   Settings,
   SettingsPatch,
   Source,
@@ -32,6 +33,14 @@ export const PAGE = 100;
 
 /* ---------------------------------------------------------------- reads */
 
+const HEAL_MS = 4_000;
+/** The feed names every change once. If the read after it fails, nobody would ask for it again,
+    so a failed read repeats itself until it works. */
+const heals = {
+  refetchInterval: ({ state }: { state: { error: unknown } }): number | false =>
+    state.error instanceof ApiFailure && state.error.passing ? HEAL_MS : false,
+};
+
 export function useQueue(tab: Tab, filters: QueueFilters = {}, enabled = true) {
   return useQuery({
     queryKey: ["queue", tab, filters],
@@ -39,6 +48,7 @@ export function useQueue(tab: Tab, filters: QueueFilters = {}, enabled = true) {
       get<Queue>("/api/desk/cases", { tab, limit: PAGE, ...filters }, signal),
     placeholderData: keepPreviousData, // the old rows stay while the new ones load
     enabled,
+    ...heals,
   });
 }
 
@@ -47,6 +57,7 @@ export function useFacets(source?: Source) {
     queryKey: ["facets", source ?? null],
     queryFn: ({ signal }) => get<QueueFacets>("/api/desk/facets", { source }, signal),
     staleTime: 60_000,
+    ...heals,
   });
 }
 
@@ -55,6 +66,7 @@ export function useCase(id: string | null) {
     queryKey: ["case", id],
     queryFn: ({ signal }) => get<CaseView>(`/api/desk/cases/${id}`, undefined, signal),
     enabled: id !== null,
+    ...heals,
     retry: (count, error) => !(error instanceof ApiFailure && error.status === 404) && count < 2,
   });
 }
@@ -81,12 +93,17 @@ export function useDeskFeed(everyMs: number, source?: Source): void {
           }
           throw error;
         });
-        const first = cursor === null;
-        cursor = feed.cursor;
-        if (first) refresh(client);
-        else if (feed.changes.length > 0) {
-          refresh(client, new Set(feed.changes.map((change) => change.case_id)));
+        const session = client.getQueryData<Session | null>(["session"]);
+        if (session && session.mark !== feed.mark) {
+          // Another tab entered as somebody else. This page must not mix the two.
+          await client.invalidateQueries({ queryKey: ["session"] });
+          return false;
         }
+        const news = cursor === null || feed.changes.length > 0;
+        cursor = feed.cursor;
+        // Asking again before these answers are here would cancel them. With a slow server
+        // and steady news the page would then never see any.
+        if (news) await refresh(client);
         return feed.more;
       },
       () => speed.current,
@@ -95,16 +112,11 @@ export function useDeskFeed(everyMs: number, source?: Source): void {
   }, [client, source]);
 }
 
-/** Without ids everything is read again. A change without a case can concern any of them. */
-export function refresh(client: QueryClient, ids?: ReadonlySet<string | null>): void {
-  void client.invalidateQueries({ queryKey: ["queue"] });
-  void client.invalidateQueries({ queryKey: ["demo"] });
-  void client.invalidateQueries({ queryKey: ["metrics"] });
-  void client.invalidateQueries({
-    predicate: ({ queryKey: [kind, id] }) =>
-      kind === "case" && (ids === undefined || ids.has(null) || ids.has(id as string)),
-  });
-}
+const LIVE = new Set<unknown>(["queue", "case", "facets", "demo", "metrics", "settings"]);
+/** Everything on the screen is read again, not only the parcel that a change names. A STOP also
+    ends the chats of the customer's other parcels, and a new failure replaces an old case. */
+export const refresh = (client: QueryClient): Promise<void> =>
+  client.invalidateQueries({ predicate: ({ queryKey }) => LIVE.has(queryKey[0]) });
 
 /* ---------------------------------------------------------------- actions */
 
@@ -114,10 +126,11 @@ async function attempt<T>(client: QueryClient, run: () => Promise<T>): Promise<D
   try {
     return { ok: true, now: await run() };
   } catch (error) {
-    if (error instanceof ApiFailure) return { ok: false, failure: error };
-    throw error;
+    if (!(error instanceof ApiFailure)) throw error;
+    if (error.code === "other_session") void client.invalidateQueries({ queryKey: ["session"] });
+    return { ok: false, failure: error };
   } finally {
-    refresh(client); // after a 409 too, so the screen shows what really happened
+    void refresh(client); // after a 409 too, so the screen shows what really happened
   }
 }
 
@@ -178,6 +191,7 @@ export function useMetrics(from: string, to: string) {
     queryKey: ["metrics", from, to],
     queryFn: ({ signal }) => get<MetricsReply>("/api/desk/metrics", { from, to }, signal),
     placeholderData: keepPreviousData,
+    ...heals,
   });
 }
 
@@ -193,6 +207,7 @@ export function useSettings() {
   const query = useQuery({
     queryKey: ["settings"],
     queryFn: ({ signal }) => get<Settings>("/api/desk/settings", undefined, signal),
+    ...heals,
   });
   return {
     query,
@@ -203,8 +218,9 @@ export function useSettings() {
         client.setQueryData(["settings"], now);
         return { ok: true, now };
       } catch (error) {
-        if (error instanceof ApiFailure) return { ok: false, failure: error };
-        throw error;
+        if (!(error instanceof ApiFailure)) throw error;
+        if (error.code === "other_session") void client.invalidateQueries({ queryKey: ["session"] });
+        return { ok: false, failure: error };
       }
     },
   };
@@ -235,4 +251,19 @@ export function useDemoTools() {
         post<{ moved: boolean }>(`/api/demo/chats/${conversationId}/skip-wait`),
       ),
   };
+}
+
+/* ---------------------------------------------------------------- is the screen behind? */
+
+/** When the oldest list or case on the screen was read, if reading it again failed since. */
+export function useBehind(): number | null {
+  const cache = useQueryClient().getQueryCache();
+  return useSyncExternalStore(
+    (tell) => cache.subscribe(tell),
+    () =>
+      cache
+        .findAll({ type: "active", predicate: ({ queryKey: [kind] }) => kind === "queue" || kind === "case" })
+        .filter(({ state }) => state.data !== undefined && state.error instanceof ApiFailure && state.error.passing)
+        .reduce<number | null>((oldest, { state }) => Math.min(oldest ?? Infinity, state.dataUpdatedAt), null),
+  );
 }

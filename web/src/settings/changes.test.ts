@@ -35,9 +35,16 @@ it("never shows AI as on where the server has none", () => {
 });
 
 it("does not take the last language away", () => {
-  expect(flipped(["en", "hi"], "hi")).toEqual(["en"]);
-  expect(flipped(["en"], "ta")).toEqual(["en", "ta"]);
+  expect(flipped(["en", "hi"], "hi")).toEqual({ turn_off: ["hi"] });
+  expect(flipped(["en"], "ta")).toEqual({ turn_on: ["ta"] });
   expect(flipped(["en"], "en")).toBeNull();
+});
+
+it("switches one entry and keeps the order of the server", () => {
+  const switched = (brand: string, change: object) => withChange(settings, { brands: [{ brand, ...change }] }).brands.find((each) => each.brand === brand);
+  expect(switched("Tulsi Home", { turn_on: ["ta"] })?.languages).toEqual(["en", "ta"]);
+  expect(switched("Tulsi Home", { turn_on: ["reattempt"] })).toMatchObject({ languages: ["en"], actions: ["reattempt", "rto"], tone: "formal" });
+  expect(switched("Neem & Co", { turn_off: ["en"] })?.languages).toEqual(["hi"]);
 });
 
 it("takes whole minutes from 1 to 1440 only", () => {

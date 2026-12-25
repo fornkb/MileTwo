@@ -10,7 +10,7 @@ import { NOTHING } from "../shared/bill/proof";
 import { cx, Icon, Masked, Name, toast, useGround, useTitle } from "../shared/ui";
 import { clockText, REASONS } from "../shared/words";
 import css from "./CustomerSide.module.css";
-import { GETTING_READY, guide, momentOf, withPerson, type Guide, type Moment } from "./guide";
+import { GETTING_READY, guide, KEEP_TRYING, momentOf, withPerson, type Guide, type Moment } from "./guide";
 import { Loading, OwnPhone } from "./Phone";
 import { langOf } from "./phoneWords";
 import { Picker, type NewParcel } from "./Picker";
@@ -141,7 +141,9 @@ function Visit({ caseId }: { caseId: string | null }) {
     toast(
       done.failure.code === "demo_limit"
         ? "That is as many parcels as we can make for you."
-        : "The parcel was not made. Please try again.",
+        : done.failure.offline
+          ? "No answer. Look in your parcels before you make another."
+          : "The parcel was not made. Please try again.",
     );
   };
   const other = () => {
@@ -163,19 +165,19 @@ function Visit({ caseId }: { caseId: string | null }) {
           </button>
         </div>
       ) : (
-        <Waiting brand={row?.brand} />
+        <Waiting brand={row?.brand} guide={(status?.retrying ?? 0) > 0 ? KEEP_TRYING : GETTING_READY} />
       )}
     </Frame>
   );
 }
 
-const Waiting = ({ brand = "" }: { brand?: string }) => (
+const Waiting = ({ brand = "", guide: now = GETTING_READY }: { brand?: string; guide?: Guide }) => (
   <>
     <div className={css.device}>
       <Loading brand={brand} />
     </div>
     <div className={css.side}>
-      <Now guide={GETTING_READY} />
+      <Now guide={now} />
       <Bill proof={NOTHING} you name="bill" />
     </div>
   </>

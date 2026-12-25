@@ -114,10 +114,30 @@ async def test_two_people_saving_at_the_same_time_both_keep_their_change(desk: D
     assert brand["actions"] == body["all_actions"]
 
 
+async def test_a_switch_does_not_bring_back_what_somebody_else_took_out(desk: DeskWorld) -> None:
+    pilot = await desk.pilot()
+    await parcel(desk, pilot.id, PILOT_KEY)
+    one, two = await desk.staff("agent-one"), await desk.staff("agent-two")
+
+    def switch(**what: list[str]) -> dict[str, Any]:
+        return {"brands": [{"brand": BRAND, **what}]}
+
+    await one.patch(PATH, switch(turn_off=["ta", "rto"]))
+    body = (await two.patch(PATH, switch(turn_off=["hi"]))).body  # their page still shows Tamil
+    assert body["brands"][0]["languages"] == ["en", "hi-Latn"]
+    assert "rto" not in body["brands"][0]["actions"]
+    body = (await two.patch(PATH, switch(turn_on=["ta"]))).body
+    assert body["brands"][0]["languages"] == ["en", "hi-Latn", "ta"]
+    refused = await one.patch(PATH, switch(turn_off=["en", "hi-Latn", "ta"]))
+    assert (refused.status, refused.body["error"]["code"]) == (422, "nothing_left")
+    assert (await two.get(PATH)).body == body
+
+
 @pytest.mark.parametrize(
     "body",
     [
         {"mode": "off"},
+        {"brands": [{"brand": BRAND, "turn_on": ["fr"]}]},
         {"mode": None},
         {"ai_enabled": "yes"},
         {"remind_after_minutes": 0},

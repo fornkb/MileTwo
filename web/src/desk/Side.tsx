@@ -7,7 +7,12 @@ import { languageName, plural } from "../shared/words";
 import css from "./Case.module.css";
 import { courierSummary } from "./stream";
 
-const PAID: Record<string, string> = { COD: "COD", PREPAID: "Paid online" };
+/** The courier says "pending" once it has sent the payment link. That is not paid yet. */
+const PAID: Record<string, string> = {
+  COD: "COD",
+  PREPAID: "Paid online",
+  PREPAID_PENDING: "COD, payment link sent",
+};
 
 function payment(view: CaseView): string {
   const mode = view.shipment.payment_mode;

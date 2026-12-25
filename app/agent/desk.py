@@ -427,7 +427,7 @@ class Desk:
         chat = await lock_conversation(connection, tenant_id, conversation_id)
         if chat.state == State.OPTED_OUT or await is_suppressed(connection, shipment):
             raise DeskRefused(_CLOSED_TO_US)
-        if chat.state == State.CLOSED and shipment.active_case_id != chat.case_id:
+        if shipment.active_case_id != chat.case_id:  # also when it ended with a booking
             raise DeskRefused("chat_is_over")
         return shipment, chat
 

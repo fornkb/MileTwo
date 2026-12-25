@@ -158,6 +158,7 @@ export function Rows(props: {
   const shown = useRef({ listKey, rows });
   const hold = (pointed || walking) && shown.current.listKey === listKey;
   shown.current = { listKey, rows: hold ? steady(shown.current.rows, rows) : rows };
+  const listed = new Set(rows.map((row) => row.case_id));
   return (
     <div
       className={className}
@@ -169,7 +170,7 @@ export function Rows(props: {
       onBlur={() => setWalking(false)}
     >
       {shown.current.rows.map((row) => (
-        <Row key={row.case_id} row={row} me={me} readAt={readAt} search={search} compact={compact} here={row.case_id === here} />
+        <Row key={row.case_id} row={row} me={me} readAt={readAt} search={search} compact={compact} here={row.case_id === here} left={!listed.has(row.case_id)} />
       ))}
       {more && <p className={css.more}>These are the first {rows.length}. Search or filter to see others.</p>}
     </div>

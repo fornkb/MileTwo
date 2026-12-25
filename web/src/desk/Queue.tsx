@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useDemoStatus } from "../api/desk";
-import type { QueueFacets, Session } from "../api/types";
+import type { DemoStatus, QueueFacets, Session } from "../api/types";
 import { Empty, useNow } from "../shared/ui";
 import { plural, waited, waitingNow } from "../shared/words";
 import { Failed, Filters, Find, Loading, NoRows, Rows, TabPanel, Tabs, type Browsing } from "./Browse";
@@ -72,11 +72,7 @@ export function QueuePage(props: Browsing & { lists: Lists; session: Session; fa
           list.isError ? <Failed title="The queue did not load" error={list.error} again={() => void list.refetch()} /> : <Loading what="the queue" />
         ) : list.data.cases.length === 0 ? (
           <NoRows view={view} change={change} counts={list.data.counts}>
-            {visitor && list.data.counts.all === 0 && (made?.pending ?? 0) > 0 && (
-              <Empty title="Your parcels are on their way">
-                <p>They appear here in a few seconds.</p>
-              </Empty>
-            )}
+            {visitor && list.data.counts.all === 0 && made && (made.pending > 0 || made.failed > 0) ? <OnTheirWay made={made} /> : null}
           </NoRows>
         ) : (
           <div className={css.grid}>
@@ -86,5 +82,22 @@ export function QueuePage(props: Browsing & { lists: Lists; session: Session; fa
         )}
       </TabPanel>
     </main>
+  );
+}
+
+function OnTheirWay({ made: { pending, retrying } }: { made: DemoStatus }) {
+  const [, navigate] = useLocation();
+  if (pending === 0) {
+    return (
+      <Empty title="Your parcels did not get ready">
+        <p>The courier’s test system did not answer.</p>
+        <button onClick={() => navigate("/try")}>Try again</button>
+      </Empty>
+    );
+  }
+  return (
+    <Empty title="Your parcels are on their way">
+      <p>{retrying > 0 ? "The courier’s test system did not answer. We keep trying." : "They appear here in a few seconds."}</p>
+    </Empty>
   );
 }

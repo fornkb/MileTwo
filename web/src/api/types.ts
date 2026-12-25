@@ -96,6 +96,7 @@ export type Session = {
   operator: string;
   expires_at: string;
   csrf_token: string;
+  mark: string; // another one means that somebody else uses this browser now
 };
 export type Meta = { display_name: string; revision: string };
 
@@ -363,6 +364,7 @@ export type NewOffer =
 export type ChangeFeed = {
   cursor: string;
   more: boolean;
+  mark: string;
   changes: {
     cursor: string;
     at: string;
@@ -429,8 +431,12 @@ export type SettingsPatch = Partial<{
   ai_enabled: boolean;
   remind_after_minutes: number | null;
   hand_over_after_minutes: number | null;
-  /** What a brand leaves out stays as it is. */
-  brands: (Pick<BrandRules, "brand"> & Partial<Pick<BrandRules, "tone" | "languages" | "actions">>)[];
+  /** What a brand leaves out stays as it is. The page switches single entries on and off. */
+  brands: (Pick<BrandRules, "brand"> &
+    Partial<Pick<BrandRules, "tone">> & {
+      turn_on?: (BrandRules["languages"][number] | BrandRules["actions"][number])[];
+      turn_off?: (BrandRules["languages"][number] | BrandRules["actions"][number])[];
+    })[];
 }>;
 
 export type Tally = { total: number; passed: number };
