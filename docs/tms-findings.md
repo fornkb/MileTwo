@@ -26,7 +26,7 @@ The tool stays under 28 calls in a rolling minute, retries included, and saves m
 | E2 | Observed | Same key and body twice: 200 both times, identical bodies, one `REATTEMPT_SCHEDULED` event | Dedupe works |
 | E3 | Observed | Same key, different date and slot: 200, first answer repeated, booking unchanged, no error | Verify the response against the confirmed payload |
 | E4 | Observed | New key, new date and slot: 200. `next_attempt` is replaced and a second `REATTEMPT_SCHEDULED` event is added | Accepted, not rejected. **Automatic revisions stay off** (see decisions) |
-| E5 | Partly observed | Yesterday, four days ahead, a Sunday outside the window and a malformed date: 422 `BAD_DATE`, "date must be between (today) and (today + 3)". Bad slot: 422 `BAD_SLOT`. Today is accepted for morning and evening at 22:50 IST. A rejected call leaves the shipment unchanged | A Sunday *inside* the window is untested. It becomes possible from Thu 24 Dec |
+| E5 | Observed, the Sunday on 24 Dec 2026, 11:13 IST | Sunday 27 Dec, inside the window: 422 `SUNDAY`, "No deliveries on Sunday". Yesterday, four days ahead, a Sunday outside the window and a malformed date: 422 `BAD_DATE`, "date must be between (today) and (today + 3)". Bad slot: 422 `BAD_SLOT`. Today is accepted for morning and evening at 22:50 IST. A rejected call leaves the shipment unchanged | Our own Sunday rule agrees with the TMS. Its own code, not `BAD_DATE` |
 | E6 | Observed | Address update: 200, all four fields stored, event `ADDRESS_UPDATED`. Status stays `NDR` and the NDR stays open. Unserved pincode: 422 `NOT_SERVICEABLE`. Missing pincode: 422 `BAD_PINCODE` | **A re-attempt must still be booked.** Send all four fields |
 | E7 | Observed | Prepaid switch: 200, mode becomes `PREPAID_PENDING`, `payment_link` appears, event `PAYMENT_LINK_SENT`. Status stays `NDR`. A second switch with a new key adds a second `PAYMENT_LINK_SENT` event | **A re-attempt must still be booked.** Never switch twice |
 | E8 | Observed | RTO: 200, `RTO_CONFIRMED`, NDR closed. A later re-attempt: 200, `REATTEMPT_SCHEDULED` | RTO can be undone by accident. Guard it locally |
@@ -70,15 +70,54 @@ timeline event DELIVERY_FAILED, REATTEMPT_SCHEDULED, ADDRESS_UPDATED, PAYMENT_LI
                RTO_CONFIRMED, CUSTOMER_OPTED_OUT
 
 Errors  {"error": {"code", "message"}}
-  404 NOT_FOUND   409 OPTED_OUT   422 BAD_DATE, BAD_SLOT, BAD_PINCODE, NOT_SERVICEABLE
+  404 NOT_FOUND   409 OPTED_OUT   422 BAD_DATE, SUNDAY, BAD_SLOT, BAD_PINCODE, NOT_SERVICEABLE
 ```
+
+## Phase 2 write check
+
+Observed on 23 Dec 2026, 02:28 IST, with `python -m tools.tasks write-check --allow-sandbox-writes`: our own write code, the disposable tenant, four new synthetic NDRs, 23 calls. Two reads returned 500 and were retried. No 429.
+
+| Step | Result | Calls for the write | Proof |
+|---|---|---|---|
+| Booking | Succeeded in 1.0 s. A second run of the same write made no call | read, write | Reply matched. Timeline: one `REATTEMPT_SCHEDULED` |
+| Booking, reply dropped on our side after it arrived | Succeeded in 0.4 s | read, write, read | A fresh read matched. Timeline: one `REATTEMPT_SCHEDULED` |
+| Prepaid link | Succeeded after one read returned 500 | read, read, write | Reply matched |
+| STOP on that parcel | Opt-out accepted. Our side then refused a booking without a call | write | Reply matched |
+| Return | Succeeded. Our side then refused a booking without a call | read, write | Reply matched |
+
+Repeated at 10:42 IST after the review fixes, with four more synthetic NDRs: the same five results in 21 calls, with no 500 and no 429.
+
+The NDR row was identical in two reads, `attempted_at` included. That matters because a changed row counts as an update.
+
+## Phase 3 judge check
+
+Observed on 23 Dec 2026, 13:07 IST, with `python -m tools.tasks smoke-eval --allow-sandbox-writes`. The tool made a new key, new synthetic parcels, and talked to our own process on this computer only through the two judge routes. AI was off. Then it read the parcels back from the TMS itself. 7 of 7 scenarios passed with 20 calls of the tool and at most 66 of our service. No 429, no 503.
+
+| Scenario | Answers | What the TMS shows afterwards |
+|---|---|---|
+| "kal", then "parso", then yes | 200 | Fri 25 Dec, morning. One `REATTEMPT_SCHEDULED` |
+| Start the same parcel again | 200, same conversation, the receipt | Still one booking |
+| STOP before a booking | One acknowledgement, then `{"messages": []}` | `opted_out` is true, no booking |
+| STOP after a booking | One acknowledgement, then `{"messages": []}` | `opted_out` is true. The booking stays |
+| Made-up key, unknown parcel, unknown conversation | 401, 404, 404 | Nothing |
+| Our process restarted between the offer and the yes | 200 | Thu 24 Dec, evening. One `REATTEMPT_SCHEDULED` |
+
+Seconds per request, median and longest: start 0.16 and 0.36, a message 0.07 and 0.23, a yes that books 0.27 and 0.39, STOP 0.17 and 0.19. After the restart `/healthz` answered in 2.4 s and the first judge request in 3.0 s. This is a small sample from one computer and not a promise for the deployed service.
+
+Two earlier runs, at 12:21 and 12:34 IST, before fixes from two code reviews, had the same results in the TMS. Their longest yes took 1.8 s.
+
+New here: the TMS refuses a made-up key when we read a shipment with it. Until now `fake_tms/` only guessed that. Our service treats 401 and 403 alike, and we did not record which one it was.
+
+## Phase 4 judge check
+
+`smoke-eval` on 24 Dec 2026, 12:25 IST, commit 8319100, own throwaway tenant, real clock, AI off, app as a local process. 10 of 10 scenarios: booking with a correction, start again, STOP before and after a booking, errors 401 and 404, restart, address with a corrected pincode (`ADDRESS_UPDATED`), online payment (`PAYMENT_LINK_SENT`), return (`RTO_CONFIRMED`) and a check of the app log. Longest answers: start 1.25 s, booking 0.81 s, first answer after a restart 6.99 s. An earlier run at 11:18 IST on 574e3be also passed 10 of 10, with 3.94 s as its longest booking.
 
 ## Unresolved
 
-- A Sunday inside the three-day window (from 24 Dec: `probe E5 --allow-sandbox-writes`).
 - Whether a write that returns 500 or times out took effect. None failed here. Treat every such write as unknown and read the shipment back.
+- How a second failed delivery of one AWB looks. We expect a new NDR ID and a newer `DELIVERY_FAILED` event, and reopen only when both exist.
 - Real 429 format, and how long the TMS remembers an idempotency key.
 - Webhook payload and delay (E13).
 - What `payment_mode` becomes once a customer pays.
 
-`fake_tms/` reproduces these observations. The parts it had to guess are marked `Provisional` in the code: 401, the 429 body, and a Sunday inside the window.
+`fake_tms/` reproduces these observations. The parts it had to guess are marked `Provisional` in the code: the status and body for a wrong key, and the 429 body.

@@ -20,6 +20,9 @@ from app.tms.origin import SANDBOX_ORIGIN, resolve_tms_origin
 _MIN_SECRET_LENGTH = 32
 _MIN_DISTINCT_CHARACTERS = 10
 _QUIET_HOURS = re.compile(r"off|([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d")
+_STAFF_NAME = re.compile(r"[a-z][a-z0-9\-]{1,29}")
+_MIN_STAFF_CODE_LENGTH = 24
+_FALLBACK_HOST = "api.groq.com"  # a masked message may go to no other address
 _REQUIRED_IN_PRODUCTION = (
     "app_encryption_key",
     "phone_hash_secret",
@@ -51,7 +54,7 @@ class Settings(BaseSettings):
     app_env: AppEnv = AppEnv.DEVELOPMENT
     host: str = "127.0.0.1"
     port: Annotated[int, Field(ge=1, le=65535)] = 8000
-    display_name: Annotated[str, Field(min_length=1, max_length=60)] = "Delivery recovery"
+    display_name: Annotated[str, Field(min_length=1, max_length=60)] = "Failed-delivery recovery"
     public_url: str | None = None
     app_revision: str = "unknown"
     render_git_commit: str | None = None
@@ -68,12 +71,22 @@ class Settings(BaseSettings):
     # TMS and judge hooks.
     tms_base_url: str = SANDBOX_ORIGIN
     tms_api_key: SecretStr | None = None
+    # A second sandbox key, only for the public demo. Without it there is no demo.
+    demo_tms_api_key: SecretStr | None = None
+    # The header in which the host itself writes the visitor's address, for a limit of new demos
+    # per address. Empty: no such limit. Never name a header that a visitor can write.
+    client_ip_header: str | None = None
+    # Who may sign in to the desk: name:code,name:code. Empty means nobody.
+    staff_access: SecretStr | None = None
     eval_hooks_enabled: bool = False
     write_budget_seconds: Annotated[float, Field(gt=0, le=60)] = 15
     tms_full_sweep_minutes: Annotated[int, Field(ge=1)] = 60
     reminder_after_minutes: Annotated[int, Field(ge=1)] = 60
     handover_after_minutes: Annotated[int, Field(ge=1)] = 60
+    # The quiet window, for example 21:00-09:00. Only our own openers and reminders wait for it.
     quiet_hours: str = "off"
+    # Write first to customers of our own TMS key. Off until the owner wants real openers.
+    openers_enabled: bool = False
     ops_contact: str | None = None
 
     # AI. A missing key skips that provider. Nothing here can enable a paid one.
@@ -86,6 +99,13 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     openai_compat_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "openai/gpt-oss-20b"
+    # One limit for both providers together. Our own caps stay below the free allowances.
+    ai_timeout_seconds: Annotated[float, Field(gt=0, le=6)] = 6
+    ai_max_concurrent: Annotated[int, Field(ge=1, le=10)] = 2
+    gemini_max_per_minute: Annotated[int, Field(ge=1)] = 8
+    gemini_max_per_day: Annotated[int, Field(ge=1)] = 200
+    groq_max_per_minute: Annotated[int, Field(ge=1)] = 5
+    groq_max_per_day: Annotated[int, Field(ge=1)] = 90
 
     @property
     def is_production(self) -> bool:
@@ -94,6 +114,13 @@ class Settings(BaseSettings):
     @property
     def revision(self) -> str:
         return self.render_git_commit or self.app_revision
+
+    @property
+    def staff_codes(self) -> dict[str, SecretStr]:
+        if self.staff_access is None:
+            return {}
+        pairs = (entry.partition(":") for entry in self.staff_access.get_secret_value().split(","))
+        return {name.strip(): SecretStr(code.strip()) for name, _, code in pairs}
 
     @property
     def sqlalchemy_url(self) -> URL | None:
@@ -128,6 +155,23 @@ class Settings(BaseSettings):
             raise ValueError("must be a random value of at least 32 characters")
         return value
 
+    @field_validator("staff_access")
+    @classmethod
+    def _staff_list(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        pairs = [entry.partition(":") for entry in value.get_secret_value().split(",")]
+        names, codes = [name.strip() for name, _, _ in pairs], [code.strip() for *_, code in pairs]
+        if not all(_STAFF_NAME.fullmatch(name) for name in names) or len(set(names)) < len(names):
+            raise ValueError("must be name:code,name:code with different lower-case names")
+        strong = (
+            len(c) >= _MIN_STAFF_CODE_LENGTH and len(set(c)) >= _MIN_DISTINCT_CHARACTERS
+            for c in codes
+        )
+        if not all(strong) or len(set(codes)) < len(codes):
+            raise ValueError("every code must be different, random and at least 24 characters")
+        return value
+
     @field_validator("quiet_hours")
     @classmethod
     def _quiet_hours_format(cls, value: str) -> str:
@@ -137,10 +181,10 @@ class Settings(BaseSettings):
 
     @field_validator("openai_compat_base_url")
     @classmethod
-    def _https_only(cls, value: str) -> str:
+    def _known_free_host(cls, value: str) -> str:
         parts = urlsplit(value)
-        if parts.scheme != "https" or not parts.hostname or parts.username:
-            raise ValueError("must be an https URL without credentials")
+        if parts.scheme != "https" or parts.netloc != _FALLBACK_HOST:
+            raise ValueError(f"must be an https URL on {_FALLBACK_HOST}")
         return value.rstrip("/")
 
     @field_validator("free_tier_only")
@@ -157,6 +201,8 @@ class Settings(BaseSettings):
             _ = self.sqlalchemy_url
         except ValueError as exc:
             raise ValueError(f"DATABASE_URL {exc}") from None
+        if self.demo_tms_api_key is not None and self.demo_tms_api_key == self.tms_api_key:
+            raise ValueError("DEMO_TMS_API_KEY must not be the key in TMS_API_KEY")
         if self.is_production:
             self._check_production_secrets()
             self._check_public_url()

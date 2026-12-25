@@ -1,0 +1,52 @@
+/* One parcel. Wide in the queue, and in two lines beside a case, on phones and on the start page. */
+.row { --cols: 74px minmax(240px, 2fr) minmax(200px, 1.45fr) minmax(170px, 1.3fr) 74px 178px 92px; color: inherit; text-decoration: none; position: relative; display: grid; border-bottom: 1px solid var(--hair); font-size: 14px; line-height: 1.4; }
+.row:hover { background: #f2f5ff; }
+.row:focus-visible { outline-offset: -3px; }
+.wide, .cols { grid-template-columns: var(--cols); gap: 16px; align-items: center; padding: 0 16px; }
+.wide { min-height: 46px; padding-block: 6px; }
+.wide:last-child { border-bottom: 0; }
+.cols { --cols: 74px minmax(240px, 2fr) minmax(200px, 1.45fr) minmax(170px, 1.3fr) 74px 178px 92px; display: grid; height: 34px; font-size: 12.5px; color: var(--soft); background: #f8f9fd; border-bottom: 1px solid var(--line); }
+.row, .cols { --hair: #e6eaf3; }
+
+.wait { font-variant-numeric: tabular-nums; font-stretch: 88%; font-weight: 560; white-space: nowrap; }
+.why { font-weight: 600; }
+.parcel { display: grid; line-height: 1.3; }
+.wide .parcel > span:last-child { color: var(--soft); font-size: 13px; }
+.cause { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
+.booking { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.who { color: var(--soft); }
+.person { color: var(--ink); font-weight: 600; }
+
+.urgent .wait, .late .wait { color: var(--red); font-weight: 720; }
+.urgent::before, .late::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--red); }
+.late::before { background: repeating-linear-gradient(var(--red) 0 5px, transparent 5px 9px); }
+
+.compact { grid-template: 'why wait' auto 'parcel booking' auto / minmax(0, 1fr) auto; gap: 3px 12px; padding: 10px 14px 10px 16px; }
+.compact .why { grid-area: why; line-height: 1.32; }
+.compact .wait { grid-area: wait; }
+.compact .parcel { grid-area: parcel; font-size: 13px; display: block; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compact .booking { grid-area: booking; }
+.marks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px 6px; }
+.marks:empty { display: none; }
+
+.here { background: #e6ebff; box-shadow: inset 4px 0 0 var(--pen); }
+.here::before { display: none; }
+.left .wait, .left .booking, .left .marks, .left .cause { visibility: hidden; }
+.left::before { display: none; }
+.left .why { color: var(--soft); font-weight: 450; }
+
+@media (min-width: 861px) and (max-width: 1240px) {
+  .wide, .cols { --cols: 64px minmax(210px, 2fr) minmax(180px, 1.4fr) minmax(130px, 1fr) 60px; }
+  .cols > :nth-child(6), .cols > :nth-child(7), .wide .booking, .wide .who { display: none; }
+}
+@media (max-width: 860px) {
+  .cols { display: none; }
+  .wide { grid-template: 'why wait' auto 'parcel booking' auto 'cause cause' auto / minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; }
+  .wide .why { grid-area: why; }
+  .wide .wait { grid-area: wait; }
+  .wide .parcel { grid-area: parcel; }
+  .wide .cause { grid-area: cause; font-size: 13px; color: var(--soft); }
+  .wide .cause :global(.tag) { color: var(--ink); }
+  .wide .booking { grid-area: booking; }
+  .wide .what, .wide .lang, .wide .who { display: none; }
+}

@@ -4,6 +4,7 @@ Everything stores and compares UTC. Business rules (dates, slots, Sundays) use I
 Tests inject their own clock instead of patching the standard library.
 """
 
+import asyncio
 import time
 from datetime import UTC, date, datetime
 from typing import Protocol
@@ -21,6 +22,10 @@ class Clock(Protocol):
         """Seconds that never go backwards, for deadlines and durations."""
         ...
 
+    async def sleep(self, seconds: float) -> None:
+        """Wait. Tests advance their own time instead."""
+        ...
+
 
 class SystemClock:
     def now(self) -> datetime:
@@ -28,6 +33,9 @@ class SystemClock:
 
     def monotonic(self) -> float:
         return time.monotonic()
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
 
 
 def to_ist(moment: datetime) -> datetime:

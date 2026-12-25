@@ -1,1 +1,1 @@
-"""Customer channels. Not implemented yet (phase 3)."""
+"""Customer channels besides the judge routes. Not implemented yet."""

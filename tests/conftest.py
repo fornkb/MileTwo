@@ -10,7 +10,7 @@ import os
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import psycopg
@@ -24,6 +24,9 @@ from app.db.engine import create_engine
 from app.db.migrate import upgrade_to_head
 from app.db.url import parse_database_url
 from tests.flaky_proxy import FlakyProxy
+
+if TYPE_CHECKING:
+    from tests.world import World
 
 
 def pytest_asyncio_loop_factories(
@@ -62,6 +65,11 @@ class FakeClock:
     def advance(self, seconds: float) -> None:
         self.seconds += seconds
 
+    async def sleep(self, seconds: float) -> None:
+        """Time passes at once. The yield lets other tasks run, as a real wait would."""
+        self.advance(max(0.0, seconds))
+        await asyncio.sleep(0)
+
 
 @pytest.fixture
 def fake_clock() -> FakeClock:
@@ -72,9 +80,17 @@ def fake_clock() -> FakeClock:
 
 
 class DatabaseFactory:
+    """One database per test. Finished ones are dropped a few at a time.
+
+    The local test server keeps its files in memory, and all of them together do not fit.
+    """
+
+    KEEP_FINISHED = 10
+
     def __init__(self, admin: URL) -> None:
         self._admin = admin
-        self._created: list[str] = []
+        self._in_use: list[str] = []
+        self._finished: list[str] = []
 
     def _connect(self) -> psycopg.Connection[Any]:
         return psycopg.connect(
@@ -90,12 +106,23 @@ class DatabaseFactory:
             statement += sql.SQL(" TEMPLATE {}").format(sql.Identifier(template))
         with self._connect() as connection:
             connection.execute(statement)
-        self._created.append(name)
+        self._in_use.append(name)
         return self._admin.set(database=name)
 
+    def finish(self, url: URL) -> None:
+        assert url.database is not None
+        self._in_use.remove(url.database)
+        self._finished.append(url.database)
+        if len(self._finished) >= self.KEEP_FINISHED:
+            self._drop(self._finished)
+            self._finished.clear()
+
     def drop_all(self) -> None:
+        self._drop(self._finished + self._in_use)
+
+    def _drop(self, names: list[str]) -> None:
         with self._connect() as connection:
-            for name in self._created:
+            for name in names:
                 connection.execute(
                     sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
                 )
@@ -115,8 +142,10 @@ def databases() -> Iterator[DatabaseFactory]:
 
 
 @pytest.fixture
-def empty_database(databases: DatabaseFactory) -> URL:
-    return databases.create()
+def empty_database(databases: DatabaseFactory) -> Iterator[URL]:
+    url = databases.create()
+    yield url
+    databases.finish(url)
 
 
 @pytest.fixture(scope="session")
@@ -128,8 +157,10 @@ def migrated_template(databases: DatabaseFactory) -> str:
 
 
 @pytest.fixture
-def database(databases: DatabaseFactory, migrated_template: str) -> URL:
-    return databases.create(template=migrated_template)
+def database(databases: DatabaseFactory, migrated_template: str) -> Iterator[URL]:
+    url = databases.create(template=migrated_template)
+    yield url
+    databases.finish(url)
 
 
 @pytest.fixture
@@ -137,6 +168,14 @@ async def engine(database: URL) -> AsyncIterator[AsyncEngine]:
     engine = create_engine(database)
     yield engine
     await engine.dispose()
+
+
+@pytest.fixture
+def world(engine: AsyncEngine, fake_clock: FakeClock) -> "World":
+    """Real Postgres, the fake TMS and simulated time."""
+    from tests.world import World
+
+    return World.build(engine, fake_clock)
 
 
 @pytest.fixture

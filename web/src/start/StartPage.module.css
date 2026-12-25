@@ -1,0 +1,76 @@
+/* The start page around the scene. The poster is one screen high. */
+.page { --side-space: clamp(20px, 5vw, 76px); overflow-x: clip; }
+
+.hero { background: var(--poster); color: #fff; min-height: 100svh; display: grid; grid-template-rows: auto auto minmax(380px, 1fr) auto; padding: 0 var(--side-space); overflow: clip; position: relative; }
+.hero > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 22px 0; }
+.hero > header :global(.name) { font-size: 16px; }
+.onblue { background: transparent; border-color: rgb(255 255 255 / 0.7); color: #fff; }
+button.onblue:hover { background: #fff; color: var(--pen-dark); border-color: #fff; }
+
+.pitch { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px 60px; align-items: end; padding-top: clamp(8px, 2.4vh, 34px); position: relative; z-index: 2; }
+.pitch h1 { font-size: clamp(56px, min(8.1vw, 14.6vh), 132px); font-weight: 800; font-stretch: 75%; line-height: 0.86; letter-spacing: -0.022em; text-wrap: initial; }
+.pitch h1 span { display: block; }
+.why { display: grid; gap: 14px; justify-items: start; padding-bottom: 6px; }
+.why p { font-size: 18px; line-height: 1.38; }
+.why .note { font-size: 14px; line-height: 1.45; color: #dbe1ff; }
+.why .said { font-size: 16px; color: #fff; }
+button.go { background: var(--yellow); border-color: var(--yellow); color: var(--ink); font-weight: 680; }
+button.go:hover { background: #fff; border-color: #fff; }
+.go :global(.icon) { transition: transform 0.25s var(--out); }
+.go:hover :global(.icon) { transform: translateX(4px); }
+.going::after { content: ''; display: inline-block; width: 1.2em; margin-left: -8px; text-align: left; animation: dots 1.2s steps(1) infinite; }
+@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+.below { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 10px 0 24px; position: relative; z-index: 2; }
+.below p { font-size: 17px; }
+
+/* ---------------------------------------------------------------- no stamp, no promise */
+.honest { background: #fff; padding: clamp(64px, 10vw, 130px) var(--side-space); display: grid; grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.28fr); gap: 40px clamp(36px, 6vw, 90px); align-items: center; }
+.honest h2, .sign h2 { font-size: clamp(42px, 5vw, 74px); font-weight: 790; font-stretch: 76%; line-height: 0.92; letter-spacing: -0.02em; }
+.text { display: grid; gap: 20px; justify-items: start; }
+.text p { font-size: 18px; max-width: 38ch; }
+.choices { display: grid; gap: 8px; width: min(100%, 300px); }
+.choices button { justify-content: flex-start; min-height: 48px; font-size: 17px; padding-inline: 16px; }
+.choices [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.result { display: grid; gap: 26px; min-width: 0; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; min-height: 104px; }
+.sides dt { font-size: 14px; color: var(--soft); }
+.sides dd { font-size: 18px; line-height: 1.38; margin-top: 3px; animation: up 0.35s var(--out); }
+@keyframes up { from { opacity: 0; transform: translateY(14px); } }
+
+/* ---------------------------------------------------------------- two doors */
+.doors { display: grid; grid-template-columns: 1fr 1fr; }
+.door { min-height: 640px; min-width: 0; padding: clamp(40px, 5vw, 76px) var(--side-space) 0; display: grid; grid-template-rows: auto 1fr; gap: 40px; overflow: clip; }
+.you { background: var(--yellow); }
+.op { background: var(--ink); color: #fff; }
+.sign { display: grid; gap: 14px; justify-items: start; }
+.sign p { font-size: 18px; max-width: 36ch; }
+.sign .note { font-size: 16px; }
+.sign .note:empty { display: none; }
+.op button:global(.primary) { background: #fff; border-color: #fff; color: var(--ink); }
+.op button:global(.primary):hover { background: var(--yellow); border-color: var(--yellow); }
+.you button:global(.primary) { background: var(--ink); border-color: var(--ink); }
+.you button:global(.primary):hover { background: var(--pen); border-color: var(--pen); }
+.peek { position: relative; min-height: 340px; }
+.phone { position: absolute; inset: 0 auto auto 0; width: min(100%, 380px); height: 560px; border-radius: 26px; box-shadow: 0 30px 60px -20px rgb(90 66 0 / 0.55); transition: transform 0.6s var(--out); }
+.rows { position: absolute; inset: 0 auto auto 0; width: min(560px, 118%); background: #fff; color: var(--ink); border-radius: 12px 0 0 0; padding: 6px; transition: transform 0.6s var(--out); }
+.rows a { font-size: 15px; }
+.door:hover .peek > * { transform: translateY(-14px); }
+
+.foot { background: #fff; padding: 34px var(--side-space) 74px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 40px; }
+
+@media (max-width: 900px) {
+  .hero { grid-template-rows: auto auto minmax(396px, auto) auto; }
+  .hero > header { padding: 14px 0; }
+  .hero > header :global(.name) { font-size: 15px; }
+  .pitch { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 14px; }
+  .pitch h1 { font-size: clamp(50px, 16.4vw, 104px); }
+  .why .go { width: 100%; }
+  .below { flex-direction: column; align-items: flex-start; gap: 14px; padding-bottom: 34px; }
+  .honest, .doors { grid-template-columns: minmax(0, 1fr); }
+  .door { min-height: 0; }
+  .sides { grid-template-columns: 1fr; gap: 16px; }
+  .choices { width: 100%; }
+}
+@media (max-width: 700px) { .result { --copy-height: 124px; } }
+/* Nothing would move, so there is nothing to play again. */
+@media (prefers-reduced-motion: reduce) { .again { display: none; } }

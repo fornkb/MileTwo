@@ -1,13 +1,18 @@
 """Async engine with a small pool, plus the one way to open a short transaction."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from sqlalchemy import text
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
+from app.clock import Clock
+
 CONNECT_TIMEOUT_SECONDS = 5
+# Deadlock, lock timeout, statement timeout.
+_LOST_RACES = frozenset({"40P01", "55P03", "57014"})
 
 
 def create_engine(url: URL) -> AsyncEngine:
@@ -44,3 +49,26 @@ async def short_transaction(
             {"limit": str(timeout_ms)},
         )
         yield connection
+
+
+async def repeat_lost_races[T](
+    clock: Clock,
+    deadline: float,
+    transaction: Callable[[], Awaitable[T]],
+    *,
+    also_lost_connections: bool = False,
+) -> T:
+    """Run one short transaction again when Postgres ended it because of other people's locks.
+
+    Everything it did was rolled back. After a lost connection it may have been committed, so
+    only a transaction that is safe to repeat may ask for that.
+    """
+    while True:
+        try:
+            return await transaction()
+        except DBAPIError as error:
+            lost_race = getattr(error.orig, "sqlstate", None) in _LOST_RACES
+            lost_connection = also_lost_connections and error.connection_invalidated
+            if not (lost_race or lost_connection) or clock.monotonic() >= deadline:
+                raise
+        await clock.sleep(0.05)

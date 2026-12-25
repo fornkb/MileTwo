@@ -1,0 +1,41 @@
+/* The paper on the table. Scene.tsx moves it by timing.ts. The papers themselves come from the shared bill. */
+.scene { position: relative; perspective: 1500px; perspective-origin: 50% 20%; min-width: 0; margin-inline: calc(-1 * var(--side-space)); }
+.table { position: absolute; left: 50%; top: 52%; width: 372px; height: 286px; transform-style: preserve-3d; will-change: transform; }
+.sheet { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
+.shade { position: absolute; inset: 6px 2px 0; background: #070f52; border-radius: 6px; }
+.sheet .copy { --hole: 4px; --step: 15.9px; height: 100%; padding: 20px 24px 18px; }
+.c .copy { transform-origin: 100% 50%; }
+.t .val { position: relative; }
+.val .form { position: absolute; inset: 0; padding-block: 18px 0; }
+.main b { font-size: 60px; width: max-content; }
+.main span { font-size: 29px; width: max-content; }
+.val .was { font-size: 20px; margin-bottom: 4px; }
+.was s { display: inline-block; }
+.sheet .copy footer svg:not(.hand) { width: 166px; margin: -14px 4px 7px auto; }
+.hand { position: absolute; left: 4px; bottom: -14px; width: 118px; overflow: visible; }
+.hand path { fill: none; stroke: var(--pen); stroke-width: 4.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+
+.penspot { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
+.pen { position: absolute; left: -15px; bottom: 0; width: 30px; height: 250px; transform-origin: 50% 100%; }
+.pen svg { width: 100%; height: 100%; overflow: visible; }
+.penshade { position: absolute; left: 0; top: -8px; width: 210px; height: 16px; background: linear-gradient(90deg, rgb(7 15 82 / 0.5), transparent); filter: blur(6px); transform-origin: 0 50%; rotate: -24deg; }
+.said { position: absolute; left: clamp(20px, 7vw, 110px); top: 16%; background: #fff; color: var(--ink); border-radius: 20px 20px 20px 5px; padding: 14px 20px; box-shadow: 0 20px 50px -10px rgb(7 15 82 / 0.7); transform-origin: 0 100%; }
+.said p { font-size: 24px; font-weight: 620; }
+.said small { font-size: 15px; color: var(--soft); }
+
+@media (max-width: 900px) {
+  .table { top: 50%; }
+  .said { left: 20px; top: 4%; z-index: 3; }
+}
+
+/* On a phone the bill is torn downwards, so it stays large enough to read. */
+.tall .c .copy, .tall .t .copy { mask: radial-gradient(circle 4px at 50% var(--side), #0000 96%, #000) 0 0 / 15.5px 100%; border-radius: 5px; }
+.tall .u .copy { mask: radial-gradient(circle 4px at 50% 0, #0000 96%, #000) 0 0 / 15.5px 51% repeat-x, radial-gradient(circle 4px at 50% 100%, #0000 96%, #000) 0 100% / 15.5px 51% repeat-x; }
+.tall .sheet .copy { padding: 12px 22px 11px; gap: 2px; }
+.tall .sheet .copy footer { min-height: 46px; }
+.tall .main { display: flex; align-items: baseline; gap: 10px; }
+.tall .main b { font-size: 48px; }
+.tall .main span { font-size: 26px; margin: 0; }
+.tall .val .was { margin: 0; }
+.tall .line { height: 26px; }
+.tall .sheet .copy footer svg:not(.hand) { width: 136px; }

@@ -21,8 +21,15 @@ _MESSAGES = {
 class ApiError(HTTPException):
     """An expected failure with a stable code and a message we wrote ourselves."""
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
-        super().__init__(status_code)
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(status_code, headers=headers)
         self.code = code
         self.message = message
 
@@ -44,7 +51,7 @@ def error_response(
 
 async def handle_http_error(_request: Request, exc: Exception) -> JSONResponse:
     if isinstance(exc, ApiError):
-        return error_response(exc.status_code, exc.code, exc.message)
+        return error_response(exc.status_code, exc.code, exc.message, headers=exc.headers)
     if isinstance(exc, HTTPException):
         return error_response(exc.status_code, headers=exc.headers)
     raise exc

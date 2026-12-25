@@ -1,0 +1,43 @@
+/* What the queue and the list beside a case share: tabs, search and filters. */
+.tabs { display: flex; gap: 2px; margin-right: 8px; }
+.tabs button { border-color: transparent; background: none; border-radius: 6px; padding-inline: 12px; font-weight: 550; }
+.tabs button:hover { background: #e4e9ff; }
+.tabs :global(.count) { color: var(--soft); font-weight: 450; }
+.tabs [aria-selected='true'] { background: var(--ink); color: #fff; }
+.tabs [aria-selected='true'] :global(.count) { color: #d5daf0; }
+
+.find { position: relative; }
+.find :global(.icon) { position: absolute; left: 10px; top: 9px; color: var(--soft); }
+.find input { padding-left: 34px; width: 190px; }
+
+.filterbox { position: relative; }
+.filterbox > summary { min-height: 36px; padding: 0 13px; border: 1.5px solid var(--edge); border-radius: 7px; background: #fff; font-weight: 550; }
+.filterbox :global(.pop) { top: calc(100% + 6px); left: 0; width: 380px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.filterbox label { display: grid; gap: 3px; font-size: 13px; color: var(--soft); }
+.filterbox select { color: var(--ink); font-size: 14px; width: 100%; }
+.used { display: flex; gap: 6px; flex-wrap: wrap; }
+.used button { background: #dfe5fb; border-color: transparent; }
+.used :global(.icon) { width: 13px; height: 13px; }
+
+.narrow.tabs { padding: 10px 8px 0; margin: 0; }
+.narrow.tabs button { padding-inline: 7px; font-size: 13.5px; font-stretch: 92%; min-height: 32px; gap: 5px; white-space: nowrap; }
+.narrow.find { flex: 1; }
+.narrow.find input { width: 100%; }
+.narrow.filterbox :global(.pop) { left: auto; right: -160px; }
+
+.ghost { display: grid; }
+.ghost > div { display: flex; gap: 16px; padding: 13px; background: #fff; border-bottom: 1px solid #e6eaf3; }
+.ghost span { height: 14px; border-radius: 4px; flex: 1; background: #e2e6f1; }
+.ghost span:nth-child(2) { flex: 3; }
+.more { padding: 12px 16px; color: var(--soft); }
+
+@media (max-width: 860px) {
+  .tabs button:focus-visible { outline-offset: -3px; } /* this row scrolls sideways and would cut it */
+  .tabs { margin: 0; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tabs button { flex: 1 0 auto; padding-inline: 6px; min-height: 42px; gap: 5px; white-space: nowrap; }
+  .find { flex: 1; }
+  .find input { width: 100%; min-height: 42px; }
+  .find :global(.icon) { top: 12px; }
+  .filterbox > summary { min-height: 42px; }
+  .filterbox :global(.pop) { left: auto; right: 0; width: min(350px, 92vw); }
+}

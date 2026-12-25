@@ -1,1 +1,1 @@
-"""Suppression, validation and privacy policy. Not implemented yet (phases 2 to 4)."""
+"""Who may still be contacted, what a model may see, and what we never promise."""
