@@ -1,10 +1,11 @@
 """Turn a decision into the exact words for the customer. Fixed templates, never free text.
 
 `Said.shown` is the same text for staff lists, without the address and the pincode.
+`Said.english` is what `shown` says in English, for a person who does not read the language.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from app.agent.steps import NewOffer, Reply, Situation
 from app.core.rules import AddressChange, Payload, Reattempt
@@ -28,7 +29,7 @@ _NOTES = {
     "LEAVE WITH SECURITY": "note_security",
 }
 _EXTRA_LINES = {Language.ENGLISH: "english_line", Language.HINGLISH: "hinglish_line"}
-_DONE = {
+DONE = {
     Action.REATTEMPT: "booked",
     Action.RTO: "rto_done",
     Action.ADDRESS: "address_saved",
@@ -43,6 +44,7 @@ _BRAND_LENGTH = 60
 class Said:
     text: str = field(repr=False)
     shown: str
+    english: str | None = None
 
 
 def opener(
@@ -84,7 +86,15 @@ def words_for(step: Reply | NewOffer, chat: Situation, ops_contact: str | None) 
     text = " ".join(_say(part, chat, values) for part in parts)
     guard(text)
     hidden = {name: f"[{name}]" for name in ("address", "pincode")}
-    return Said(text, " ".join(_say(part, chat, {**values, **hidden}) for part in parts))
+    english = replace(chat, language=Language.ENGLISH)
+    return Said(
+        text,
+        " ".join(_say(part, chat, {**values, **hidden}) for part in parts),
+        " ".join(
+            _say(part, english, {**_values(english, payload, pincode, ops_contact), **hidden})
+            for part in parts
+        ),
+    )
 
 
 def _say(template: str, chat: Situation, values: dict[str, str]) -> str:
@@ -140,7 +150,7 @@ def outcome_text(
     """The one message about a finished write. Success words only for a verified success."""
     spoken = Language(language) if language else Language.ENGLISH
     if ending is Ending.SUCCEEDED:
-        key = _DONE[action]
+        key = DONE[action]
     elif ending is Ending.FAILED:
         key = _FAILED.get(action, "not_done")
     elif ending is Ending.CANCELLED:

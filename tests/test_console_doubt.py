@@ -40,7 +40,10 @@ async def test_a_late_proof_does_not_rewrite_the_doubt(case: DeskCase) -> None:
     after = [entry["title"] for entry in view["timeline"]]
     assert after[: len(before)] == before
     assert "A person has to check this change" in before
-    assert after[len(before) :] == ["A doubtful change was checked again", "Verified on the TMS"]
+    assert after[len(before) :] == [
+        "A doubtful change was checked again",
+        "Verified with the courier",
+    ]
     # The customer still waits for the news, so the card has it ready.
     assert "Tue 22 Dec" in view["handover"]["suggested_reply"]["text"]
 

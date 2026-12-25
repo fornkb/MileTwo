@@ -123,6 +123,7 @@ class SilenceJobs:
                 template="reminder",
                 text=text,
                 display_text=text,
+                english=self._text(brand, Language.ENGLISH, tone),
                 delivery_state="delivered",
                 now=now,
             )

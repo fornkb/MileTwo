@@ -24,7 +24,7 @@ from app.core.tenants import Source, TenantContext, load_tenant
 from app.crypto import Keyring
 from app.db.engine import repeat_lost_races, short_transaction
 from app.db.models import CLOSED_CONVERSATION_STATES, Case, Conversation, Message, Outbox, Shipment
-from app.outbox.effects import Verdict, compare, receipt
+from app.outbox.effects import Verdict, compare, receipt, seen_instead
 from app.outbox.enqueue import FINAL_ACTIONS, RECIPIENT_CHANGED
 from app.outbox.settle import (
     CHANGE_AFTER_OUTCOME,
@@ -159,6 +159,10 @@ class Rechecks:
             if await heed_tms_stop(connection, self._keyring, now, locked.shipment, view):
                 locked = await lock_write(connection, doubt.write.id)
             if finding is not Finding.PROVEN:
+                seen = seen_instead(Action(locked.write.action), view, finding.value, now)
+                await connection.execute(
+                    update(Outbox).where(Outbox.id == locked.write.id).values(receipt=seen)
+                )
                 return finding
             await settle(
                 connection,

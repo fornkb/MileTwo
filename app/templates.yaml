@@ -582,6 +582,8 @@ slots:
 # Answers that a customer can tap. Whoever types a label instead must be understood the same way,
 # so a test reads every label with the rules. If it fails, change the label.
 buttons:
+  # Opens the answers that are not needed first. It sends nothing.
+  more: {en: Something else, hi-Latn: Kuch aur, hi: कुछ और, ta: வேறு ஏதாவது}
   labels:
     "yes": {en: "Yes", hi-Latn: "Haan", hi: "हाँ", ta: "ஆம்"}
     "no": {en: "No", hi-Latn: "Nahi", hi: "नहीं", ta: "இல்லை"}

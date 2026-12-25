@@ -42,6 +42,7 @@ async def speak(
         template=template,
         text=said.text,
         display_text=said.shown,
+        english=said.english,
         delivery_state=delivery_state,
         now=now,
     )

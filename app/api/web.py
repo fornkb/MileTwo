@@ -7,6 +7,18 @@ from starlette.types import Receive, Scope, Send
 
 from app.api.errors import error_response
 
+# The browser itself refuses every request to another server, and no other page can frame ours.
+# Data addresses are only the paper texture in our own styles and the empty icon.
+_ONLY_US = "; ".join(
+    (
+        "default-src 'self'",
+        "img-src 'self' data:",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    )
+)
 _MACHINE_PATHS = frozenset({"api", "assets", "healthz", "hooks", "readyz", "webhooks"})
 
 
@@ -27,4 +39,5 @@ class WebApp:
             return error_response(405, headers={"Allow": "GET, HEAD"})
         if not self._index.is_file():
             return error_response(503, "web_not_built", "The web page has not been built.")
-        return FileResponse(self._index, headers={"Cache-Control": "no-cache"})
+        headers = {"Cache-Control": "no-cache", "Content-Security-Policy": _ONLY_US}
+        return FileResponse(self._index, headers=headers)

@@ -169,6 +169,9 @@ async def test_page_and_assets_are_served(client: httpx.AsyncClient) -> None:
         assert page.status_code == 200
         assert page.headers["content-type"].startswith("text/html")
         assert page.headers["cache-control"] == "no-cache"
+        rules = page.headers["content-security-policy"].split("; ")
+        assert {"default-src 'self'", "frame-ancestors 'none'"} <= set(rules)
+        assert not any("http" in rule or "*" in rule for rule in rules), "no other server"
     assert "javascript" in (await client.get("/assets/app.js")).headers["content-type"]
     assert (await client.post("/")).status_code == 405
 

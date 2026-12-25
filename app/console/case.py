@@ -24,6 +24,8 @@ from app.agent.steps import Draft
 from app.clock import to_ist
 from app.console.changes import current_cursor
 from app.console.handover import HandoverCard, Known, handover_card
+from app.console.proof import Proof, Subject, fingerprint, read_proofs
+from app.console.queue import QueueRow, read_row
 from app.console.scope import Scope, anywhere, visible
 from app.console.timeline import (
     NOT_VERIFIED,
@@ -134,7 +136,9 @@ class MessageView(BaseModel):
     turn: int
     sender: str
     kind: str
+    template: str | None
     text: str
+    english: str | None  # our own text in English, when the chat is in another language
     at: datetime
     delivery_state: str
     ai_saw: AiView | None  # only for messages of the customer
@@ -165,6 +169,7 @@ class WriteView(BaseModel):
     verified_at: datetime | None
     why: str
     verified: str | None
+    proven_by: Literal["answer", "read"] | None  # their answer to the change, or a later read
     uncertain: str | None
     can_verify: bool  # a person may let us read the parcel once more. It never sends anything
 
@@ -271,6 +276,8 @@ class CaseView(BaseModel):
     status: str
     is_current: bool  # False when a newer failed delivery took its place
     earlier: list[EarlierCase]  # the failed deliveries of this parcel before this one
+    row: QueueRow | None  # as in the queue. Null when a newer failed delivery took its place
+    proof: Proof
     shipment: ShipmentBlock
     chat: ChatBlock | None
     version: int | None
@@ -336,6 +343,7 @@ async def read_case(
     over = silent or (
         chat is not None and chat.state == "CLOSED" and case.active_case_id != case.id
     )
+    row = await read_row(connection, keyring, scope, case.id, now=now)
     return CaseView(
         case_id=case.id,
         status=case.status,
@@ -346,6 +354,8 @@ async def read_case(
             )
             for row in stored.earlier
         ],
+        row=row,
+        proof=row.proof if row is not None else await _proof(connection, keyring, stored),
         shipment=ShipmentBlock(
             awb=case.awb,
             brand=case.brand,
@@ -484,6 +494,12 @@ async def _load(connection: AsyncConnection, scope: Scope, case_id: UUID) -> _St
         ),
         tone=(await load_brand_policy(connection, case.tenant_id, case.brand)).tone,
     )
+
+
+async def _proof(connection: AsyncConnection, keyring: Keyring, stored: _Stored) -> Proof:
+    case, chat = stored.case, stored.chat
+    subject = Subject(case.id, case.shipment_id, None if chat is None else chat.id)
+    return (await read_proofs(connection, keyring, [subject]))[case.id]
 
 
 async def _find_opt_out(connection: AsyncConnection, case: Row[Any]) -> Row[Any] | None:
@@ -628,9 +644,7 @@ def _write(
 ) -> Write:
     action = Action(row.action)
     payload = payload_of(keyring, row) or OptOutRequest()
-    # A keyed digest, because a plain hash of a key would let others test a guess.
     changed = _changed(payload, before)
-    mark = keyring.payload_digest(row.tenant_id, "key-fingerprint", row.idempotency_key.encode())
     return Write(
         id=row.id,
         action=action,
@@ -644,7 +658,7 @@ def _write(
         http_status=row.http_status,
         failure=row.failure,
         via=(row.receipt or {}).get("via"),
-        fingerprint=f"…{mark[:6]}",
+        fingerprint=fingerprint(keyring, row),
         created_at=row.created_at,
         updated_at=row.updated_at,
         last_dispatched_at=row.last_dispatched_at,
@@ -668,9 +682,16 @@ def _write_view(write: Write, *, may_change: bool) -> WriteView:
         verified_at=_ist(write.verified_at),
         why=why(write),
         verified=verified(write),
+        proven_by=_proven_by(write),
         uncertain=uncertain(write),
         can_verify=may_change and write.state == "REVIEW" and write.dispatches > 0,
     )
+
+
+def _proven_by(write: Write) -> Literal["answer", "read"] | None:
+    if write.state != "SUCCEEDED":
+        return None
+    return "answer" if write.via == "reply" else "read"
 
 
 def _offer_view(offer: Offer, *, may_confirm: bool) -> OfferView:
@@ -755,12 +776,12 @@ def _result(write: Write) -> str:
         known = "not done" if uncertain(write) is None else "result unknown"
         return f"{known}, a person has to check it"
     if write.state == "SUCCEEDED" and write.action is Action.PAYMENT_MODE:
-        return "payment link sent, verified on the TMS. That is no proof of a payment"
+        return "payment link sent, verified with the courier. That is no proof of a payment"
     return {
         "PENDING": "waiting to be sent",
         "IN_FLIGHT": "sent, waiting for the answer",
         "UNCERTAIN": "sent, but the result is not known yet",
-        "SUCCEEDED": "verified on the TMS",
+        "SUCCEEDED": "verified with the courier",
         "FAILED": "not done",
         "CANCELLED": "not done, it was cancelled",
     }.get(write.state, "the result is open")
@@ -854,7 +875,9 @@ def _message(row: Row[Any], usage: list[Row[Any]]) -> MessageView:
         turn=row.turn,
         sender=row.sender,
         kind=row.kind,
+        template=row.template,
         text=row.display_text,
+        english=row.english if row.english != row.display_text else None,
         at=to_ist(row.created_at),
         delivery_state=row.delivery_state,
         ai_saw=_ai_saw(row, usage) if row.sender == "customer" else None,

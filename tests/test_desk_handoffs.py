@@ -44,6 +44,7 @@ async def in_queue(world: World, chat: Chat) -> QueueRow:
     async with world.engine.connect() as connection:
         queue = await read_queue(
             connection,
+            world.keyring,
             scope_of(world, chat),
             Filters(awb=chat.awb),
             "all",

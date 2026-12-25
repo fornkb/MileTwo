@@ -34,8 +34,10 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.clock import to_ist
-from app.console.scope import Scope, visible
+from app.console.proof import Proof, Subject, read_proofs
+from app.console.scope import Scope, anywhere, visible
 from app.core.tenants import Source
+from app.crypto import Keyring
 from app.db.models import (
     UNSETTLED_STATES,
     Case,
@@ -61,6 +63,7 @@ ESCALATED = (
     "recipient_changed",
 )
 _FINAL = ("RESOLVED", "CLOSED", "OPTED_OUT")
+_MAX_FACETS = 500
 # These texts only say that a person will look at it, so the customer is still waiting.
 _NO_ANSWER_YET = (
     "handover",
@@ -78,7 +81,7 @@ REASONS = {
     "wants_human": "The customer asked for a person.",
     "maybe_opt_out": "The customer may want no more messages, but did not clearly say STOP.",
     "change_after_outcome": "The customer wants a change after the result was already fixed.",
-    "done_after_takeover": "A change finished on the TMS after a person took the chat over.",
+    "done_after_takeover": "A change was made by the courier after a person took the chat over.",
     "proven_late": "A doubtful change is done after all. The customer has not heard of it yet.",
     "asks_refund": "The customer asks about money after a return.",
     "no_reply": "The customer did not reply, not even to the reminder.",
@@ -94,33 +97,33 @@ REASONS = {
     "paused": "The customer wrote while the automation is paused.",
     "new_message": "The customer wrote, and nobody has answered it yet.",
     "wrote_in_old_chat": "The customer wrote in the chat of an earlier failed delivery.",
-    "not_done": "A change that a person sent was not made on the TMS.",
+    "not_done": "A change that a person sent was not made by the courier.",
     "customer_changed": "The customer took the yes back,"
     " but nobody knows yet whether the change was already made.",
-    "recipient_changed": "The recipient of this parcel changed on the TMS."
+    "recipient_changed": "The recipient of this parcel changed at the courier."
     " Check who this is before you go on.",
 }
 _REVIEWS = {
-    "conflicting_evidence": "The TMS shows something else than what we sent.",
-    "unresolved": "The TMS gave no clear answer to a change for too long.",
-    "in_doubt": "A change may have reached the TMS or not. Check the parcel there first.",
-    "not_waiting": "The TMS says that this parcel no longer waits for a decision.",
-    "already_prepaid": "The TMS says that this order is no longer cash on delivery.",
+    "conflicting_evidence": "The courier shows something else than what we sent.",
+    "unresolved": "The courier gave no clear answer to a change for too long.",
+    "in_doubt": "A change may have reached the courier or not. Check the courier’s record first.",
+    "not_waiting": "The courier says that this parcel no longer waits for a decision.",
+    "already_prepaid": "The courier says that this order is no longer cash on delivery.",
     "not_paid": "The order is not paid yet, so it cannot be left with security.",
-    "opted_out": "The TMS says that this customer opted out.",
-    "unauthorized": "The TMS refused our access.",
+    "opted_out": "The courier says that this customer opted out.",
+    "unauthorized": "The courier refused our access.",
 }
-_REVIEW_NEUTRAL = "The TMS did not accept a change, and a person has to look at it."
-_NEWER_FAILURE = "A newer failed delivery was reported, but the TMS did not prove it."
+_REVIEW_NEUTRAL = "The courier did not accept a change, and a person has to look at it."
+_NEWER_FAILURE = "A newer failed delivery was reported, but the courier did not prove it."
 _ACTIVE = {
     "OPENED": "Waiting for the first reply of the customer.",
     "COLLECTING": "The automation is talking with the customer.",
     "AWAITING_CONFIRMATION": "An offer was shown. Waiting for the yes of the customer.",
-    "WRITING": "A confirmed change is being sent to the TMS or checked there.",
+    "WRITING": "A confirmed change is being sent to the courier or checked with them.",
 }
 _OUTCOMES = {
-    "reattempt": "A new delivery is booked and verified on the TMS.",
-    "rto": "The return is confirmed and verified on the TMS.",
+    "reattempt": "A new delivery is booked and verified with the courier.",
+    "rto": "The return is confirmed and verified with the courier.",
 }
 
 
@@ -135,6 +138,7 @@ class Filters:
     awb: str | None = None
     needs_slot: bool = False  # True keeps only those, False keeps all
     attempt_disputed: bool = False
+    second_attempt: bool = False  # the second or a later one
     sources: Collection[Source] | None = None
 
 
@@ -163,6 +167,8 @@ class QueueRow(BaseModel):
     waiting_seconds: int | None
     source: Source
     why_here: str
+    why_code: str | None  # the same as a code, for a screen with its own words
+    proof: Proof
 
 
 class Counts(BaseModel):
@@ -181,8 +187,16 @@ class Queue(BaseModel):
     more: bool
 
 
+class Facets(BaseModel):
+    """The values that occur, for the lists of a filter."""
+
+    brands: list[str]
+    cities: list[str]
+
+
 async def read_queue(
     connection: AsyncConnection,
+    keyring: Keyring,
     scope: Scope,
     filters: Filters,
     tab: Tab,
@@ -214,8 +228,10 @@ async def read_queue(
     if tab != "all":
         page = page.where(column.tab == tab)
     found = list(await connection.execute(page.offset(offset).limit(limit + 1)))
+    shown = found[:limit]
+    proofs = await _proofs(connection, keyring, shown)
     return Queue(
-        cases=[_row(row, now) for row in found[:limit]],
+        cases=[_row(row, proofs[row.case_id], now) for row in shown],
         counts=Counts(
             needs_human=counts.get("needs_human", 0),
             active=counts.get("active", 0),
@@ -229,7 +245,43 @@ async def read_queue(
     )
 
 
-def _rows(scope: Scope, filters: Filters) -> Any:
+async def read_row(
+    connection: AsyncConnection, keyring: Keyring, scope: Scope, case_id: UUID, *, now: datetime
+) -> QueueRow | None:
+    """One case exactly as the queue shows it. None when a newer failed delivery replaced it.
+
+    The caller has checked that this person may open the case, also outside of their queue.
+    """
+    rows = _rows(scope, Filters(), case_id=case_id).subquery("queue")
+    row = (await connection.execute(select(rows))).one_or_none()
+    if row is None:
+        return None
+    return _row(row, (await _proofs(connection, keyring, [row]))[case_id], now)
+
+
+async def read_facets(
+    connection: AsyncConnection, scope: Scope, sources: Collection[Source] | None
+) -> Facets:
+    current = select(Case.brand, Case.city).join(Shipment, Shipment.active_case_id == Case.id)
+    rows = list(
+        await connection.execute(
+            current.where(visible(scope, Case.tenant_id, sources)).distinct().limit(_MAX_FACETS)
+        )
+    )
+    return Facets(
+        brands=sorted({row.brand for row in rows}),
+        cities=sorted({row.city for row in rows if row.city}),
+    )
+
+
+async def _proofs(
+    connection: AsyncConnection, keyring: Keyring, rows: list[Row[Any]]
+) -> dict[UUID, Proof]:
+    subjects = [Subject(row.case_id, row.shipment_id, row.conversation_id) for row in rows]
+    return await read_proofs(connection, keyring, subjects)
+
+
+def _rows(scope: Scope, filters: Filters, *, case_id: UUID | None = None) -> Any:
     """Every visible case with its place in the queue, as one query."""
     chat = (
         select(Conversation)
@@ -259,7 +311,7 @@ def _rows(scope: Scope, filters: Filters) -> Any:
     )
     writing = exists().where(
         Outbox.case_id == Case.id,
-        Outbox.action != "opt_out",  # our own silence does not wait for the TMS
+        Outbox.action != "opt_out",  # our own silence does not wait for the courier
         Outbox.state.in_(UNSETTLED_STATES),
     )
     later = Case.__table__.alias("later")
@@ -301,6 +353,7 @@ def _rows(scope: Scope, filters: Filters) -> Any:
     query = (
         select(
             Case.id.label("case_id"),
+            Case.shipment_id,
             Case.brand,
             Case.reason_code,
             Case.attempt_no,
@@ -332,7 +385,11 @@ def _rows(scope: Scope, filters: Filters) -> Any:
         .join(Shipment, Shipment.active_case_id == Case.id)
         .join(Tenant, Tenant.id == Case.tenant_id)
         .outerjoin(chat, true())
-        .where(visible(scope, Case.tenant_id, filters.sources))
+        .where(
+            visible(scope, Case.tenant_id, filters.sources)
+            if case_id is None
+            else and_(Case.id == case_id, anywhere(scope, Case.tenant_id))
+        )
     )
     return query.where(*_conditions(scope, filters, chat, _needs_slot(chat, silent)))
 
@@ -381,11 +438,19 @@ def _conditions(
     if filters.owner == "me":
         wanted.append(chat.c.operator_id == scope.operator)
     if filters.awb is not None:
-        wanted.append(Shipment.awb.istartswith(filters.awb, autoescape=True))
+        # People read out the beginning or the last digits.
+        wanted.append(
+            or_(
+                Shipment.awb.istartswith(filters.awb, autoescape=True),
+                Shipment.awb.iendswith(filters.awb, autoescape=True),
+            )
+        )
     if filters.needs_slot:
         wanted.append(needs_slot)
     if filters.attempt_disputed:
         wanted.append(chat.c.attempt_disputed_at.is_not(None))
+    if filters.second_attempt:
+        wanted.append(Case.attempt_no >= 2)
     return wanted
 
 
@@ -442,7 +507,7 @@ def _waiting_since(chat: Any, tab: ColumnElement[str]) -> ColumnElement[Any]:
     )
 
 
-def _row(row: Row[Any], now: datetime) -> QueueRow:
+def _row(row: Row[Any], proof: Proof, now: datetime) -> QueueRow:
     since = row.waiting_since
     return QueueRow(
         case_id=row.case_id,
@@ -467,6 +532,8 @@ def _row(row: Row[Any], now: datetime) -> QueueRow:
         waiting_seconds=max(0, int((now - since).total_seconds())) if since else None,
         source=row.source,
         why_here=_why_here(row),
+        why_code=_why_code(row),
+        proof=proof,
     )
 
 
@@ -476,6 +543,13 @@ def _done_so_far(row: Row[Any]) -> list[str]:
     if row.link_sent:
         done.append("order paid" if row.payment_mode == "PREPAID" else "payment link sent")
     return done
+
+
+def _why_code(row: Row[Any]) -> str | None:
+    if row.tab != "needs_human":
+        return None
+    newer = "newer_failure" if row.newer_failure else None
+    return row.in_review or row.unresolved_reason or newer
 
 
 def _why_here(row: Row[Any]) -> str:
@@ -493,7 +567,7 @@ def _why_here(row: Row[Any]) -> str:
     if row.opted_out or row.state == "OPTED_OUT":
         return "The customer wants no messages. Nothing more is sent."
     if row.state == "RESOLVED":
-        return _OUTCOMES.get(row.outcome, "Done and verified on the TMS.")
+        return _OUTCOMES.get(row.outcome, "Done and verified with the courier.")
     if row.needs_slot:
         return "The chat ended, but no delivery is booked."
     return "The chat ended without a change."

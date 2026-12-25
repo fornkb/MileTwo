@@ -24,6 +24,7 @@ from app.core.tenants import is_paused
 from app.crypto import Keyring
 from app.db.engine import short_transaction
 from app.db.models import Case, Conversation, Message, OptOut, Outbox, Shipment
+from app.language.types import Language
 from app.outbox.enqueue import FINAL_ACTIONS, RECIPIENT_CHANGED
 from app.safety.suppression import is_suppressed
 from app.tms.types import Action
@@ -248,6 +249,7 @@ async def _close_chat(
         template=template,
         text=words,
         display_text=words,
+        english=text(action, payload, told, Language.ENGLISH)[1],
         outbox_id=locked.write.id,
         delivery_state="queued",
         now=now,

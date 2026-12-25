@@ -114,7 +114,7 @@ async def test_the_page_shows_the_opener_and_nothing_internal(desk: DeskWorld) -
     page = await opened(desk)
     assert set(page.view) == {
         *("brand", "language", "messages", "last_seq", "status", "closed", "opted_out"),
-        *("answered_by", "offer_id", "quick_replies"),
+        *("answered_by", "offer_id", "offer", "proof", "quick_replies", "more_label"),
     }
     assert (page.view["brand"], page.view["language"]) == ("Example Brand", "en")
     assert (page.view["status"], page.view["answered_by"]) == ("open", "assistant")
@@ -122,7 +122,7 @@ async def test_the_page_shows_the_opener_and_nothing_internal(desk: DeskWorld) -
         *(False, False, None),
     )
     (opener,) = page.view["messages"]
-    assert set(opener) == {"seq", "sender", "text", "at", "client_id"}
+    assert set(opener) == {"seq", "sender", "text", "at", "client_id", "proven", "shown"}
     assert "Example Brand" in opener["text"]
     raw = str(page.view)
     async with desk.engine.connect() as connection:

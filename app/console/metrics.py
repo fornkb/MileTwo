@@ -376,7 +376,7 @@ def summarize(
             "Only parcels that a verified change resolved.",
         ),
         contact_sla=_contact_sla(parcels, now, quiet, suppressed),
-        delivered=_unavailable("shipments", "The TMS has not reported a delivery to us."),
+        delivered=_unavailable("shipments", "The courier has not reported a delivery to us."),
         cost=_unavailable("INR", "Costs are not measured yet."),
         by_reason=_breakdown(parcels, lambda parcel: parcel.reason),
         by_language=_breakdown(parcels, lambda parcel: parcel.language or "unknown"),

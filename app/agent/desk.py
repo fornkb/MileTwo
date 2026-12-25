@@ -452,6 +452,7 @@ class Desk:
             template=template,
             text=said.text,
             display_text=said.shown,
+            english=said.english,
             delivery_state="delivered",
             client_event_id=_event_id(client_id),
             request_digest=None if client_id is None else digest,

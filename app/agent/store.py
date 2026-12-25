@@ -431,12 +431,10 @@ class ChatStore:
                 write = (await connection.execute(query)).one()
                 payload = payload_of(self._keyring, write)
                 assert payload is not None  # noqa: S101 - only an opt-out has none
-                template, text = outcome_text(
-                    Action(write.action), payload, Ending.SUCCEEDED, chat.language
-                )
-                await speak(
-                    connection, self._keyring, chat, "reply", template, Said(text, text), now
-                )
+                told = (Action(write.action), payload, Ending.SUCCEEDED)
+                template, text = outcome_text(*told, chat.language)
+                said = Said(text, text, outcome_text(*told, Language.ENGLISH)[1])
+                await speak(connection, self._keyring, chat, "reply", template, said, now)
                 await remember(connection, chat, now, unresolved_reason=chat.unresolved_reason)
                 await note(connection, "reply_sent", chat, now, code=template)
                 return text
@@ -581,9 +579,8 @@ class ChatStore:
                 if known or write.state not in UNSETTLED_STATES:
                     return None
                 text = say(_CONFIRMING, Language(chat.language or Language.ENGLISH))
-                await speak(
-                    connection, self._keyring, chat, "reply", _CONFIRMING, Said(text, text), now
-                )
+                said = Said(text, text, say(_CONFIRMING, Language.ENGLISH))
+                await speak(connection, self._keyring, chat, "reply", _CONFIRMING, said, now)
                 await note(connection, "reply_sent", chat, now, code=_CONFIRMING)
                 return text
 
@@ -700,7 +697,7 @@ class ChatStore:
                         chat,
                         "stop_ack",
                         "opted_out",
-                        Said(text_, text_),
+                        Said(text_, text_, say("opted_out", Language.ENGLISH)),
                         now,
                         delivery_state="queued",
                     )

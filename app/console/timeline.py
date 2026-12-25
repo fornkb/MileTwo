@@ -139,19 +139,19 @@ _REFUSALS = {
     "offer_not_shown": "the offer never reached the customer",
     "conversation_changed": "the chat had moved on",
     "customer_changed": "the customer took the yes back",
-    "recipient_changed": "the TMS names another recipient since",
+    "recipient_changed": "the courier names another recipient since",
     "too_old": "it could not be sent for half an hour, so the yes was too old",
     "digest_mismatch": "the content was not exactly what was shown",
     "unresolved": "there was no clear answer for too long",
-    "in_doubt": "it may have reached the TMS or not, and it must not be sent again",
-    "conflicting_evidence": "the TMS shows something else than what was sent",
+    "in_doubt": "it may have reached the courier or not, and it must not be sent again",
+    "conflicting_evidence": "the courier shows something else than what was sent",
     "NOT_SERVICEABLE": "the pincode is not served",
     "not_waiting": "the parcel no longer waits for a decision",
     "already_prepaid": "the order is already set to online payment",
-    "no_newer_failure": "the TMS shows no newer failed attempt",
+    "no_newer_failure": "the courier shows no newer failed attempt",
     "unsettled_write": "an earlier change is still open",
     "returned": "the parcel is already on its way back",
-    "read_refused": "the TMS refused to show the parcel",
+    "read_refused": "the courier refused to show the parcel",
 }
 _ASKED = {
     "ask_when": "Asked for the day and the time.",
@@ -184,15 +184,15 @@ _DESK = {
 }
 _NOTES = {
     "case_added": "Another failed delivery was reported",
-    "case_updated": "The TMS changed details of this case",
-    "case_reopened": "The TMS proved a newer failed delivery, so this case is the current one",
+    "case_updated": "The courier changed details of this case",
+    "case_reopened": "The courier proved a newer failed delivery, so this case is the current one",
     "reopen_refused": "A newer failed delivery was reported but not proven",
     "chat_opened": "The chat was opened",
     "handed_over": "Handed to the desk",
     "text_blocked": "A reply was stopped, because it read like an offer of money",
-    "opt_out_sync_alert": "The TMS still does not know about the opt-out",
-    "drift_found": "A later check showed something else on the TMS",
-    "recipient_changed": "The TMS names another recipient, so a person has to check it first",
+    "opt_out_sync_alert": "The courier still does not know about the opt-out",
+    "drift_found": "A later check showed something else at the courier",
+    "recipient_changed": "The courier names another recipient, so a person has to check it first",
 }
 _ENDINGS = {
     "write_succeeded": "SUCCEEDED",
@@ -202,10 +202,10 @@ _ENDINGS = {
     "write_review": "REVIEW",
 }
 _FINDINGS = {
-    "not_readable": "The TMS did not show us the parcel, so nothing changed.",
-    "proven": "The TMS shows exactly this change, so it is done.",
-    "unchanged": "The TMS shows the parcel as before. That proves nothing, so it stays locked.",
-    "different": "The TMS shows something else than this change, so it stays locked.",
+    "not_readable": "The courier did not show us the parcel, so nothing changed.",
+    "proven": "The courier shows exactly this change, so it is done.",
+    "unchanged": "The courier shows the parcel as before. That proves nothing, so it stays locked.",
+    "different": "The courier shows something else than this change, so it stays locked.",
 }
 _ENDS: dict[str, str] = {
     Ended.REPLACED: "A newer offer took its place.",
@@ -216,7 +216,7 @@ _ENDS: dict[str, str] = {
     Ended.GIVEN_BACK: "The chat went back to the automation.",
     Ended.STOPPED: "The customer opted out.",
     Ended.NEWER_FAILURE: "The delivery failed again since.",
-    Ended.RECIPIENT_CHANGED: "The TMS names another recipient since.",
+    Ended.RECIPIENT_CHANGED: "The courier names another recipient since.",
 }
 _ACTIONS: dict[str, str] = {
     Action.REATTEMPT: "new delivery",
@@ -293,7 +293,7 @@ def _result(write: Write) -> str:
     tries = write.dispatches
     if write.state == "SUCCEEDED":
         if write.via == "reply":
-            return f"TMS accepted on try {tries}, and its reply shows the change"
+            return f"the courier accepted on try {tries}, and its reply shows the change"
         return f"sent {_times(tries)}, then found done when we read the parcel"
     if write.state == "PENDING":
         return "not sent yet" if not tries else f"{_times(tries)} without effect, will be sent"
@@ -315,9 +315,9 @@ def _result(write: Write) -> str:
 def uncertain(write: Write) -> str | None:
     """What remains unknown about this write, if anything."""
     if write.state in ("IN_FLIGHT", "UNCERTAIN"):
-        return "Whether the TMS made this change. We keep reading the parcel to find out."
+        return "Whether the courier made this change. We keep reading the parcel to find out."
     if write.state == "REVIEW" and write.ever_uncertain:
-        return "Whether the TMS made this change. Check the parcel there before a new try."
+        return "Whether the courier made this change. Check their record before a new try."
     return None
 
 
@@ -325,8 +325,8 @@ def verified(write: Write) -> str | None:
     if write.state != "SUCCEEDED":
         return None
     how = "its reply" if write.via == "reply" else "a later read of the parcel"
-    shown = f"The TMS shows it in {how}: {write.what}."
-    if write.action is Action.PAYMENT_MODE:  # E7: the TMS only says that a link was sent
+    shown = f"The courier shows it in {how}: {write.what}."
+    if write.action is Action.PAYMENT_MODE:  # E7: the courier only says that a link was sent
         shown += f" {LINK_IS_NO_PAYMENT}"
     return shown
 
@@ -438,7 +438,7 @@ class _Story:
         elif name == "stop_acknowledged":
             self._message(event, lambda row: row.kind == "stop_ack")
         elif name == "opt_out_recorded":
-            by = {"customer": "The customer said STOP", "tms": "The TMS reported an opt-out"}
+            by = {"customer": "The customer said STOP", "tms": "The courier reported an opt-out"}
             title = by.get(event.actor, "Opt-out recorded at the desk")
             self.add(event.at, "opt_out", title, actor=event.actor, detail="Nothing more is sent.")
         elif name == "write_enqueued":
@@ -447,7 +447,7 @@ class _Story:
             self.add(
                 event.at,
                 "gate",
-                "Not sent to the TMS",
+                "Not sent to the courier",
                 actor=event.actor,
                 detail=refusal(data.get("reason")),
                 status="refused",
@@ -468,10 +468,16 @@ class _Story:
         elif name == "attempt_disputed":
             self.add(event.at, "note", SAYS_NOBODY_CAME, actor="customer", detail=NOT_VERIFIED)
         elif name == "write_checked":
-            found = _FINDINGS.get(str(event.data.get("verdict")), "The TMS was read again.")
-            write = self._writes.get(event.outbox_id)
-            title = "A doubtful change was checked again"
-            self.add(event.at, "note", title, actor=event.actor, detail=found, write=write)
+            verdict = str(event.data.get("verdict"))
+            self.add(
+                event.at,
+                "note",
+                "A doubtful change was checked again",
+                actor=event.actor,
+                detail=_FINDINGS.get(verdict, "The courier’s record was read again."),
+                status=verdict if verdict in _FINDINGS else None,
+                write=self._writes.get(event.outbox_id),
+            )
         elif event.outbox_id in self._writes and name.startswith(("write_", "effect_")):
             self._result_of(event, self._writes[event.outbox_id])
         else:
@@ -646,7 +652,7 @@ class _Story:
         self.add(
             at,
             "tms_attempt",
-            f"Sent to the TMS: {write.what}",
+            f"Sent to the courier: {write.what}",
             actor="worker",
             detail=detail,
             status=status,
@@ -668,7 +674,7 @@ class _Story:
         """`state` is how it ended then. A doubtful write can be proven later."""
         self._ended.add(write.id)
         titles = {
-            "SUCCEEDED": "Verified on the TMS",
+            "SUCCEEDED": "Verified with the courier",
             "FAILED": "Not done",
             "CANCELLED": "Not sent any more" if write.dispatches else "Never sent",
             "REVIEW": "A person has to check this change",

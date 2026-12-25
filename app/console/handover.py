@@ -6,6 +6,7 @@ same promise check as every text that we send.
 """
 
 from dataclasses import dataclass, replace
+from datetime import date as Day
 from datetime import datetime
 from typing import Any
 
@@ -50,13 +51,14 @@ _WISHES = {
     "second_change": "Another change of something that was already changed once.",
     "change_after_outcome": "Another change after the result.",
 }
-_CHECK_FIRST = "A clear result of the last change. Look at the parcel in the TMS."
+_CHECK_FIRST = "Proof from the courier’s record"
 
 
 class SuggestedReply(BaseModel):
     template: str
     language: str
     text: str
+    english: str
     as_offer: bool  # it asks for a yes, so make it as an offer. A plain message books nothing
 
 
@@ -68,6 +70,8 @@ class HandoverCard(BaseModel):
     missing: list[str]
     tried: list[str]
     suggested_reply: SuggestedReply | None
+    day: Day | None  # what the customer named, to fill in a form
+    slot: str | None
 
 
 _UNTOLD = ("done_after_takeover", PROVEN_LATE)  # it is done, and the customer has not heard it
@@ -114,6 +118,8 @@ def handover_card(known: Known) -> HandoverCard:
         missing=_missing(known),
         tried=[why(write) for write in known.writes],
         suggested_reply=_suggestion(known),
+        day=known.draft.day,
+        slot=known.draft.slot,
     )
 
 
@@ -227,11 +233,17 @@ def _suggestion(known: Known) -> SuggestedReply | None:
     language = Language(chat.language or Language.ENGLISH)
     done = _done(known)
     if known.unclear_write is None and known.reason in _UNTOLD and done is not None:
-        told, text = outcome_text(done.action, done.payload, Ending.SUCCEEDED, language)
-        return _checked(told, language, text)
+        about = (done.action, done.payload, Ending.SUCCEEDED)
+        told, text = outcome_text(*about, language)
+        return _checked(told, language, text, outcome_text(*about, Language.ENGLISH)[1])
     template = _template(known)
     if template is None:
         return None
+    english = _words(known, template, Language.ENGLISH)
+    return _checked(template, language, _words(known, template, language), english)
+
+
+def _words(known: Known, template: str, language: Language) -> str:
     values = {}
     if "brand" in placeholders(template):
         values["brand"] = safe_brand(known.case.brand)
@@ -240,7 +252,7 @@ def _suggestion(known: Known) -> SuggestedReply | None:
         assert day is not None  # noqa: S101 - checked by _template
         assert slot is not None  # noqa: S101
         values |= {"date": say_date(day, language), "slot": say_slot(slot, language)}
-    return _checked(template, language, say(template, language, tone=known.tone, **values))
+    return say(template, language, tone=known.tone, **values)
 
 
 def _template(known: Known) -> str | None:
@@ -267,9 +279,13 @@ def _bookable(day: Any, slot: Slot | None, now: datetime) -> bool:
     return why_not_now(Reattempt(date=day, slot=slot), now) is None
 
 
-def _checked(template: str, language: Language, text: str) -> SuggestedReply | None:
+def _checked(template: str, language: Language, text: str, english: str) -> SuggestedReply | None:
     if find_promise(text) is not None:
         return None
     return SuggestedReply(
-        template=template, language=language, text=text, as_offer=template == "confirm_slot"
+        template=template,
+        language=language,
+        text=text,
+        english=english,
+        as_offer=template == "confirm_slot",
     )

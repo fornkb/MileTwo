@@ -8,6 +8,7 @@ timeline event of our kind since the snapshot taken before the first request.
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -92,6 +93,14 @@ def compare(
     if added[ours] == 0 and not any(added[name] for name in others) and untouched:
         return Verdict.NOT_APPLIED
     return Verdict.CONFLICT
+
+
+OTHER, SAME_AS_BEFORE = "different", "unchanged"
+
+
+def seen_instead(action: Action, state: ShipmentState, found: str, now: datetime) -> dict[str, Any]:
+    """What a read showed that did not prove our write. For the person who has to look at it."""
+    return {**receipt(action, state, "read"), "finding": found, "read_at": now.isoformat()}
 
 
 def receipt(action: Action, state: ShipmentState, via: str) -> dict[str, Any]:

@@ -148,10 +148,10 @@ class Verification(BaseModel):
 
 
 _FINDINGS = {
-    "proven": "The TMS shows exactly this change. It is done.",
-    "unchanged": "The TMS shows the parcel as before. That does not prove that nothing"
+    "proven": "The courier shows exactly this change. It is done.",
+    "unchanged": "The courier shows the parcel as before. That does not prove that nothing"
     " happened, so the change stays locked.",
-    "different": "The TMS shows something else than this change. It stays locked."
+    "different": "The courier shows something else than this change. It stays locked."
     " Compare the parcel there.",
     "not_in_doubt": "This change is not in doubt, so there was nothing to check.",
 }

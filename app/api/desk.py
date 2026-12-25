@@ -14,7 +14,15 @@ from app.api.errors import ApiError
 from app.clock import to_ist
 from app.console.case import CaseNotFound, CaseView, read_case
 from app.console.changes import BadCursor, Changes, Cursor, changes_after, current_cursor
-from app.console.queue import Filters, Owner, Queue, Tab, read_queue
+from app.console.queue import (
+    Facets,
+    Filters,
+    Owner,
+    Queue,
+    Tab,
+    read_facets,
+    read_queue,
+)
 from app.console.scope import Scope, anywhere, visible
 from app.core.tenants import Source
 from app.db.engine import short_transaction
@@ -24,7 +32,7 @@ router = APIRouter(prefix="/api/desk")
 
 Word = Annotated[str, StringConstraints(min_length=1, max_length=120)]
 # Visible ASCII without spaces. LIKE wildcards are allowed here and escaped in the query.
-AwbStart = Annotated[str, StringConstraints(pattern=r"^[!-~]{1,64}$")]
+AwbPart = Annotated[str, StringConstraints(pattern=r"^[!-~]{1,64}$")]
 
 
 class Change(BaseModel):
@@ -53,9 +61,10 @@ async def cases(
     city: Word | None = None,
     language: Word | None = None,
     owner: Owner | None = None,
-    awb: AwbStart | None = None,
+    awb: AwbPart | None = None,
     needs_slot: bool = False,
     attempt_disputed: bool = False,
+    second_attempt: bool = False,
     source: Annotated[list[Source] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
@@ -71,6 +80,7 @@ async def cases(
         awb=awb,
         needs_slot=needs_slot,
         attempt_disputed=attempt_disputed,
+        second_attempt=second_attempt,
         # A visitor has only the own demo, so there is nothing to choose.
         sources=None if scope.kind == "demo" else source,
     )
@@ -78,6 +88,7 @@ async def cases(
         async with short_transaction(services.engine) as connection:
             return await read_queue(
                 connection,
+                services.keyring,
                 scope,
                 filters,
                 tab,
@@ -85,6 +96,18 @@ async def cases(
                 offset=offset,
                 now=services.clock.now(),
             )
+
+
+@router.get("/facets")
+async def facets(
+    request: Request,
+    scope: Reader,
+    source: Annotated[list[Source] | None, Query()] = None,
+) -> Facets:
+    """The brands and cities in this person's queue."""
+    with database_trouble():
+        async with short_transaction(services_of(request).engine) as connection:
+            return await read_facets(connection, scope, None if scope.kind == "demo" else source)
 
 
 @router.get("/cases/{case_id}")

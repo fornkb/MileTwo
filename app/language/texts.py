@@ -61,6 +61,7 @@ class Buttons(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    more: _Words
     labels: dict[str, _Words]
     weekdays: Annotated[dict[Language, _Days], AfterValidator(_every_language)]
 
@@ -156,6 +157,10 @@ def say_slot(slot: Slot, language: Language) -> str:
 
 def say_button(name: str, language: Language) -> str:
     return _BUTTONS.labels[name][language]
+
+
+def say_more(language: Language) -> str:
+    return _BUTTONS.more[language]
 
 
 def say_button_day(day: date, language: Language) -> str:

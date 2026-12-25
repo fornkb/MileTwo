@@ -144,7 +144,7 @@ async def test_an_ended_chat_is_not_resolved_while_a_write_is_open(
     assert row["tab"] == after_the_end
     if after_the_end == "needs_human":
         assert row["escalated"] is True
-        assert "TMS did not accept" in row["why_here"]
+        assert "courier did not accept" in row["why_here"]
 
 
 async def test_a_person_who_took_over_keeps_the_case_in_needs_human(desk: DeskWorld) -> None:

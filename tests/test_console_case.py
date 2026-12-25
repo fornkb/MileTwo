@@ -125,7 +125,7 @@ async def test_a_successful_booking_from_the_failed_attempt_to_the_proof(desk: D
     assert write["why"] == (
         "customer said “tomorrow evening” → understood as new delivery on Tue 22 Dec, evening"
         " by our rules → confirmed at turn 2"
-        " → TMS accepted on try 1, and its reply shows the change"
+        " → the courier accepted on try 1, and its reply shows the change"
     )
     assert write["change"]["date"] == "2026-12-22"
     assert write["change"]["slot"] == "evening"
@@ -189,13 +189,11 @@ async def test_an_uncertain_write_says_what_nobody_knows(desk: Desk) -> None:
     [write] = case["writes"]
     assert write["state"] == "UNCERTAIN"
     assert "a server error. The result is not known yet" in write["why"]
-    assert write["uncertain"].startswith("Whether the TMS made this change.")
+    assert write["uncertain"].startswith("Whether the courier made this change.")
     assert write["verified"] is None
     assert not steps(case, "verification")
     assert {entry["status"] for entry in steps(case, "tms_attempt")} == {"uncertain"}
-    assert case["handover"]["missing"] == [
-        "A clear result of the last change. Look at the parcel in the TMS."
-    ]
+    assert case["handover"]["missing"] == ["Proof from the courier’s record"]
     assert case["handover"]["suggested_reply"]["template"] == "needs_human"
     assert case["same_failure"] == {"failure": "server_error", "count": 0, "cases": []}
 
@@ -218,7 +216,7 @@ async def test_a_refused_write_goes_to_a_person_with_its_reason(desk: Desk) -> N
     assert (attempt["status"], attempt["detail"]) == ("refused", "HTTP 409: SOME_CODE")
     card = case["handover"]
     assert card["needs_person"] is True
-    assert card["why"] == "The TMS did not accept a change, and a person has to look at it."
+    assert card["why"] == "The courier did not accept a change, and a person has to look at it."
     assert card["tried"] == [write["why"]]
 
 
@@ -260,7 +258,7 @@ async def test_what_a_person_did_is_told_as_theirs(desk: Desk) -> None:
         "Offer shown: switch to online payment",
         "The customer agreed at turn 2",
         "Confirmed by agent-one",
-        "Verified on the TMS",
+        "Verified with the courier",
     ]
     assert [title for title in titles if title in order] == order
 

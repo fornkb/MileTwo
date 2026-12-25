@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     app_env: AppEnv = AppEnv.DEVELOPMENT
     host: str = "127.0.0.1"
     port: Annotated[int, Field(ge=1, le=65535)] = 8000
-    display_name: Annotated[str, Field(min_length=1, max_length=60)] = "Delivery recovery"
+    display_name: Annotated[str, Field(min_length=1, max_length=60)] = "Failed-delivery recovery"
     public_url: str | None = None
     app_revision: str = "unknown"
     render_git_commit: str | None = None

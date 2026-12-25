@@ -21,6 +21,7 @@ async def add_message(
     kind: str,
     text: str,
     display_text: str,
+    english: str | None = None,
     now: datetime,
     delivery_state: str,
     template: str | None = None,
@@ -33,6 +34,7 @@ async def add_message(
     received_at: datetime | None = None,
 ) -> UUID:
     """`display_text` is what staff lists and logs may show. It holds no personal data.
+    `english` says the same as `display_text`, for our own texts only.
 
     Raises PromiseBlocked for an offer of money, from our templates and from people alike.
     """
@@ -54,6 +56,7 @@ async def add_message(
             template=template,
             body=keyring.seal(text.encode(), message_context(message_id)),
             display_text=display_text,
+            english=english,
             classifier_input=classifier_input,
             classifier_skip_reason=classifier_skip_reason,
             client_event_id=client_event_id,

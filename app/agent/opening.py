@@ -289,20 +289,17 @@ class Openings:
         suppressed: bool,
     ) -> OpenedChat:
         policy = await load_brand_policy(connection, tenant.id, case.brand)
-        language, template, text = opener(
-            case.brand,
-            case.reason_code,
-            case.language,
-            case.city,
-            languages=frozenset(Language(each) for each in policy.languages),
-            tone=policy.tone,
-        )
+        about = (case.brand, case.reason_code, case.language, case.city)
+        allowed = frozenset(Language(each) for each in policy.languages)
+        language, template, text = opener(*about, languages=allowed, tone=policy.tone)
+        only_english = frozenset({Language.ENGLISH})
+        english = opener(*about, languages=only_english, tone=policy.tone)[2]
         state, kind = State.OPENED, "opener"
         if suppressed:
             state = State.OPTED_OUT
         elif case.status != "open":
             state, kind, template = State.CLOSED, "reply", "already_handled"
-            text = say(template, language)
+            text, english = say(template, language), say(template, Language.ENGLISH)
         conversation = await insert_chat(
             connection,
             case,
@@ -325,7 +322,8 @@ class Openings:
         )
         if suppressed:
             return OpenedChat(conversation.id, [])
-        await speak(connection, self._keyring, conversation, kind, template, Said(text, text), now)
+        said = Said(text, text, english)
+        await speak(connection, self._keyring, conversation, kind, template, said, now)
         if state is State.OPENED:
             after = tenant.remind_after or self._remind_after
             await opener_delivered(connection, conversation, now, remind_after=after)

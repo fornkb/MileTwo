@@ -36,11 +36,14 @@ from app.db.engine import short_transaction
 from app.db.lease import LeaseToken, assert_fence
 from app.db.models import UNSETTLED_STATES, Case, OptOut, Outbox, TmsCredential
 from app.outbox.effects import (
+    OTHER,
+    SAME_AS_BEFORE,
     Digest,
     Verdict,
     compare,
     fields_match,
     receipt,
+    seen_instead,
     snapshot,
     why_not_eligible,
 )
@@ -361,7 +364,13 @@ class Dispatcher:
                 work, Ending.SUCCEEDED, receipt=receipt(work.action, view, "read")
             )
         if verdict is Verdict.CONFLICT or work.rejected_code == _RECEIPT_MISMATCH:
-            return await self._finish(work, Ending.REVIEW, reason="conflicting_evidence")
+            found = OTHER if verdict is Verdict.CONFLICT else SAME_AS_BEFORE
+            return await self._finish(
+                work,
+                Ending.REVIEW,
+                reason="conflicting_evidence",
+                receipt=seen_instead(work.action, view, found, self._clock.now()),
+            )
         long_enough = self._has_looked_long_enough(work)
         if view.opted_out and work.action is not Action.OPT_OUT and long_enough:
             # The one read that proves a write never happened. The TMS takes nothing after an

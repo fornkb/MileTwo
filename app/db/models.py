@@ -383,6 +383,7 @@ class Message(Base):
     template: Mapped[str | None] = mapped_column(String(32))
     body: Mapped[bytes] = mapped_column(LargeBinary)
     display_text: Mapped[str] = mapped_column(Text)
+    english: Mapped[str | None] = mapped_column(Text)  # of our own texts, masked too
     classifier_input: Mapped[str | None] = mapped_column(Text)
     classifier_skip_reason: Mapped[str | None] = mapped_column(String(64))
     client_event_id: Mapped[str | None] = mapped_column(String(64))

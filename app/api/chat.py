@@ -30,6 +30,7 @@ from app.api.deps import (
 )
 from app.api.errors import ApiError
 from app.console.chat import ChatExpired, ChatView, CustomerChat, CustomerChats, Sender, Status
+from app.console.proof import Choice, Proof
 from app.console.quick_replies import PRESSABLE, Kind, day_button, pressed_day
 from app.crypto import SessionKeys
 from app.language.types import Language
@@ -50,6 +51,15 @@ class ChatMessage(BaseModel):
     text: str
     at: datetime
     client_id: str | None  # only on the customer's own messages
+    proven: Choice | None  # only on the message that tells a verified result
+    shown: list[str]  # the exact day and time in that message, as they stand there
+
+
+class OfferOut(BaseModel):
+    id: UUID
+    value: Choice
+    seq: int  # the message that shows it
+    shown: list[str]  # the exact day and time as they stand in that message
 
 
 class QuickReplyOut(BaseModel):
@@ -69,7 +79,10 @@ class Chat(BaseModel):
     opted_out: bool  # nothing will ever be sent again
     answered_by: Literal["assistant", "person"]
     offer_id: UUID | None  # set while an offer waits for a yes. Send it with that yes or no
+    offer: OfferOut | None  # the same offer with its content
+    proof: Proof  # the customer's choice, our booking and the courier's record
     quick_replies: list[QuickReplyOut]
+    more_label: str  # for the replies that are not needed first
 
 
 class Answer(Chat):
@@ -228,6 +241,7 @@ def _not_known_yet() -> Iterator[None]:
 
 
 def _shown(view: ChatView) -> dict[str, object]:
+    offer = view.offer
     return {
         "brand": view.brand,
         "language": view.language,
@@ -238,6 +252,8 @@ def _shown(view: ChatView) -> dict[str, object]:
                 text=message.text,
                 at=message.at,
                 client_id=message.client_id,
+                proven=message.proven,
+                shown=message.shown,
             )
             for message in view.messages
         ],
@@ -246,11 +262,16 @@ def _shown(view: ChatView) -> dict[str, object]:
         "closed": view.status in ("done", "ended", "opted_out"),
         "opted_out": view.status == "opted_out",
         "answered_by": view.answered_by,
-        "offer_id": view.offer_id,
+        "offer_id": None if offer is None else offer.id,
+        "offer": None
+        if offer is None
+        else OfferOut(id=offer.id, value=offer.value, seq=offer.seq, shown=offer.shown),
+        "proof": view.proof,
         "quick_replies": [
             QuickReplyOut(
                 button=reply.button, label=reply.label, kind=reply.kind, value=reply.value
             )
             for reply in view.quick_replies
         ],
+        "more_label": view.more_label,
     }

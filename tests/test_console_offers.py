@@ -67,12 +67,12 @@ async def test_a_declined_return_and_then_one_verified_booking(desk: Desk) -> No
     assert (second["ended_by"], second["ended_why"], second["ended_at"]) == (None, None, None)
     assert second["what_changed"] == [{"field": "action", "before": "rto", "after": "reattempt"}]
     [write] = case["writes"]
-    assert (second["write_id"], second["result"]) == (write["id"], "verified on the TMS")
+    assert (second["write_id"], second["result"]) == (write["id"], "verified with the courier")
     receipt = case["receipt"]
     assert (receipt["offer_number"], receipt["write_id"]) == (2, write["id"])
     assert (receipt["change"]["slot"], receipt["change"]["date"]) == ("morning", "2026-12-22")
     assert (receipt["customer_turn"], receipt["executed_by"]) == (4, None)
-    assert receipt["result"] == "verified on the TMS"
+    assert receipt["result"] == "verified with the courier"
     assert receipt["verified"] == write["verified"]
     assert receipt["verified_at"] == write["verified_at"]
     assert receipt["after"] == {
@@ -181,7 +181,7 @@ async def test_the_timeline_tells_the_end_of_an_offer(desk: Desk) -> None:
         ("The customer asked for something else than the offer", "It was: new delivery."),
         ("The offer ended", None),
         ("The offer ended", None),
-        ("The TMS names another recipient, so a person has to check it first", None),
+        ("The courier names another recipient, so a person has to check it first", None),
         ("Confirmed that the recipient is right", None),
     ]
     assert steps(case, "desk")[-1]["actor"] == "operator:agent-one"
