@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.events import record_event
+from app.core.proposals import Ended
 from app.core.rules import OptOutRequest, canonical_payload
 from app.crypto import Keyring, normalize_phone
 from app.db.models import (
@@ -163,7 +164,7 @@ async def _cancel_unstarted(
     await connection.execute(
         update(Proposal)
         .where(Proposal.shipment_id == shipment.id, Proposal.status == "PENDING")
-        .values(status="REVOKED", decided_at=now)
+        .values(status="REVOKED", decided_at=now, ended_by=Ended.STOPPED)
     )
     await connection.execute(
         update(Conversation)

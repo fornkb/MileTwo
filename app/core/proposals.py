@@ -1,6 +1,7 @@
 """Store the exact offer a customer was shown. A new one replaces the pending one."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -13,12 +14,28 @@ from app.db.models import Conversation, Proposal
 from app.tms.types import Action
 
 
-async def withdraw_offer(connection: AsyncConnection, now: datetime, conversation_id: UUID) -> None:
+class Ended(StrEnum):
+    """Why an offer that nobody confirmed can no longer be confirmed."""
+
+    REPLACED = "replaced"  # a newer offer stands in its place
+    DECLINED = "declined"  # the customer said no
+    CHANGED = "changed"  # the customer asked for something else
+    HANDED_OVER = "handed_over"  # the automation left the chat to a person
+    TAKEN_OVER = "taken_over"
+    GIVEN_BACK = "given_back"
+    STOPPED = "stopped"
+    NEWER_FAILURE = "newer_failure"
+    RECIPIENT_CHANGED = "recipient_changed"
+
+
+async def withdraw_offer(
+    connection: AsyncConnection, now: datetime, conversation_id: UUID, why: Ended
+) -> None:
     """No later yes can confirm it. Callers hold shipment and conversation locks."""
     await connection.execute(
         update(Proposal)
         .where(Proposal.conversation_id == conversation_id, Proposal.status == "PENDING")
-        .values(status="REVOKED", decided_at=now)
+        .values(status="REVOKED", decided_at=now, ended_by=why)
     )
 
 
@@ -36,7 +53,7 @@ async def put_proposal(
     await connection.execute(
         update(Proposal)
         .where(Proposal.conversation_id == conversation.id, Proposal.status == "PENDING")
-        .values(status="SUPERSEDED", decided_at=now)
+        .values(status="SUPERSEDED", decided_at=now, ended_by=Ended.REPLACED)
     )
     highest = await connection.scalar(
         select(func.max(Proposal.revision)).where(

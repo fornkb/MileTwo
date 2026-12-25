@@ -51,7 +51,7 @@ from app.ai.types import Call
 from app.clock import Clock
 from app.core.locks import lock_conversation, lock_shipment
 from app.core.messages import add_message, message_context
-from app.core.proposals import put_proposal, withdraw_offer
+from app.core.proposals import Ended, put_proposal, withdraw_offer
 from app.core.rules import Payload
 from app.core.tenants import (
     Source,
@@ -699,7 +699,7 @@ class ChatStore:
             # It is with a person already. A new version makes them look at it again.
             await remember(connection, chat, now, unresolved_reason=reason)
             return
-        await withdraw_offer(connection, now, chat.id)
+        await withdraw_offer(connection, now, chat.id, Ended.HANDED_OVER)
         await cancel_silence_jobs(connection, chat.id, now)
         await remember(connection, chat, now, state=State.NEEDS_HUMAN, unresolved_reason=reason)
         await note(connection, "handed_over", chat, now, reason=reason)
@@ -910,7 +910,8 @@ class ChatStore:
         kind = "handover" if step.template == "handover" else "reply"
         await speak(connection, self._keyring, chat, kind, step.template, said, now)
         if step.state is not State.AWAITING_CONFIRMATION:
-            await withdraw_offer(connection, now, chat.id)
+            why = Ended.HANDED_OVER if step.state is State.NEEDS_HUMAN else Ended.DECLINED
+            await withdraw_offer(connection, now, chat.id, why)
         draft = step.draft or known_details(seen)
         await remember(
             connection,

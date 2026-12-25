@@ -319,6 +319,12 @@ class Conversation(Base):
     replied_at: Mapped[datetime | None]
     last_inbound_at: Mapped[datetime | None]
     resolved_at: Mapped[datetime | None]
+    # Judge chats only, counted from their last start. The tenant lives on with each new chat.
+    expires_at: Mapped[datetime | None]
+    # The TMS names another recipient since. Nobody writes here until a person has checked it.
+    recipient_changed_at: Mapped[datetime | None]
+    # The customer says that nobody came. We only show it, because we cannot prove it.
+    attempt_disputed_at: Mapped[datetime | None]
 
 
 class Message(Base):
@@ -380,6 +386,10 @@ class Message(Base):
     classifier_input: Mapped[str | None] = mapped_column(Text)
     classifier_skip_reason: Mapped[str | None] = mapped_column(String(64))
     client_event_id: Mapped[str | None] = mapped_column(String(64))
+    # Together with client_event_id: what this message was, and when and beside what it was sent.
+    request_digest: Mapped[str | None] = mapped_column(Digest)
+    saw: Mapped[int | None] = mapped_column(Integer)
+    received_at: Mapped[datetime | None]
     outbox_id: Mapped[UUID | None]
     delivery_state: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime]
@@ -451,6 +461,7 @@ class Proposal(Base):
     confirmed_by: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime]
     decided_at: Mapped[datetime | None]
+    ended_by: Mapped[str | None] = mapped_column(String(32))  # see app/core/proposals.py
 
 
 # --- Writes to the TMS

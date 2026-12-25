@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.clock import Clock
 from app.core.events import record_event
 from app.core.locks import lock_shipment
+from app.core.proposals import Ended
 from app.core.tenants import Tenants
 from app.crypto import Keyring
 from app.db.engine import short_transaction
@@ -208,7 +209,7 @@ async def _close_previous(connection: AsyncConnection, shipment: Row[Any], now: 
     await connection.execute(
         update(Proposal)
         .where(Proposal.conversation_id.in_(closed), Proposal.status == "PENDING")
-        .values(status="REVOKED", decided_at=now)
+        .values(status="REVOKED", decided_at=now, ended_by=Ended.NEWER_FAILURE)
     )
     await connection.execute(
         update(Message)

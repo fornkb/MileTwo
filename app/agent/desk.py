@@ -28,7 +28,7 @@ from app.agent.wording import Said, words_for
 from app.clock import Clock
 from app.core.locks import current_actor, lock_conversation, lock_shipment
 from app.core.messages import add_message
-from app.core.proposals import put_proposal, withdraw_offer
+from app.core.proposals import Ended, put_proposal, withdraw_offer
 from app.core.rules import AddressChange, Payload, is_unpaid_handover, why_not_now
 from app.core.tenants import Tenants
 from app.crypto import Keyring
@@ -117,7 +117,7 @@ class Desk:
                 return  # a second click, or a lost reply
             _check_version(chat, version)
             now = self._clock.now()
-            await withdraw_offer(connection, now, chat.id)
+            await withdraw_offer(connection, now, chat.id, Ended.TAKEN_OVER)
             silenced = await connection.execute(
                 update(Message)
                 .where(
@@ -166,7 +166,7 @@ class Desk:
             if await _result_open(connection, chat.id):
                 raise DeskRefused("write_running")
             now = self._clock.now()
-            await withdraw_offer(connection, now, chat.id)
+            await withdraw_offer(connection, now, chat.id, Ended.GIVEN_BACK)
             finished = final_write(await proven_writes(connection, chat.case_id))
             await remember(
                 connection,
