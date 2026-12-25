@@ -316,3 +316,36 @@ There is no button "it did not happen, unlock". It would let one wrong click boo
 - **Every offer with its end.** The case lists all offers in order, what changed from one to the next, why each one ended, and which one was executed after whose yes. For an address it names only the parts that changed.
 - **"Still needs a slot".** A corrected address or a sent payment link books no delivery, but such a parcel looks half done. The queue can show only these. A link that was sent is never called paid.
 - **"Nobody came".** If a customer says so, the case and the queue show it beside the courier's own reason, and the numbers count it. It is a claim. We cannot check it, and it changes no answer. A question such as "nobody came?" is not counted, neither is a claim that only the AI recognised, and a claim in one sentence with a question can be missed. So the number is rather too low than too high.
+
+### 65. One function decides what the three copies show (phase 5)
+
+The approved screens show every change as a bill in three copies: what the customer chose, what we sent and what the courier's record says. The customer's page, the queue and the case all get it from `app/console/proof.py`, so they cannot tell different stories. The pages only draw it. The rules:
+
+- The stamp needs a write that ended as proven. Nothing else sets `shows`.
+- An unclear result is `unknown`, and stays so when a later look finds nothing. It becomes `differs` only if a stored read shows another value than ours.
+- A STOP comes before everything else. It counts as known to the courier only after the courier took it.
+- An address has no value here, only the word that it is an address.
+
+What proved a change is a field of its own, `proven_by`. It is `answer` if the courier's reply to the booking already contained its record with exactly the agreed day and slot, and nothing had ever been unclear (decision 12). It is `read` if we read the parcel again afterwards. The desk says which one it was and never claims a second look that did not happen. Open question to the owner: is the courier's own reply enough for the stamp? A separate read after every booking would cost one more of the 28 calls a minute.
+
+### 66. Our own texts are stored in English too (phase 5)
+
+An operator has to understand a Hindi or Tamil chat. Our texts come from templates, so the same words exist in English. They are written into the message row when it is sent (`messages.english`, migration 0006) and can never be changed, like the message itself. Building them later would show today's template and not what was sent then. The customer's words are not translated, because that would need an AI to read them.
+
+### 67. The pages ask, the server does not push (phase 5)
+
+The approved method is polling: the chat every 2 seconds, an open case every 2, the queue every 5. It stops while the tab is hidden and slows down after errors. A free host with one process and one worker has no spare connections for open streams, and a page that asks again by itself also recovers by itself. Each question carries the last number that the page has seen, so nothing comes twice. The questions read only our own database and never the courier.
+
+### 68. The browser itself refuses other servers (phase 5)
+
+The page is sent with a content policy that allows our own address only, and no other site can put it into a frame. The build therefore keeps every font as a file, because small ones would otherwise become data addresses. The browser tests fail on any foreign request and on any error in the console. The control port that lets these tests break the courier is in `tests/`, not in the app and not in the image.
+
+### 69. Three kinds of sentences that the rules did not read (phase 5)
+
+The approved screens suggest things to say. Without AI, four of those sentences ended in "Sorry, I didn't understand". The rules were extended instead of changing the screens, because real customers write the same:
+
+- A wish for a call **and nothing else** ("Call me please") goes to a person. We cannot call. Beside a yes, a day or a "when you are near" it is still read as before.
+- Money off in numbers ("10% off", "50 rupees off") gets the same answer as the word discount.
+- "Saturday chahiye tha" (I wanted Saturday) still wants Saturday. "Kal chahiye tha" does not count, because beside "tha" it means yesterday.
+
+The replay of the private samples is unchanged. It was used for tuning before, so this is no proof of accuracy.

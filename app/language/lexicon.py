@@ -508,7 +508,8 @@ _ENGLISH: Phrases = {
     (*_NOT, *_RETURN): "dont want, do not want, not want, dont want it, do not want it, "
     "dont want this, do not want this, dont want the, didnt want",
     _DISCOUNT: "money back, reduce the price, less price, reduce price, lower price, "
-    "free shipping, best price, price less, extra off",
+    "free shipping, best price, price less, extra off, % off, percent off, rupees off, rs off, "
+    "% discount, percent discount",
     _one(Kind.ORDINAL): "st, nd, rd, th",
     _DATE_WORD: "date",
     _DAYS: "days, day",

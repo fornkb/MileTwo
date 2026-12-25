@@ -990,3 +990,45 @@ def test_a_long_message_does_not_block(piece: str) -> None:
     started = time.perf_counter()
     understand(piece * (8000 // len(piece)))
     assert time.perf_counter() - started < 1.5  # about 0.3 here. A quadratic pattern took 2.4
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("Call me please", "call me", "please call me", "call karo", "mujhe call karo"),
+        *("मुझे फोन करो", "கால் பண்ணுங்க"),
+    ],
+)
+def test_a_wish_for_a_call_and_nothing_else_goes_to_a_person(text: str) -> None:
+    check(text, want=Want.HUMAN, unknown=False)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("yes call me", "tomorrow evening, call me", "call me when you are near", "don't call me"),
+        *("kab call karoge", "call nahi aaya", "best phone batao", "call karke aana"),
+    ],
+)
+def test_a_call_beside_something_else_does_not(text: str) -> None:
+    assert understand(text).want is not Want.HUMAN, understand(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("10% off do to le lunga", "Give me 10% off and I take it", "10 percent off"),
+        *("50 rupees off do", "flat 50% off do", "10% discount do"),
+    ],
+)
+def test_money_off_in_numbers(text: str) -> None:
+    check(text, want=Want.DISCOUNT, day=None, slot=None)
+
+
+def test_a_day_that_was_missed_is_still_wanted() -> None:
+    for text in ("Saturday chahiye tha", "शनिवार चाहिए था"):
+        check(text, day=DayWords(weekday=5), unknown=False)
+    check("26 dec chahiye tha", day=DayWords(day=26, month=12), unknown=False)
+    # "Kal" and "parso" also mean yesterday, and beside "tha" they do.
+    for text in ("kal chahiye tha", "parso chahiye tha", "Saturday aaya tha"):
+        check(text, day=None, unknown=True)

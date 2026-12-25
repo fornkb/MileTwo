@@ -166,7 +166,7 @@ class _Message:
         self._marks = _settle(reading)
         self._clauses = [_Clause(marks) for marks in _cut(reading, self._marks)]
         for clause in self._clauses:
-            clause.past = clause.has(Kind.PAST)
+            clause.past = clause.has(Kind.PAST) and not _missed_a_day(clause)
             clause.asked = self._word_at(clause.marks[-1].end) == "?"
             _negate(clause)
         self._has_if = any(mark.kind is Kind.IF for mark in self._marks)
@@ -554,7 +554,15 @@ class _Message:
             wants.add(Want.ADDRESS)
         if timed and self._has_if:
             wants -= _REFUSALS  # "come tomorrow, otherwise cancel" is about tomorrow
+        if not wants and self._only_wants_a_call():
+            wants.add(Want.HUMAN)
         return next((want for want in _WANTS_BY_WEIGHT if want in wants), None)
+
+    def _only_wants_a_call(self) -> bool:
+        """ "Call me please", and nothing else. We cannot call, but a person can see it."""
+        return self._has(Kind.CALL) and all(
+            mark.kind in _SMALL_TALK or mark.kind is Kind.CALL for mark in self._marks
+        )
 
     def _names_pincode(self) -> bool:
         if any(self._shops(clause) for clause in self._clauses):
@@ -589,6 +597,9 @@ class _Message:
                 if not settled and self._is_a_person(clause, position):
                     return True  # "bhai ko" is a person and no longer a greeting
                 if mark.kind is Kind.NUMBER and not (has_slot and self._is_hour(mark)):
+                    after = clause.marks[position + 1 : position + 2]
+                    if after and after[0].value is Want.DISCOUNT:
+                        continue  # "10% off"
                     return True
                 if mark.kind is Kind.WANT and _is_refused(clause, position):
                     if self._offered is Action.RTO and mark.value is Want.RETURN:
@@ -735,6 +746,18 @@ def _cut_after_past(marks: list[Mark]) -> list[list[Mark]]:
     if past[0] < start and past[-1] < start and days[0] < start and Kind.MOVE in wish:
         return [marks[:start], marks[start:]]
     return [marks]
+
+
+def _missed_a_day(clause: _Clause) -> bool:
+    """ "Saturday chahiye tha" still wants Saturday. "Kal chahiye tha" means yesterday."""
+    names_day = any(
+        isinstance(mark.value, DayWords) and mark.value.offset is None for mark in clause.marks
+    )
+    return names_day and all(
+        position > 0 and clause.marks[position - 1].value is Hint.HAVE
+        for position, mark in enumerate(clause.marks)
+        if mark.kind is Kind.PAST
+    )
 
 
 def _speaks_of_delivery(clause: _Clause) -> bool:
