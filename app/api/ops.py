@@ -12,7 +12,15 @@ from pydantic import BaseModel
 from app.api.deps import Changer, Reader, database_trouble, services_of
 from app.api.errors import ApiError
 from app.clock import ist_date, to_ist
-from app.console.metrics import Metrics, TooManyParcels, never_allowed, read_parcels, summarize
+from app.console.metrics import (
+    Metrics,
+    PlaceCount,
+    TooManyParcels,
+    never_allowed,
+    read_parcels,
+    read_places,
+    summarize,
+)
 from app.console.reports import LATEST_REPORT, TestReport, latest_report
 from app.console.scope import Scope
 from app.console.settings import (
@@ -50,6 +58,7 @@ class MetricsReply(BaseModel):
     sources: list[Source]
     generated_at: datetime
     metrics: Metrics
+    places: list[PlaceCount]
 
 
 @router.get("/desk/metrics")
@@ -72,6 +81,7 @@ async def metrics(
             async with short_transaction(services.engine, timeout_ms=10_000) as connection:
                 parcels = await read_parcels(connection, scope, sources, first, last)
                 suppressed = await never_allowed(connection, parcels)
+                places = await read_places(connection, services.keyring, parcels)
     except TooManyParcels:
         raise ApiError(422, "range_too_big", "Please choose a shorter range.") from None
     quiet = QuietHours.parse(services.settings.quiet_hours)
@@ -81,6 +91,7 @@ async def metrics(
         sources=sources,
         generated_at=to_ist(now),
         metrics=summarize(parcels, now, quiet=quiet, suppressed=suppressed),
+        places=places,
     )
 
 
@@ -131,7 +142,7 @@ class SettingsReply(BaseModel):
 _NOTES = [
     "A pause stops new automatic messages and bookings. An opt-out, the check of changes that "
     "are already on their way and the work of people go on.",
-    "Test conversations of the judges always run automatically. Nothing here changes them.",
+    "Test conversations always run automatically. Nothing here changes them.",
 ]
 
 

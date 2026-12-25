@@ -312,6 +312,29 @@ async def test_the_suggestion_has_its_english_and_what_the_customer_named(screen
     assert not card["suggested_reply"]["text"].isascii()
 
 
+async def test_the_results_show_each_parcel_with_its_bill(screen: Desk) -> None:
+    booked = await screen.chat("tomorrow evening", "yes")
+    person = await screen.chat("I want to talk to a person")
+    fresh = await screen.parcel(city="Sampleton", brand="Other")
+    reply = (await screen.staff.get("/api/desk/metrics")).body
+    places = {place["key"]: place for place in reply["places"]}
+    assert {key: place["count"] for key, place in places.items()} == {
+        "rearranged": 1,
+        "person": 1,
+        "none": 1,
+    }
+    assert [places[key]["parcels"][0]["case_id"] for key in places] == [booked, person, fresh]
+    (bill,) = places["rearranged"]["parcels"]
+    assert bill["proof"] == (await screen.look(booked))["proof"]
+    assert (places["none"]["parcels"][0]["brand"], reply["metrics"]["rescued"]["numerator"]) == (
+        "Other",
+        1,
+    )
+    visitor = await screen.world.visitor()
+    theirs = str((await visitor.get("/api/desk/metrics")).body)
+    assert not any(each in theirs for each in (booked, person, fresh))
+
+
 async def rows_with(staff: Browser, **params: Any) -> list[str]:
     reply = await staff.get("/api/desk/cases", tab="all", **params)
     assert reply.status == 200, reply.body

@@ -14,7 +14,7 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from statistics import median
-from typing import Any
+from typing import Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -24,8 +24,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.orm import aliased
 
 from app.clock import IST
+from app.console.proof import Proof, Subject, read_proofs
 from app.console.scope import Scope, visible
 from app.core.tenants import Source
+from app.crypto import Keyring
 from app.db.models import (
     CLOSED_CONVERSATION_STATES,
     UNSETTLED_STATES,
@@ -45,7 +47,11 @@ from app.safety.suppression import covers_shipment, suppressed_among
 from app.tms.types import Action
 
 MAX_PARCELS = 20_000
+MAX_DRAWN = 100  # small bills of one place. The count beside them is always complete
 _RESCUES = (Action.REATTEMPT, Action.ADDRESS, Action.PAYMENT_MODE)
+
+
+Place = Literal["rearranged", "returned", "stopped", "person", "talking", "none", "closed"]
 
 
 class TooManyParcels(Exception):
@@ -75,6 +81,33 @@ class Parcel:
     written_at: datetime | None = None  # the last verified change of any kind
     unsettled: bool = False  # a write whose result we do not know
     returned: bool = False  # the parcel's last verified booking or return is a return
+    case_id: UUID | None = None
+    conversation_id: UUID | None = None
+    awb: str = ""
+    brand: str = ""
+    city: str | None = None
+
+    @property
+    def place(self) -> Place:
+        """Where the parcel stands. The first that fits, so each one stands exactly once."""
+        closed = self.state in CLOSED_CONVERSATION_STATES
+        if self.rescued:
+            return "rearranged"
+        if self.returned:
+            return "returned"
+        if self.opted_out_at is not None or self.state == "OPTED_OUT":
+            return "stopped"
+        if self.with_a_person:
+            return "person"
+        if self.contacted_at is None:
+            return "none"
+        return "closed" if closed or self.resolved else "talking"
+
+    @property
+    def with_a_person(self) -> bool:
+        return self.state == "NEEDS_HUMAN" or (
+            self.owner == "HUMAN" and self.state not in CLOSED_CONVERSATION_STATES
+        )
 
     @property
     def rescued(self) -> bool:
@@ -82,11 +115,8 @@ class Parcel:
 
     @property
     def resolved(self) -> bool:
-        with_a_person = self.state == "NEEDS_HUMAN" or (
-            self.owner == "HUMAN" and self.state not in CLOSED_CONVERSATION_STATES
-        )
         opted_out = self.opted_out_at is not None  # then nobody may write to them any more
-        if self.unsettled or (with_a_person and not opted_out):
+        if self.unsettled or (self.with_a_person and not opted_out):
             return False
         return (
             self.written_at is not None
@@ -132,6 +162,21 @@ class Breakdown(BaseModel):
     rescued: Metric
 
 
+class SmallBill(BaseModel):
+    case_id: UUID
+    awb: str
+    reason: str
+    brand: str
+    city: str | None
+    proof: Proof
+
+
+class PlaceCount(BaseModel):
+    key: Place
+    count: int
+    parcels: list[SmallBill]  # the newest, at most MAX_DRAWN
+
+
 class Metrics(BaseModel):
     shipments: Metric
     contacted: Metric
@@ -169,6 +214,42 @@ async def read_parcels(
     return parcels
 
 
+async def read_places(
+    connection: AsyncConnection, keyring: Keyring, parcels: Sequence[Parcel]
+) -> list[PlaceCount]:
+    """Every parcel once, from the same rows as the numbers, so both always agree."""
+    groups: dict[Place, list[Parcel]] = {key: [] for key in get_args(Place)}
+    for parcel in sorted(parcels, key=lambda each: each.failed_at, reverse=True):
+        groups[parcel.place].append(parcel)
+    drawn = [
+        Subject(parcel.case_id, parcel.shipment_id, parcel.conversation_id)
+        for group in groups.values()
+        for parcel in group[:MAX_DRAWN]
+        if parcel.case_id is not None
+    ]
+    proofs = await read_proofs(connection, keyring, drawn)
+    return [
+        PlaceCount(
+            key=key,
+            count=len(group),
+            parcels=[
+                SmallBill(
+                    case_id=parcel.case_id,
+                    awb=parcel.awb,
+                    reason=parcel.reason,
+                    brand=parcel.brand,
+                    city=parcel.city,
+                    proof=proofs[parcel.case_id],
+                )
+                for parcel in group[:MAX_DRAWN]
+                if parcel.case_id is not None
+            ],
+        )
+        for key, group in groups.items()
+        if group
+    ]
+
+
 async def never_allowed(connection: AsyncConnection, parcels: Iterable[Parcel]) -> set[UUID]:
     """Parcels we did not contact because of a STOP, perhaps one for another parcel."""
     silent = [parcel.shipment_id for parcel in parcels if parcel.contacted_at is None]
@@ -197,6 +278,9 @@ def _query(
             Case.language,
             Case.attempted_at,
             Case.first_seen_at,
+            Case.brand,
+            Case.city,
+            Shipment.awb,
         )
         .join(
             Shipment,
@@ -318,6 +402,11 @@ def _query(
             writes.c.written_at,
             writes.c.unsettled,
             func.coalesce(last_final == Action.RTO, False).label("returned"),
+            latest.c.id.label("case_id"),
+            chat.c.id.label("conversation_id"),
+            latest.c.awb,
+            latest.c.brand,
+            latest.c.city,
         )
         .select_from(latest)
         .join(Tenant, Tenant.id == latest.c.tenant_id)

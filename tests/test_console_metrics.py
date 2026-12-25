@@ -183,6 +183,32 @@ def test_open_work_is_never_resolved() -> None:
     assert not parcel(5, returned=True, **done).rescued, "came back in the end"
 
 
+def test_each_parcel_stands_in_one_place() -> None:
+    done: dict[str, Any] = {"rearranged": True, "final_at": 9, "state": "RESOLVED"}
+    rows = {
+        "rearranged": [
+            parcel(5, **done),
+            parcel(5, **done, opted_out_at=20),  # booked first, then STOP: still booked
+            parcel(5, **{**done, "state": "NEEDS_HUMAN"}),
+        ],
+        "returned": [parcel(5, returned=True, final_at=9, state="RESOLVED")],
+        "stopped": [parcel(5, state="OPTED_OUT"), parcel(opted_out_at=1)],
+        "person": [
+            parcel(5, state="NEEDS_HUMAN"),
+            parcel(5, state="COLLECTING", owner="HUMAN"),
+            parcel(5, state="NEEDS_HUMAN", unsettled=True),
+        ],
+        "talking": [parcel(5, state="OPENED"), parcel(5, state="WRITING", unsettled=True)],
+        "none": [parcel(), parcel(state="OPENED")],
+        "closed": [parcel(5, state="CLOSED", closed_at=9)],
+    }
+    for place, parcels in rows.items():
+        assert [each.place for each in parcels] == [place] * len(parcels), place
+    everything = [each for parcels in rows.values() for each in parcels]
+    rescued = summarize(everything, LATER).rescued.numerator
+    assert rescued == len(rows["rearranged"]), "the headline and the small bills agree"
+
+
 def test_breakdowns_count_the_same_way() -> None:
     rows = [
         parcel(5, replied=True, rearranged=True, final_at=9),

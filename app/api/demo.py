@@ -97,7 +97,7 @@ async def add_case(body: NewCase, request: Request, scope: Changer) -> Preparing
             )
     except DemoLimit:
         raise ApiError(
-            409, "demo_limit", f"One demo can have {MAX_CASES} parcels at most."
+            409, "demo_limit", f"You can have {MAX_CASES} sample parcels at most."
         ) from None
     _wake(request)
     return Preparing(preparing=status.pending)
@@ -119,7 +119,7 @@ async def status(request: Request, scope: Reader) -> DemoState:
 
 def _demo_only(scope: Scope) -> None:
     if scope.kind != "demo":
-        raise ApiError(403, "demo_only", "This exists only in the demo.")
+        raise ApiError(403, "demo_only", "This works only for sample parcels.")
 
 
 def _unknown_chat() -> ApiError:

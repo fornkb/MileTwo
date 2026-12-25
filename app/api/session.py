@@ -139,9 +139,9 @@ def _refusals() -> Iterator[None]:
             raise ApiError(
                 429,
                 "demo_full",
-                "Many demos are open right now. Please try again in a few minutes.",
+                "Many people try it right now. Please try again in a few minutes.",
                 headers={"Retry-After": str(int(refused.retry_after or 60))},
             ) from None
         if refused.code == "demo_unavailable":
-            raise ApiError(503, "demo_unavailable", "The demo is not set up here.") from None
+            raise ApiError(503, "demo_unavailable", "Sample parcels are not set up here.") from None
         raise unavailable(60) from None

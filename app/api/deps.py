@@ -46,7 +46,7 @@ def too_many(retry_after: float) -> ApiError:
 
 
 def demo_used_up() -> ApiError:
-    return ApiError(429, "demo_limit", "This demo has reached its limit. Please start a new one.")
+    return ApiError(429, "demo_limit", "That was the limit for sample parcels. Please start again.")
 
 
 def services_of(request: Request) -> Services:
@@ -85,7 +85,7 @@ async def signed_in(request: Request) -> Scope:
         with database_trouble():
             scope = await access_of(request).who(token)
     if scope is None:
-        raise ApiError(401, "not_signed_in", "Please enter the demo or sign in again.")
+        raise ApiError(401, "not_signed_in", "Please start again or sign in again.")
     return scope
 
 
