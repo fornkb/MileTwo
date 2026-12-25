@@ -5,6 +5,7 @@ import type { Settings, SettingsPatch } from "../api/types";
 
 /** Only the fields that were changed, so two people who save at the same time both keep theirs. */
 export type Change = SettingsPatch;
+export type BrandChange = NonNullable<Change["brands"]>[number];
 
 /** The settings as they will be. The screen shows this while the server still saves. */
 export function withChange(now: Settings, change: Change): Settings {
