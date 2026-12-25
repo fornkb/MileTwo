@@ -98,7 +98,7 @@ The commands above were run on Windows. On every push, CI runs the checks, tests
 | T4: 100 requests at once for each of two keys | At most 28 in any 60 seconds. The TMS allows 30 |
 | Time limit with a real clock | An answer or an honest "unknown" within 15.1 seconds, also through the judge routes |
 | Private sample conversations, rules only | 300 of 300 right, 0 safety violations. The rules were tuned on these samples, so this is a development score and no independent accuracy |
-| Leak test | 0 leaks in 788 AI requests to stand-ins, 2,777 log lines and 249 readable columns |
+| Leak test | 0 leaks in 786 AI requests to stand-ins, 2,774 log lines and 250 readable columns (25 Dec) |
 
 `e2e` plays the screens in a real Chrome at desktop and phone size, each test with its own people and its own parcels: the way from the start page to the stamp, four languages by typing only, a courier that gives no clear answer, STOP in bad moments, two operators who take over at the same time, two visitors who must not see each other's parcels, and every page by keyboard. Any error in the console and any request to another server fails the test. Safari, Firefox, real phones and screen readers have not been tried.
 

@@ -3,6 +3,22 @@
 Newest first.
 
 ```text
+Phase 5B, the screens | 25 Dec 2026 IST | PASS locally in a real browser against our simulated courier. NOT deployed, and the screens have not run against the sandbox | 24dcba4 on branch phase-5b-desk-backend, not pushed
+Scope: start page, customer's side and own page, queue, case, results, tests page, settings, from the approved revision r2 (both checksums right). Files: web/src/{api,app,shared,start,chat,desk,results,tests,settings}, web/e2e, app/console/proof.py, app/language/ordinary.py, changes in app/{agent,api,console,ingest,jobs,language,outbox,safety}.
+Schema: 0006_english_beside. Config: unchanged. API: proof, handed_over, why_code, mark, turn_on and turn_off are new fields. New task `e2e`, new CI job for it. Packages exactly as approved, plus @playwright/test for development. Decisions 65 to 81.
+Checks on 24dcba4: check ok | build ok, 173 app files | e2e 111 passed, 3 skipped on the phone because the desktop run covers them | smoke ok | smoke-desk --fake 28 of 28 | leak-test 0 leaks | eval 300 of 300 private samples (tuned on them, so no accuracy), 0 safety violations | faults ok: T1 1,000 bookings, 0 duplicates, T4 at most 27 calls in 60 s, real clock at most 15.1 s. test: 7,300 Python and 198 web passed on a2e9f6b. After that only pages and documents changed.
+T5, T6, T13, T15: tests/test_desk_races.py. In the browser too: T5, T13 and T15 in web/e2e/desk.spec.ts, STOP during a booking in chat.spec.ts.
+Reviewer path: / -> "Try it as the customer" -> type "kal shaam ko" -> yes -> stamp -> "Operator desk". Two visitors never meet, staff see our own parcels only. Metric fixture: tests/test_console_metrics.py.
+Measured: first chat of one visitor after 4.6 to 6.8 s, of three in the same moment 9 to 14 s. JavaScript of the start page 322 kB (104 kB with gzip), fonts 385 kB there. Our server does not compress.
+Reviews: three reviewers found 44 points, the comparison with the pictures 23 differences. Left on purpose: a screen reader may read "Yes No" twice, chat bubbles have the line height of the preview, two extra time rows and counts on Results, 44 px touch sizes.
+NOT RUN: deployment and live checks, the screens on the sandbox, real AI providers, the CI job for the browser, Safari, Firefox, real phones, screen readers, a page left open over midnight or through a computer's sleep.
+Open risks: check on the host whether it compresses files. Staff sign in through the API only, r2 has no page for it. Hindi, Hinglish and Tamil words need a native speaker, also those added now. The courier's own answer to a booking can bring the stamp without a second read (decision 65).
+Owner decision before pushing: unchanged, three made-up phrases in unpushed local history equal private sample turns.
+Next session: phase 6. Gate: this entry, then python -m tools.tasks check, test, build, e2e. It needs results/latest.json for the Tests page (app/console/reports.py). Read app/console/proof.py, web/src/api/desk.ts, web/e2e/world.ts.
+Walkthrough: main decision is that one function decides what the three copies show, so no page can call something booked by itself. Real failure: a STOP learned for one parcel put CHECKED on the bill of another. A review found it. AI wrote code, tests and docs with six helpers and three reviewers. The owner approved the design. Owner review of the code is still needed.
+```
+
+```text
 Second audit, phase 5 server side | 25 Dec 2026 IST | PASS locally and on the sandbox. Phase 5B stays PARTIAL: no approved design, no screens, no live deployment | 106f309 on branch phase-5b-desk-backend, not pushed
 Fixed: a refused or changed offer of a person can no longer be executed. A changed customer ID or phone suspends chat, link, offer and an unsent change until a person confirms the recipient. A message ID stands for its first content (409). Yes and No buttons carry their offer. Opt-outs that only the TMS knows are read before the first message. A change unsent for 30 minutes is cancelled. Judge chats end 14 days after their own last start. A yes in a language that the brand does not serve does not book. 503 while a result cannot be read. Drift checks have a time limit. CI runs the tests in five parts.
 Added: "Verify now" for a doubtful change (reads only), history of all offers with a receipt, "Still needs a slot", customers who say that nobody came. The paired AI-on/off comparison belongs to phase 6 and was not built.
