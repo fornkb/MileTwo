@@ -68,12 +68,14 @@ export function useChatLink(conversationId: string | null): LinkState & { renew:
       current = false;
     };
   }, [conversationId, round]);
+  const token = link.token;
   const renew = useCallback(() => {
     if (conversationId !== null) {
-      const { [conversationId]: _old, ...others } = stored();
-      keep(others);
+      // Another tab may have made a newer link already. Then we take that one.
+      const { [conversationId]: known, ...others } = stored();
+      if (known === token) keep(others);
     }
     setRound((count) => count + 1);
-  }, [conversationId]);
+  }, [conversationId, token]);
   return { ...link, renew };
 }

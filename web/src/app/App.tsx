@@ -34,7 +34,10 @@ function Pages() {
   useEffect(() => {
     document.title = name;
   }, [name]);
-  useEffect(() => scrollTo(0, 0), [area]);
+  useEffect(() => {
+    // Without the braces its answer, a promise in newer browsers, would count as a clean-up.
+    scrollTo(0, 0);
+  }, [area]);
   return (
     <Suspense fallback={null}>
       <Switch>

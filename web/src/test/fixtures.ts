@@ -121,6 +121,7 @@ const said = (seq: number, sender: ChatMessage["sender"], text: string, time: st
   at: at(time),
   client_id: sender === "customer" ? `made-up-${seq}` : null,
   proven: null,
+  shown: [],
 });
 const tapTo = (button: string, label: string, kind: QuickReply["kind"], value: string | null = null) => ({
   button,

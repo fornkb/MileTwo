@@ -50,6 +50,7 @@ export type ChatMessage = {
   client_id: string | null;
   /** Set on the message that tells a verified result, and on no other. */
   proven: Choice | null;
+  shown: string[]; // the exact day and time as they stand in that message
 };
 export type QuickReply = {
   button: string;
@@ -213,6 +214,8 @@ export type Write = {
   verified_at: string | null;
   why: string;
   verified: string | null;
+  /** The courier's own answer to the change, or a later read of the parcel. */
+  proven_by: "answer" | "read" | null;
   uncertain: string | null;
   can_verify: boolean;
 };
@@ -424,7 +427,8 @@ export type SettingsPatch = Partial<{
   ai_enabled: boolean;
   remind_after_minutes: number | null;
   hand_over_after_minutes: number | null;
-  brands: Pick<BrandRules, "brand" | "tone" | "languages" | "actions">[];
+  /** What a brand leaves out stays as it is. */
+  brands: (Pick<BrandRules, "brand"> & Partial<Pick<BrandRules, "tone" | "languages" | "actions">>)[];
 }>;
 
 export type Tally = { total: number; passed: number };
@@ -475,4 +479,17 @@ export type MetricsReply = {
   sources: Source[];
   generated_at: string;
   metrics: Metrics;
+  places: PlaceCount[];
 };
+/** Where a parcel stands. Each one stands exactly once. */
+export type Place = "rearranged" | "returned" | "stopped" | "person" | "talking" | "none" | "closed";
+export type SmallBill = {
+  case_id: string;
+  awb: string;
+  reason: string;
+  brand: string;
+  city: string | null;
+  proof: Proof;
+};
+/** `count` is complete, `parcels` holds the newest of them. */
+export type PlaceCount = { key: Place; count: number; parcels: SmallBill[] };

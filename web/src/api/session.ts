@@ -27,10 +27,13 @@ export async function enter(client: QueryClient): Promise<Session> {
   const session = await post<Session>("/api/demo/session");
   setCsrf(session.csrf_token, async () => (await get<Session>("/api/session")).csrf_token);
   const before = client.getQueryData<Session | null>(["session"]);
-  if (before?.csrf_token !== session.csrf_token) {
-    client.removeQueries({ predicate: (query) => query.queryKey[0] !== "meta" });
-  }
   client.setQueryData(["session"], session);
+  if (before?.csrf_token !== session.csrf_token) {
+    // Nothing of an earlier visitor may stay. A reset empties what a page is showing and reads it
+    // again. Removing it would leave the page tied to something that never changes any more.
+    const kept = new Set<unknown>(["meta", "session"]);
+    void client.resetQueries({ predicate: ({ queryKey }) => !kept.has(queryKey[0]) });
+  }
   return session;
 }
 

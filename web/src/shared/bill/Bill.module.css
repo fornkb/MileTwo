@@ -47,7 +47,8 @@
 .stamp text { fill: currentColor; text-anchor: middle; font-weight: 800; font-stretch: 88%; }
 .stamp .sw { font-size: 26px; letter-spacing: 1.5px; } .stamp .sd { font-size: 15px; font-weight: 650; letter-spacing: 1px; }
 .stamp.bad { color: var(--red-stamp); }
-.busy::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(1) infinite; }
+/* The dots stand outside the text, so they never need a line of their own. */
+.busy::after { content: ''; position: absolute; animation: dots 1.2s steps(1) infinite; }
 @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 
 /* A copy that does not exist yet is only its place on the table. */
@@ -77,6 +78,31 @@
 .s .line .signed { position: static; display: inline-block; padding-top: 2px; }
 .s .stamp { width: 92px; margin: 0; }
 .s .isUnknown { grid-template-columns: minmax(0, 1fr) !important; }
+@media (max-width: 860px) {
+  .s .was { white-space: nowrap; font-stretch: 80%; font-size: 12px; }
+  .s .copy { padding: 8px 9px 7px; grid-template: auto 1fr auto / minmax(0, 1fr); }
+  .s .main b { font-size: 18px; } .s .main span { font-size: 13.5px; }
+  .s .copy footer { min-height: 26px; align-items: flex-start; text-align: left; }
+  .s .stamp { width: 82px; }
+  .s .line { text-align: left; height: 22px; width: 100%; } .s .signed { font-size: 18px; }
+  .s [data-state='agreed'] footer small { display: none; }
+}
+
+/* Not enough room for a full bill: only what counts stays. */
+@media (max-width: 700px) {
+  .bill { --apart: 6px; --step: 10px; --hole: 2.4px; }
+  .bill .copy h3 { font-size: 12.5px; font-stretch: 84%; line-height: 1.15; }
+  .bill .no { display: none; }
+  .l .copy { padding: 9px 10px 8px; gap: 4px; }
+  .l .main b { font-size: 22px; } .l .main span { font-size: 15px; margin-top: 1px; }
+  .l .was { font-size: 12.5px; line-height: 1.2; } .l .why { font-size: 12px; line-height: 1.25; }
+  .l .form { padding-block: 8px 2px; gap: 11px; }
+  .l .copy footer { min-height: 34px; font-size: 12px; line-height: 1.2; }
+  .l .copy footer small { font-stretch: 86%; }
+  .l .line { height: 22px; } .l .signed { font-size: 20px; }
+  .l .stamp { width: 88px; margin: 0 auto -2px; }
+  .l [data-state='agreed'] footer small, .l [data-state='stopped'] footer small { display: none; }
+}
 
 /* An old case does not replay its past. Only a new result moves. */
 .rest * { animation: none !important; }

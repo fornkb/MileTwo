@@ -75,6 +75,10 @@ export function useDeskFeed(everyMs: number, source?: Source): void {
         const feed = await get<ChangeFeed>("/api/desk/changes", params, signal).catch((error) => {
           // A cursor that the server no longer knows. Start again from now, and read all once.
           if (error instanceof ApiFailure && error.code === "bad_cursor") cursor = null;
+          // The session has ended. Every page has to learn it, not only this loop.
+          if (error instanceof ApiFailure && error.status === 401) {
+            void client.invalidateQueries({ queryKey: ["session"] });
+          }
           throw error;
         });
         const first = cursor === null;

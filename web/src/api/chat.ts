@@ -51,7 +51,8 @@ export function merge(before: Chat | undefined, next: Chat): Chat {
   return next.last_seq < before.last_seq ? { ...before, messages } : { ...next, messages };
 }
 
-export function useChat(token: string | null): ChatHandle {
+/** `chatId` says that another token is only a new link to the same chat. */
+export function useChat(token: string | null, chatId?: string): ChatHandle {
   const [chat, setChat] = useState<Chat>();
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [repeated, setRepeated] = useState<string[]>([]);
@@ -60,6 +61,7 @@ export function useChat(token: string | null): ChatHandle {
   const loop = useRef<Loop | null>(null);
   const seen = useRef(0); // where the next look starts
   const live = useRef<string | null>(null);
+  const owner = useRef<string | undefined>(undefined);
 
   const show = useCallback((next: Chat) => {
     seen.current = Math.max(seen.current, next.last_seq);
@@ -76,7 +78,12 @@ export function useChat(token: string | null): ChatHandle {
     live.current = token;
     seen.current = 0;
     setChat(undefined);
-    setOutgoing([]);
+    // A new link to the same chat: what did not get through stays, so nobody's words are lost.
+    const same = chatId !== undefined && owner.current === chatId;
+    owner.current = chatId;
+    setOutgoing((list) =>
+      same ? list.map((each) => (each.arrived ? each : { ...each, state: "failed" })) : [],
+    );
     setRepeated([]);
     setGone(false);
     setStale(false);
@@ -105,7 +112,7 @@ export function useChat(token: string | null): ChatHandle {
       loop.current = null;
       live.current = null;
     };
-  }, [token, show]);
+  }, [token, chatId, show]);
 
   const mark = (clientId: string, change: Partial<Outgoing>): void =>
     setOutgoing((list) =>
@@ -132,6 +139,7 @@ export function useChat(token: string | null): ChatHandle {
           if (live.current !== mine) return;
           if (!(error instanceof ApiFailure)) throw error;
           if (error.status === 404 || error.status === 410) {
+            mark(body.client_id, { state: "failed", why: error });
             setGone(true);
             loop.current?.stop();
             return;
@@ -153,6 +161,7 @@ export function useChat(token: string | null): ChatHandle {
   const onScreen = chat?.last_seq ?? 0;
   const send = useCallback(
     (text: string, more: Omit<SayBody, "client_id" | "after">) => {
+      if (live.current === null) return; // no link yet, so nothing could be sent
       const body: SayBody = { client_id: newId(), after: onScreen, ...more };
       setRepeated([]);
       setOutgoing((list) => [

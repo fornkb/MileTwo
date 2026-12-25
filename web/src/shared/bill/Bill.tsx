@@ -166,6 +166,8 @@ export type BillProps = {
   checking?: boolean;
   /** The case waits for a person, so nobody tries again by themselves. */
   needsPerson?: boolean;
+  /** Other words for "no clear answer". The start page explains it to somebody new. */
+  unclear?: string;
   /** False for something that happened a while ago, so that its past is not played again. */
   live?: boolean;
   /** For the change of page: the bill moves from one page to the next. */
@@ -173,7 +175,7 @@ export type BillProps = {
 };
 
 export function Bill(props: BillProps) {
-  const { proof, you = false, size = "l", awb, checking = false, needsPerson = false } = props;
+  const { proof, you = false, size = "l", awb, checking = false, needsPerson = false, unclear } = props;
   const { live = true, name } = props;
   const { customer, booking, courier } = proof;
   const [one, two] = joins(proof);
@@ -188,9 +190,10 @@ export function Bill(props: BillProps) {
     seen && record === null ? ["Something else", "not what was agreed"] : null;
   const why =
     courier.state === "unknown" && !checking
-      ? needsPerson
-        ? "A person has to look at the courier’s record."
-        : "We look at their record before we try again."
+      ? (unclear ??
+        (needsPerson
+          ? "A person has to look at the courier’s record."
+          : "We look at their record before we try again."))
       : null;
   return (
     <div
