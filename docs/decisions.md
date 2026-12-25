@@ -164,7 +164,7 @@ The chat needs the key for every later message, so it is stored encrypted for 14
 
 Such an opt-out, for example from a phone call to the courier, is not visible in the NDR list. Until phase 5 we learnt it only right before a booking, so a first message could still go out. Now every read of a parcel records it, whatever the read was for.
 
-An automatic first message reads the parcel first. Nobody waits for that message, so without an answer it stays unsent and tries again. When somebody starts a chat, the parcel is read beside the NDR list, once for each parcel, and the start waits at most one second longer for it. If that read fails the chat starts anyway, because a booking reads the parcel again. That is a choice: a judge should not get an error because a second, optional read was slow. Still open: a reminder does not read the parcel again.
+An automatic first message reads the parcel first. Nobody waits for that message, so without an answer it stays unsent and tries again. When somebody starts a chat, the parcel is read beside the NDR list, once for each failed delivery, and the start waits at most one second longer for it. If that read fails the chat starts anyway, because a booking reads the parcel again. That is a choice: a judge should not get an error because a second, optional read was slow. Still open: a reminder does not read the parcel again.
 
 ### 38. An address comes before a time (phase 4)
 
@@ -295,11 +295,11 @@ What this left open was fixed after a second audit (decision 62).
 
 A second outside audit found ways in which an old yes could still book. All were reproduced first. What holds now:
 
-- **One offer.** A no, another day or a "yes, but" ends the offer at once, also one that a person made, and the reason is stored. A no counts from the moment it is stored, so it also holds if we stopped before answering. The buttons yes and no both carry the ID of the offer beside them and mean nothing beside another one. In our own chat page a typed yes counts only if the page also says which message it showed last. A judge sends plain text and nothing else, so there the order of the messages has to be enough.
+- **One offer.** A no, another day or a "yes, but" ends the offer at once, also one that a person made, and the reason is stored. A no counts from the moment it is stored, so it also holds if we stopped before answering. It does not wait behind a yes that is still being carried out: a review showed that a booking could leave seconds after the no had arrived, because messages of one chat stand in line. Now the no leaves its mark first and stands in line after that. The buttons yes and no both carry the ID of the offer beside them and mean nothing beside another one. In our own chat page a typed yes counts only if the page also says which message it showed last. A judge sends plain text and nothing else, so there the order of the messages has to be enough.
 - **One message.** A message ID stands for its first content. The same ID with other content gets a 409. A repeat keeps the time and the screen of the first delivery, so "tomorrow" cannot move over midnight. A STOP under a used ID still counts.
 - **One recipient.** If the TMS shows another customer ID or phone for the same failed delivery, the chat stops: the link and the offer end, a change that has not been sent is cancelled, and a person has to check who the recipient is. A new phone does not prove that it is another person. It is only reason enough to ask. A new name alone does not count, because spellings change. A change that may already have been sent is checked but never sent again.
-- **Not for ever.** A change that could not be sent for 30 minutes is not sent any more, also when a call slot becomes free just then. Until now that limit was checked only after a failed try. A judge's chat ends 14 days after its own last start. Other chats of the same key no longer keep it alive.
-- **In a language that the brand serves.** We understand all four languages everywhere. But a typed yes that is clearly in a language outside the brand's list does not book. "Ok", "yes", the buttons and STOP always work.
+- **Not for ever.** A change that could not be sent for 30 minutes is not sent any more, also when a call slot becomes free just then. Until now that limit was checked only after a failed try. A change that the TMS only ever turned away with a 429 ends the same way, because a 429 saves nothing. A judge's chat ends 14 days after its own last start. Other chats of the same key no longer keep it alive.
+- **In a language that the brand serves.** We understand all four languages everywhere. But a typed yes that is clearly in a language outside the brand's list does not book, unless we speak that language in this chat ourselves. Hindi and Hinglish count as one here. "Ok", "yes", the buttons and STOP always work.
 
 Not changed on purpose: if a second plain yes on the judge route follows a lost answer, it can confirm the next offer that this yes was shown. Without a message ID nobody can tell a repeat from an answer.
 
@@ -307,7 +307,7 @@ Still open: a newer failed delivery with another recipient closes the old chat o
 
 ### 63. "Verify now" reads and never sends (phase 5)
 
-A change that ends in doubt keeps the parcel locked (decision 61). A person can now have the parcel read once more. The result is compared with the snapshot from before our request, by the same rules as always. If the TMS shows exactly our change, it ends as done, and the person tells the customer, who had heard that somebody is looking into it. Every other result changes nothing, because a read can be behind. Each look is in the history. One write can be read once in ten seconds, because the key has few calls.
+A change that ends in doubt keeps the parcel locked (decision 61). A person can now have the parcel read once more. The result is compared with the snapshot from before our request, by the same rules as always. If the TMS shows exactly our change, it ends as done, and the person tells the customer, who had heard that somebody is looking into it. If they had said no in the meantime, that person is told so. Every other result changes nothing, because a read can be behind. Each look is in the history. One write can be read once in ten seconds, because the key has few calls.
 
 There is no button "it did not happen, unlock". It would let one wrong click book twice.
 
@@ -315,4 +315,4 @@ There is no button "it did not happen, unlock". It would let one wrong click boo
 
 - **Every offer with its end.** The case lists all offers in order, what changed from one to the next, why each one ended, and which one was executed after whose yes. For an address it names only the parts that changed.
 - **"Still needs a slot".** A corrected address or a sent payment link books no delivery, but such a parcel looks half done. The queue can show only these. A link that was sent is never called paid.
-- **"Nobody came".** If a customer says so, the case and the queue show it beside the courier's own reason, and the numbers count it. It is a claim. We cannot check it, and it changes no answer. A question such as "nobody came?" is not counted, and neither is a claim that only the AI recognised.
+- **"Nobody came".** If a customer says so, the case and the queue show it beside the courier's own reason, and the numbers count it. It is a claim. We cannot check it, and it changes no answer. A question such as "nobody came?" is not counted, neither is a claim that only the AI recognised, and a claim in one sentence with a question can be missed. So the number is rather too low than too high.

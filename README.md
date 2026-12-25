@@ -26,6 +26,9 @@ Desk staff can follow every conversation and take over at any time.
 | Public demo without a login: own five parcels for each visitor, for 6 hours | Server side built, checked on the sandbox. No screen yet |
 | Customer chat behind a private link, with buttons that also work when typed | Server side built. No screen yet |
 | Desk: queue, one case with its whole history, handover card, take-over | Server side built. No screen yet |
+| Desk: every offer and why it ended, parcels that still need a slot, customers who say that nobody came | Server side built. No screen yet |
+| "Verify now" for a change whose result is unknown. It only reads | Server side built. No screen yet |
+| The chat stops when the TMS shows another recipient, until a person has checked it | Server side built. No screen yet |
 | A person changes a parcel, only after the customer's own yes | Server side built, checked on the sandbox. No screen yet |
 | Numbers, settings, "Sync now", last test report | Server side built. No screen yet. Delivery and cost say "unavailable" |
 | No discount, refund, free order or free delivery is ever promised, also not by a person | Built. A list of words and patterns, so it is not complete |
@@ -109,8 +112,9 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 - New demos are limited for everybody together. A limit for each network address is built but off, because it needs a check on the deployed host first. Until then somebody could use up the places for ten minutes.
 - A demo ends when its visitor leaves. It stores at most 300 messages.
 - An unclear message is asked about once, then a person takes over. The rules do not understand everything.
-- If a booking may have reached the TMS and no read shows it, a person has to look there. The parcel stays locked for us, and there is no button yet that lifts the lock. See [decision 61](docs/decisions.md).
-- An opt-out that only the TMS knows is found when we read the parcel before a booking, not at the first message. See [decision 37](docs/decisions.md).
+- If a booking may have reached the TMS and no read shows it, a person has to look there. They can have the parcel read again, but no button lifts the lock without proof. See [decision 63](docs/decisions.md).
+- A reminder does not check again whether the customer opted out at the courier meanwhile. The first message and every booking do. See [decision 37](docs/decisions.md).
+- The daily limits of the free AI providers are restored from the database a moment after a start. A message in that moment may ask a provider that is used up. It then refuses, and the rules go on alone.
 - Pilot data is private and not included. Tests use synthetic data created in code.
 
 ## AI usage log

@@ -46,6 +46,7 @@ DONE_AFTER_TAKEOVER = "done_after_takeover"
 """A change was proven while a person took the chat over. The customer has not heard of it."""
 
 PROVEN_LATE = "proven_late"
+CHANGE_AFTER_OUTCOME = "change_after_outcome"
 """A change that ended in doubt was found on the TMS later. The customer has not heard of it."""
 
 OutcomeText = Callable[[Action, Payload, Ending, str | None], tuple[str, str]]
@@ -208,11 +209,13 @@ async def _close_chat(
         if final:
             changes |= {"outcome": action.value, "resolved_at": now}
     elif ending is Ending.REVIEW:
-        changes = {"state": "NEEDS_HUMAN", "unresolved_reason": reason}
+        # The no is kept, because a later look can still prove that it was booked.
+        kept = CUSTOMER_CHANGED if refused else reason
+        changes = {"state": "NEEDS_HUMAN", "unresolved_reason": kept}
     elif final:
         changes = {"state": "RESOLVED", "outcome": action.value, "resolved_at": now}
         if refused:  # the change of mind came too late, so a person has to look at it
-            changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": "change_after_outcome"}
+            changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": CHANGE_AFTER_OUTCOME}
         elif taken:  # nobody told the customer, so the person who took over has to
             changes |= {"state": "NEEDS_HUMAN", "unresolved_reason": DONE_AFTER_TAKEOVER}
         elif unanswered is not None:

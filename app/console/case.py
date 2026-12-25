@@ -332,6 +332,10 @@ async def read_case(
         if stored.opt_out is not None and stored.opt_out.shipment_id != case.shipment_id
         else None,
     )
+    # The desk refuses every step here, see Desk._open.
+    over = silent or (
+        chat is not None and chat.state == "CLOSED" and case.active_case_id != case.id
+    )
     return CaseView(
         case_id=case.id,
         status=case.status,
@@ -353,12 +357,12 @@ async def read_case(
             city=case.city,
             source=case.source,
         ),
-        chat=None if chat is None else _chat(chat),
+        chat=None if chat is None else _chat(chat, over=over),
         version=None if chat is None else chat.version,
         can_change=may_change,
         can_write=may_change
         and chat is not None
-        and not silent
+        and not over
         and chat.recipient_changed_at is None,
         opt_out=None if stored.opt_out is None else _opt_out(stored.opt_out, case.shipment_id),
         offer=None
@@ -750,6 +754,8 @@ def _result(write: Write) -> str:
     if write.state == "REVIEW":
         known = "not done" if uncertain(write) is None else "result unknown"
         return f"{known}, a person has to check it"
+    if write.state == "SUCCEEDED" and write.action is Action.PAYMENT_MODE:
+        return "payment link sent, verified on the TMS. That is no proof of a payment"
     return {
         "PENDING": "waiting to be sent",
         "IN_FLIGHT": "sent, waiting for the answer",
@@ -812,11 +818,11 @@ def _change(source: Offer | Write) -> Change:
     elif isinstance(payload, AddressChange):
         change.changed_fields = list(source.changed)
     elif source.action is Action.PAYMENT_MODE:
-        change.payment_mode = "prepaid"
+        change.payment_mode = "payment_link"
     return change
 
 
-def _chat(chat: Row[Any]) -> ChatBlock:
+def _chat(chat: Row[Any], *, over: bool) -> ChatBlock:
     return ChatBlock(
         conversation_id=chat.id,
         state=chat.state,
@@ -826,7 +832,7 @@ def _chat(chat: Row[Any]) -> ChatBlock:
         language=chat.language,
         turns=chat.turns,
         unresolved_reason=chat.unresolved_reason,
-        check_recipient=chat.recipient_changed_at is not None,
+        check_recipient=chat.recipient_changed_at is not None and not over,
         outcome=chat.outcome,
         opened_at=_ist(chat.opened_at),
         last_inbound_at=_ist(chat.last_inbound_at),

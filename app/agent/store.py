@@ -267,8 +267,15 @@ class ChatStore:
                 suspended = chat.recipient_changed_at is not None
                 nobody_answers = chat.owner != "AI" or tenant.mode == "paused" or suspended
                 asks = not _only_polite(meant)
-                if earlier is not None or suppressed:
-                    pass  # heard already, or never to be answered again
+                if suppressed:
+                    pass  # never to be answered again
+                elif earlier is not None:
+                    # Heard before. But if we failed before the answer and a pause began since,
+                    # nobody has told the desk.
+                    last = tenant.mode == "paused" and earlier.turn == chat.turns and asks
+                    ours = chat.owner == "AI" and chat.state != State.WRITING
+                    if last and ours and not await _was_answered(connection, chat.id, chat.turns):
+                        await self._leave_to_the_desk(connection, chat, now, PAUSED_REASON)
                 elif nobody_answers:
                     if shipment.active_case_id != chat.case_id:
                         if asks:
@@ -302,6 +309,43 @@ class ChatStore:
                 )
 
         return await repeat_lost_races(self._clock, deadline, once)
+
+    async def hear_early(
+        self,
+        conversation_id: UUID,
+        source: str,
+        client_event_id: str | None,
+        *,
+        hears: Hears,
+        reads: Reads,
+        received: datetime,
+        deadline: float,
+    ) -> None:
+        """A no stops a booking that has not left yet, although its own turn has to wait.
+
+        This only leaves a mark. The message is stored, counted and answered in its turn.
+        """
+
+        async def once() -> None:
+            async with short_transaction(self._engine) as connection:
+                shipment, chat = await self._lock(connection, conversation_id, source)
+                if await _same_event(connection, conversation_id, client_event_id) is not None:
+                    return  # a repeat of something that was heard before
+                if chat.state == State.WRITING:
+                    for write, payload in await self._open_writes(connection, chat):
+                        meant = hears(payload, chat.last_question, write.proposal_id)
+                        if contradicts(payload, meant, received):
+                            await _mark(connection, chat, CUSTOMER_CHANGED)
+                elif chat.state == State.AWAITING_CONFIRMATION:
+                    proven = await proven_writes(connection, chat.case_id)
+                    now = await read_situation(connection, self._keyring, shipment, chat, proven)
+                    if now.offer is None:
+                        return
+                    meant = reads(View(now, None, None, None))
+                    if ends_offer(now.offer.payload, meant, received):
+                        await _mark(connection, chat, CUSTOMER_CHANGED)
+
+        await repeat_lost_races(self._clock, deadline, once)
 
     async def look(self, turn: Turn) -> View | None:
         """The chat as it stands now, or None when we must not say anything any more.
@@ -416,6 +460,14 @@ class ChatStore:
                     return False
                 locked = await lock_write(connection, write_id)
                 payload = payload_of(self._keyring, locked.write)
+                if payload is not None and locked.write.state == Ending.REVIEW:
+                    # Nobody knows yet whether it happened. If it did, a person hears of the no.
+                    await connection.execute(
+                        update(Conversation)
+                        .where(Conversation.id == turn.conversation_id)
+                        .values(unresolved_reason=CUSTOMER_CHANGED)
+                    )
+                    return False
                 if payload is None or locked.write.state not in UNSETTLED_STATES:
                     return False
                 draft = with_payload(open_draft(self._keyring, allowed[1]), payload)
@@ -905,15 +957,7 @@ class ChatStore:
         received: datetime,
     ) -> None:
         """A "no" counts from now on. Where nobody answers, other words wait for a person."""
-        query = select(Outbox).where(
-            Outbox.conversation_id == chat.id,
-            Outbox.action != Action.OPT_OUT,
-            Outbox.state.in_(UNSETTLED_STATES),
-        )
-        for write in await connection.execute(query):
-            payload = payload_of(self._keyring, write)
-            if payload is None:
-                continue
+        for write, payload in await self._open_writes(connection, chat):
             heard = hears(payload, chat.last_question, write.proposal_id)
             if contradicts(payload, heard, received):
                 await _mark(connection, chat, CUSTOMER_CHANGED)
@@ -922,6 +966,19 @@ class ChatStore:
                     await _mark(connection, chat, _NEW_MESSAGE)
                 elif tenant.mode == "paused":
                     await _mark(connection, chat, PAUSED_REASON)
+
+    async def _open_writes(
+        self, connection: AsyncConnection, chat: Row[Any]
+    ) -> list[tuple[Row[Any], Payload]]:
+        rows = await connection.execute(
+            select(Outbox).where(
+                Outbox.conversation_id == chat.id,
+                Outbox.action != Action.OPT_OUT,
+                Outbox.state.in_(UNSETTLED_STATES),
+            )
+        )
+        found = [(row, payload_of(self._keyring, row)) for row in rows]
+        return [(row, payload) for row, payload in found if payload is not None]
 
     async def _store_inbound(
         self,
@@ -1214,6 +1271,16 @@ async def _write_with_news(connection: AsyncConnection, conversation_id: UUID) -
             .limit(1)
         )
     ).one_or_none()
+
+
+async def _was_answered(connection: AsyncConnection, conversation_id: UUID, turn: int) -> bool:
+    answer = exists().where(
+        Message.conversation_id == conversation_id,
+        Message.turn == turn,
+        Message.sender != "customer",
+        Message.delivery_state == "delivered",
+    )
+    return bool(await connection.scalar(select(answer)))
 
 
 async def _is_open(

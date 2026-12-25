@@ -20,13 +20,14 @@ from app.agent.records import (
     final_write,
     insert_chat,
     note,
+    payload_of,
     proven_writes,
     read_message,
     speak,
 )
 from app.agent.states import State
 from app.agent.store import OpenedChat
-from app.agent.wording import Said, opener
+from app.agent.wording import Said, opener, outcome_text
 from app.clock import Clock
 from app.core.locks import lock_shipment
 from app.core.tenants import Source, TenantContext, load_brand_policy, load_tenant
@@ -40,14 +41,14 @@ from app.jobs.silence import PAUSE_RECHECK, opener_delivered
 from app.jobs.store import finish_job, postpone_job
 from app.language.texts import say
 from app.language.types import Language
+from app.outbox.settle import CUSTOMER_CHANGED, Ending
 from app.safety.suppression import heed_tms_stop, is_suppressed
 from app.tms.client import TmsClient
-from app.tms.types import Failure, Lane, NdrRow, ShipmentView, TmsReadFailed
+from app.tms.types import Action, Failure, Lane, NdrRow, ShipmentView, TmsReadFailed
 
 _READ_SECONDS = 6.0  # other jobs wait behind this one
-_READ_RETRY = timedelta(minutes=1)
-# Waiting does not help here. The job runner tries less and less often, and reports it.
-_FINAL = frozenset({Failure.UNAUTHORIZED, Failure.REJECTED})
+_BUSY_RETRY = timedelta(seconds=15)  # the key is only busy, and somebody may be watching a demo
+_NO_CALL_LEFT = frozenset({Failure.BUDGET, Failure.THROTTLED})
 
 
 class Openings:
@@ -70,7 +71,9 @@ class Openings:
 
     # --- Somebody starts the chat
 
-    async def has_chat(self, tenant: TenantContext, awb: str) -> bool:
+    async def has_chat(self, tenant: TenantContext, awb: str, ndr_id: str | None = None) -> bool:
+        """About this failed delivery, or about any of the parcel."""
+        about = [] if ndr_id is None else [Case.ndr_id == ndr_id]
         async with short_transaction(self._engine) as connection:
             found = await connection.scalar(
                 select(
@@ -78,6 +81,8 @@ class Openings:
                         Shipment.tenant_id == tenant.id,
                         Shipment.awb == awb,
                         Conversation.shipment_id == Shipment.id,
+                        Case.id == Conversation.case_id,
+                        *about,
                     )
                 )
             )
@@ -155,20 +160,40 @@ class Openings:
                 return OpenedChat(known.id, [])
             finished = final_write(await proven_writes(connection, case.id))
             if finished is not None:
-                return OpenedChat(known.id, [], outcome=finished.id)
+                told = await self._told_otherwise(connection, known, finished)
+                return OpenedChat(known.id, told, outcome=None if told else finished.id)
             return OpenedChat(known.id, await self._what_stands(connection, known))
+
+    async def _told_otherwise(
+        self, connection: AsyncConnection, chat: Row[Any], write: Row[Any]
+    ) -> list[str]:
+        """The result, if it has no message of its own, because it was proven later."""
+        own = exists().where(
+            Message.outbox_id == write.id,
+            Message.kind == "outcome",
+            Message.delivery_state != "cancelled",
+        )
+        payload = payload_of(self._keyring, write)
+        if payload is None or await connection.scalar(select(own)):
+            return []
+        return [outcome_text(Action(write.action), payload, Ending.SUCCEEDED, chat.language)[1]]
 
     async def _what_stands(self, connection: AsyncConnection, chat: Row[Any]) -> list[str]:
         """The first message again, and the offer that a yes would confirm, if there is one."""
+        # After a no that we never answered, the next yes will not confirm that offer.
+        refused = chat.unresolved_reason == CUSTOMER_CHANGED
         offered = select(Proposal.shown_message_id).where(
             Proposal.conversation_id == chat.id, Proposal.status == "PENDING"
         )
+        shown = [Message.kind == "opener", Message.turn == 0]
+        if not refused:
+            shown.append(Message.id.in_(offered))
         rows = await connection.execute(
             select(Message)
             .where(
                 Message.conversation_id == chat.id,
                 Message.delivery_state == "delivered",
-                or_(Message.kind == "opener", Message.id.in_(offered), Message.turn == 0),
+                or_(*shown),
             )
             .order_by(Message.seq)
         )
@@ -245,9 +270,9 @@ class Openings:
                 attempts=1,
             )
         except TmsReadFailed as error:
-            if error.failure in _FINAL:
-                raise
-            wait = max(_READ_RETRY, timedelta(seconds=error.retry_after or 0))
+            if error.failure not in _NO_CALL_LEFT:
+                raise  # the job runner tries less and less often, and reports it
+            wait = max(_BUSY_RETRY, timedelta(seconds=error.retry_after or 0))
         async with short_transaction(self._engine) as connection:
             await assert_fence(connection, leader)
             await postpone_job(connection, job, self._clock.now() + wait)

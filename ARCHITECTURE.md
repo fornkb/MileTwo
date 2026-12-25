@@ -52,14 +52,14 @@ Everything in the picture is built. The dotted line is optional: without AI keys
 
 ## Data model
 
-One private schema, `recovery`, revision 0004. Every table that belongs to a tenant refers to its parents by tenant and id together, so a row can never point into another tenant.
+One private schema, `recovery`, revision 0005. Every table that belongs to a tenant refers to its parents by tenant and id together, so a row can never point into another tenant.
 
 | Table | Holds | Guard in the database |
 |---|---|---|
 | `tms_credentials`, `tenants` | Encrypted TMS key. Source: pilot, demo or eval | A key belongs to our side or to the judges, never both |
 | `shipments`, `cases` | One row per parcel, one per failed delivery. Customer fields encrypted | One case per NDR. One owner per parcel and TMS key |
 | `contacts`, `opt_outs` | Keyed digests of phone and customer ID. STOP records | An opt-out cannot be changed or deleted |
-| `conversations`, `messages`, `proposals` | The chat, its fixed messages and each exact offer | One open chat per parcel. One pending offer. One reminder. One outcome message per write |
+| `conversations`, `messages`, `proposals` | The chat, its fixed messages and each exact offer | One open chat per parcel. One pending offer. One reminder. One outcome message per write. What a message was first sent with cannot change |
 | `outbox` | Every write to the TMS, with key, payload, attempts and proof | One final outcome (booking or return) per parcel until a newer failure is proven |
 | `desk_sessions` | Digest of the cookie, who it is, which tenant, when it ends | Never the cookie itself |
 | `sync_runs` | Progress of "Sync now" | One open run per tenant |
@@ -70,11 +70,11 @@ One private schema, `recovery`, revision 0004. Every table that belongs to a ten
 
 1. **Understand.** Rules turn the text into fields: day, slot, yes, no, address parts, a wish, STOP. A word they cannot place is marked, and then the message is never a plain yes.
 2. **STOP leaves the line here.** It is stored, the opt-out is queued and the one acknowledgement is reserved, all in one transaction. Then we call the TMS.
-3. **Wait for the turn.** One message at a time per chat, in order. The message is stored before anything slow happens. If it speaks against a write that is still open, the same transaction forbids sending that write again.
+3. **Wait for the turn.** One message at a time per chat, in order. The message is stored before anything slow happens. If it speaks against an open offer or a write that is still open, that counts from the same transaction on. A message ID that comes again must mean the same as before, or it is refused.
 4. **Look.** If a write of this chat is unfinished, this message joins it and never starts another one. A change of mind takes back a write that has not been sent. One that may have been sent is only read back from then on.
 5. **Decide.** A pure function gets the stored chat, the fields and the time, and returns one step: a reply, a new offer, "book this offer", the known outcome, or silence. Only if the rules could not place the message may a model fill in the same fields, from a masked copy. The function then decides again. A yes from a model confirms nothing.
 6. **Apply.** The step counts only if the chat still has the version it was decided on, nobody opted out and no newer message came. Otherwise go back to 4.
-7. **Answer.** A booking is reported only with proof. If 15 seconds are over, the caller gets a 503 and may ask again.
+7. **Answer.** A booking is reported only with proof. If 15 seconds are over, or the parcel cannot be read after a request, the caller gets a 503 and may ask again.
 
 ```mermaid
 stateDiagram-v2
@@ -109,7 +109,11 @@ Who may do what follows from one small object, the scope of the session. It turn
 
 **Take over.** One transaction locks the chat, compares the version, sets the owner, withdraws the open offer and drops replies that were not sent yet. Of two people who press at once, one wins and the other gets 409. A write that has already left finishes, and the person sees its result. The automation stays silent.
 
-**A change by a person.** Offer in fixed words, delivered to the customer, then the customer's plain yes to exactly that offer, then "confirm" by the owner of the chat. From there it is the same path as below. Any other message in between ends the agreement.
+**A change by a person.** Offer in fixed words, delivered to the customer, then the customer's plain yes to exactly that offer, then "confirm" by the owner of the chat. From there it is the same path as below. A no or another wish in between ends the offer. A question only takes the yes back.
+
+**Another recipient.** If the TMS shows another customer ID or phone for the same failed delivery, the chat, its link, its offer and a change that has not been sent stop in one transaction. The person who owns the chat confirms the recipient, and then everything starts with a new offer.
+
+**Verify now.** For a change that ended in doubt, one more read of the parcel. It can prove the change, and otherwise changes nothing.
 
 **Give back.** Possible once no change is running and the customer has heard the last result. The open offer is withdrawn and the chat starts from a clean state. The automation answers the next message and never an old one.
 
@@ -121,6 +125,7 @@ Who may do what follows from one small object, the scope of the session. It turn
 | A change is being sent | The desk gets the chat when the change has settled, unless the result answers the message |
 | The automation is paused, also when the pause begins in the middle of an answer | The chat goes to the desk |
 | The delivery failed again and the customer uses the old link | The message stays in the old chat, and the newest chat goes to the desk |
+| The recipient changed and nobody has checked it yet | The chat goes to the desk |
 | The customer said STOP | Nobody is called and nothing is sent |
 
 **History.** The timeline of a case is built from stored events, which are written in the same transaction as the change they describe. Where nothing was stored, it says so.
@@ -146,7 +151,9 @@ stateDiagram-v2
 - Nothing waits for the network inside a transaction. A lease with a fence number says who works on a write.
 - STOP, owner, policy, dates and the payload digest are checked again under the parcel lock right before each send. The wait for a call slot comes before these checks, so a STOP during the wait still prevents the write.
 - If the TMS shows an opt-out that we did not know, we record STOP at once. A write that may have happened is then only checked, silently, and never sent again.
-- REVIEW keeps blocking a second booking until a person decides.
+- REVIEW keeps blocking a second booking. Only proof from a later read ends it, never the time or a click.
+- A change that has not left after 30 minutes is cancelled, because the yes is too old.
+- Every read of a parcel, whatever it was for, also records an opt-out that only the TMS knew.
 - The caller waits at most 15 seconds. If the truth is still unknown then, it gets "unknown", not a guess, and the worker continues.
 
 The read is needed because the sandbox answers 200 with the old booking when a key is reused with a changed body, and accepts a second booking under a new key.

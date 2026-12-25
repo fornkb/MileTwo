@@ -204,6 +204,9 @@ class TurnQueue:
     def __init__(self) -> None:
         self._lines: dict[UUID, _Line] = {}
 
+    def is_busy(self, conversation_id: UUID) -> bool:
+        return conversation_id in self._lines
+
     @asynccontextmanager
     async def place(self, conversation_id: UUID, seconds: float) -> AsyncIterator[int]:
         """Yields how many messages of this chat were still unanswered on arrival."""
@@ -289,32 +292,37 @@ class Orchestrator:
 
         Only the first read has to succeed, so only its errors count.
         """
-        second = asyncio.create_task(self._read_for_opt_out(tenant, awb))
+        known = await self._openings.has_chat(tenant, awb)
+        second = None if known else asyncio.create_task(self._read_for_opt_out(tenant, awb))
         try:
             rows = await self._client.ndrs_for_awb(
                 tenant.credential, awb, lane=Lane.START, deadline=deadline
             )
             if not rows:
                 return rows, None
+            if second is None:
+                newest = max(rows, key=lambda row: row.attempted_at)
+                if await self._openings.has_chat(tenant, awb, newest.ndr_id):
+                    return rows, None
+                second = asyncio.create_task(self._read_for_opt_out(tenant, awb))
             await asyncio.wait({second}, timeout=_OPT_OUT_GRACE_SECONDS)
             if second.done():
                 return rows, second.result()
             log_event(logger, logging.INFO, "opt_out_not_checked", error_type="slow")
             return rows, None
         finally:
-            second.cancel()
-            await asyncio.gather(second, return_exceptions=True)
+            if second is not None:
+                second.cancel()
+                await asyncio.gather(second, return_exceptions=True)
 
     async def _read_for_opt_out(self, tenant: TenantContext, awb: str) -> ShipmentView | None:
         """Did the customer opt out at the courier? None: we do not know.
 
         Without an answer the chat starts all the same, because every booking reads the parcel
-        again. A parcel that has a chat is not read, because a key has only 28 calls a minute
-        and a start is often repeated.
+        again. A failed delivery that has a chat is not read for this, because a key has only
+        28 calls a minute and a start is often repeated.
         """
         try:
-            if await self._openings.has_chat(tenant, awb):
-                return None
             return await self._client.shipment(
                 tenant.credential,
                 awb,
@@ -395,6 +403,17 @@ class Orchestrator:
         if heard.stop:
             return await self._stop(
                 conversation_id, words, heard, source, client_event_id, deadline, by
+            )
+        if self._queue.is_busy(conversation_id):
+            # Perhaps a yes is being carried out right now. A no may not wait behind it.
+            await self._store.hear_early(
+                conversation_id,
+                source,
+                client_event_id,
+                hears=words.beside,
+                reads=words.read,
+                received=received,
+                deadline=deadline,
             )
         async with self._queue.place(conversation_id, self._budget) as ahead:
             turn = await self._store.accept(

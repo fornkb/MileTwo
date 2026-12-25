@@ -221,6 +221,22 @@ async def test_a_busy_key_is_no_failure(desk: DeskWorld) -> None:
 
     await eventually(desk, rest_waits, "nothing waits")
     await pass_time(desk, 20)
+
+    async def nothing_left() -> bool:
+        """A first message that found no free call either tries again a little later."""
+        async with desk.engine.connect() as connection:
+            due = list(
+                await connection.scalars(
+                    select(Job.due_at).where(
+                        Job.done_at.is_(None), Job.kind.in_(("demo_case", "opener"))
+                    )
+                )
+            )
+        if due and min(due) > desk.clock.now():
+            await pass_time(desk, 20)
+        return not due
+
+    await eventually(desk, nothing_left, "a parcel is stuck")
     await ready(desk, visitor)
     assert (await status(visitor))["failed"] == 0
 

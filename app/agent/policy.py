@@ -25,7 +25,7 @@ from app.agent.steps import (
 from app.core.rules import SECURITY_NOTE, AddressChange, Payload, PaymentChange, Reattempt, Return
 from app.language.address import Asked, city_name
 from app.language.dates import Fit, make_offer, names_day, resolve_day
-from app.language.types import AddressParts, Understood, Want
+from app.language.types import AddressParts, Language, Understood, Want
 from app.tms.types import Action
 
 # The desk was asked only because the chat got stuck. A clear request may still continue it.
@@ -245,6 +245,9 @@ def says_more(payload: Payload, heard: Understood, received: datetime) -> bool:
     other_wish = heard.want is not None and heard.want not in _SAME_WISH.get(type(payload), ())
     place = heard.address is not None and not isinstance(payload, AddressChange)
     return heard.names_time or heard.note is not None or heard.odd_note or other_wish or place
+
+
+_HINDI = frozenset({Language.HINDI, Language.HINGLISH})
 
 
 def ends_offer(payload: Payload, heard: Understood, received: datetime) -> bool:
@@ -569,8 +572,15 @@ def _unclear(chat: Situation, heard: Understood) -> Reply:
 
 
 def _not_allowed(chat: Situation, heard: Understood) -> bool:
-    """Clearly written in a language that this brand does not serve. "Ok" and a button are not."""
-    return heard.language is not None and heard.language not in chat.languages
+    """Clearly written in a language that this brand does not serve. "Ok" and a button are not.
+
+    The language in which we speak to them counts too, because the brand can change its list
+    in the middle of a chat. Hindi in Latin letters is Hindi as well.
+    """
+    served = {*chat.languages, chat.language}
+    if served & _HINDI:
+        served |= _HINDI
+    return heard.language is not None and heard.language not in served
 
 
 def _ask_again(chat: Situation) -> Reply:

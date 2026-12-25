@@ -27,6 +27,8 @@ from app.db.models import CLOSED_CONVERSATION_STATES, Case, Conversation, Messag
 from app.outbox.effects import Verdict, compare, receipt
 from app.outbox.enqueue import FINAL_ACTIONS, RECIPIENT_CHANGED
 from app.outbox.settle import (
+    CHANGE_AFTER_OUTCOME,
+    CUSTOMER_CHANGED,
     IN_DOUBT,
     PROVEN_LATE,
     Ending,
@@ -117,6 +119,10 @@ class Rechecks:
                 doubt.tenant.credential, doubt.awb, lane=lane, deadline=deadline, attempts=2
             )
         except TmsReadFailed as error:
+            async with short_transaction(self._engine) as connection:
+                await _put_on_record(
+                    connection, doubt.write, Finding.NOT_READABLE, actor, self._clock.now()
+                )
             return Checked(Finding.NOT_READABLE, self._clock.now(), error.retry_after)
 
         async def once() -> Finding:
@@ -149,19 +155,7 @@ class Rechecks:
             if locked.write.state != Ending.REVIEW:
                 return Finding.NOT_IN_DOUBT
             finding = self._compare(doubt, locked.write, view)
-            await record_event(
-                connection,
-                "write_checked",
-                tenant_id=locked.write.tenant_id,
-                shipment_id=locked.write.shipment_id,
-                case_id=locked.write.case_id,
-                conversation_id=locked.write.conversation_id,
-                outbox_id=locked.write.id,
-                actor=actor,
-                at=now,
-                action=locked.write.action,
-                verdict=finding.value,
-            )
+            await _put_on_record(connection, locked.write, finding, actor, now)
             if await heed_tms_stop(connection, self._keyring, now, locked.shipment, view):
                 locked = await lock_write(connection, doubt.write.id)
             if finding is not Finding.PROVEN:
@@ -225,6 +219,8 @@ class Rechecks:
         changes: dict[str, Any] = {"state": "NEEDS_HUMAN", "unresolved_reason": PROVEN_LATE}
         if chat.recipient_changed_at is not None:  # they have to know this first
             changes["unresolved_reason"] = RECIPIENT_CHANGED
+        elif final and chat.unresolved_reason == CUSTOMER_CHANGED:
+            changes["unresolved_reason"] = CHANGE_AFTER_OUTCOME
         elif doubt.tenant.source is Source.EVAL:
             changes = {"state": "RESOLVED" if final else "COLLECTING", "unresolved_reason": None}
         if final:
@@ -237,3 +233,21 @@ class Rechecks:
             )
             .values(**changes, version=Conversation.version + 1, updated_at=now)
         )
+
+
+async def _put_on_record(
+    connection: AsyncConnection, write: Row[Any], finding: Finding, actor: str, now: datetime
+) -> None:
+    await record_event(
+        connection,
+        "write_checked",
+        tenant_id=write.tenant_id,
+        shipment_id=write.shipment_id,
+        case_id=write.case_id,
+        conversation_id=write.conversation_id,
+        outbox_id=write.id,
+        actor=actor,
+        at=now,
+        action=write.action,
+        verdict=finding.value,
+    )

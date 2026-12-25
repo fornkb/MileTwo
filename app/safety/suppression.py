@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Row, String, case, cast, or_, select, update
+from sqlalchemy import ColumnElement, Row, String, case, cast, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -158,9 +158,16 @@ async def heed_tms_stop(
 ) -> bool:
     """For everybody who has just read a parcel, whatever for. The caller holds lock_shipment.
 
-    True: the TMS knows an opt-out that we did not have. From now on we are silent too.
+    True: the TMS knows an opt-out that we did not have for this parcel. From now on we are
+    silent too. A STOP of the same customer elsewhere is not enough, because the recipient of
+    this parcel can change.
     """
-    if not view.opted_out or await is_suppressed(connection, shipment):
+    known = exists().where(
+        OptOut.tenant_id == shipment.tenant_id,
+        OptOut.scope == "shipment",
+        OptOut.subject == str(shipment.id),
+    )
+    if not view.opted_out or await connection.scalar(select(known)):
         return False
     await record_stop(connection, keyring, now, shipment, origin="tms")
     return True

@@ -194,7 +194,15 @@ _NOTES = {
     "drift_found": "A later check showed something else on the TMS",
     "recipient_changed": "The TMS names another recipient, so a person has to check it first",
 }
+_ENDINGS = {
+    "write_succeeded": "SUCCEEDED",
+    "effect_after_stop": "SUCCEEDED",
+    "write_failed": "FAILED",
+    "write_cancelled": "CANCELLED",
+    "write_review": "REVIEW",
+}
 _FINDINGS = {
+    "not_readable": "The TMS did not show us the parcel, so nothing changed.",
     "proven": "The TMS shows exactly this change, so it is done.",
     "unchanged": "The TMS shows the parcel as before. That proves nothing, so it stays locked.",
     "different": "The TMS shows something else than this change, so it stays locked.",
@@ -218,6 +226,7 @@ _ACTIONS: dict[str, str] = {
 }
 SAYS_NOBODY_CAME = "The customer says that nobody came"
 NOT_VERIFIED = "We did not verify it."
+LINK_IS_NO_PAYMENT = "A payment link was sent. That is no proof of a payment."
 
 
 def describe(action: Action, payload: Payload, changed: Iterable[str] = ()) -> str:
@@ -316,7 +325,10 @@ def verified(write: Write) -> str | None:
     if write.state != "SUCCEEDED":
         return None
     how = "its reply" if write.via == "reply" else "a later read of the parcel"
-    return f"The TMS shows it in {how}: {write.what}."
+    shown = f"The TMS shows it in {how}: {write.what}."
+    if write.action is Action.PAYMENT_MODE:  # E7: the TMS only says that a link was sent
+        shown += f" {LINK_IS_NO_PAYMENT}"
+    return shown
 
 
 def _times(count: int) -> str:
@@ -480,7 +492,14 @@ class _Story:
                     late=True,
                 )
             if write.state == "CANCELLED" and write.id not in self._ended:
-                self._ending(write.updated_at, write, "worker", late=True)
+                self._ending(
+                    write.updated_at,
+                    write,
+                    "worker",
+                    state=write.state,
+                    failure=write.failure,
+                    late=True,
+                )
 
     # --- Messages
 
@@ -598,7 +617,9 @@ class _Story:
             elif code is not None:
                 reason = refusal(event.data.get("reason"))
                 self._try(event.at, write, number, "refused", f"HTTP {code}: {reason}")
-        self._ending(event.at, write, event.actor)
+        state = _ENDINGS.get(name, write.state)
+        failure = event.data.get("reason") or write.failure
+        self._ending(event.at, write, event.actor, state=state, failure=failure)
         if name == "effect_after_stop":
             title = "This change landed after the customer opted out"
             self.add(event.at, "note", title, actor=event.actor, write=write)
@@ -634,7 +655,17 @@ class _Story:
             late=late,
         )
 
-    def _ending(self, at: datetime, write: Write, actor: str, *, late: bool = False) -> None:
+    def _ending(
+        self,
+        at: datetime,
+        write: Write,
+        actor: str,
+        *,
+        state: str,
+        failure: str | None,
+        late: bool = False,
+    ) -> None:
+        """`state` is how it ended then. A doubtful write can be proven later."""
         self._ended.add(write.id)
         titles = {
             "SUCCEEDED": "Verified on the TMS",
@@ -642,16 +673,16 @@ class _Story:
             "CANCELLED": "Not sent any more" if write.dispatches else "Never sent",
             "REVIEW": "A person has to check this change",
         }
-        detail = verified(write) or uncertain(write)
-        if write.state != "SUCCEEDED":
-            detail = " ".join(filter(None, [f"Reason: {refusal(write.failure)}.", detail]))
+        detail = verified(write) or uncertain(write) if state == write.state else None
+        if state != "SUCCEEDED":
+            detail = " ".join(filter(None, [f"Reason: {refusal(failure)}.", detail]))
         self.add(
             at,
             "verification",
-            titles.get(write.state, "The result is open"),
+            titles.get(state, "The result is open"),
             actor=actor,
             detail=detail,
-            status=write.state.lower(),
+            status=state.lower(),
             write=write,
             late=late,
         )

@@ -250,7 +250,7 @@ async def test_what_a_person_did_is_told_as_theirs(desk: Desk) -> None:
     case = await desk.look(case_id)
     [write] = case["writes"]
     assert write["actor"] == "operator:agent-one"
-    assert write["change"]["payment_mode"] == "prepaid"
+    assert write["change"]["payment_mode"] == "payment_link"
     assert "agent-one offered switch to online payment → customer agreed at turn 2" in write["why"]
     assert "sent by agent-one" in write["why"]
     titles = [entry["title"] for entry in case["timeline"]]

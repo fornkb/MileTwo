@@ -492,6 +492,8 @@ def _why_here(row: Row[Any]) -> str:
         return "The customer wants no messages. Nothing more is sent."
     if row.state == "RESOLVED":
         return _OUTCOMES.get(row.outcome, "Done and verified on the TMS.")
+    if row.needs_slot:
+        return "The chat ended, but no delivery is booked."
     return "The chat ended without a change."
 
 

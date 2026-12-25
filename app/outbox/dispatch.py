@@ -586,8 +586,13 @@ class Dispatcher:
                 wait = max(wait, timing.opt_out_retry)
                 await self._alert(connection, locked, now)
             elif exhausted:
-                # Without a single request nothing can have happened, so no person has to look.
-                never_sent = not write.dispatches and work.action is not Action.OPT_OUT
+                # Never sent, or only turned away with a 429: nothing can have happened, so no
+                # person has to look.
+                never_sent = (
+                    write.state == "PENDING"
+                    and not write.ever_uncertain
+                    and work.action is not Action.OPT_OUT
+                )
                 ending = Ending.CANCELLED if never_sent else Ending.REVIEW
                 await self._settle(connection, locked, ending, work.payload, reason="unresolved")
                 return Settlement(ending, "unresolved")

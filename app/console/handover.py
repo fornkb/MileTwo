@@ -5,7 +5,7 @@ suggested reply is one of our own templates in the language of the chat, and it 
 same promise check as every text that we send.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -27,7 +27,7 @@ from app.core.proposals import Ended
 from app.core.rules import Reattempt, Slot, why_not_now
 from app.language.texts import placeholders, say, say_date, say_slot
 from app.language.types import Language
-from app.outbox.settle import Ending
+from app.outbox.settle import PROVEN_LATE, Ending
 from app.safety.promises import find_promise
 from app.tms.types import Action
 
@@ -70,6 +70,9 @@ class HandoverCard(BaseModel):
     suggested_reply: SuggestedReply | None
 
 
+_UNTOLD = ("done_after_takeover", PROVEN_LATE)  # it is done, and the customer has not heard it
+
+
 @dataclass(frozen=True, slots=True)
 class Known:
     """What the card is made from. `chat` is None while nobody has written yet."""
@@ -102,6 +105,7 @@ class Known:
 
 
 def handover_card(known: Known) -> HandoverCard:
+    known = _without_refused_time(known)
     return HandoverCard(
         needs_person=known.needs_person,
         why=_why(known) if known.needs_person else None,
@@ -153,6 +157,20 @@ def _did_not_want(known: Known) -> str | None:
     if last.ended_by == Ended.CHANGED:
         return f"They asked for something else than the last offer: {last.what}."
     return None
+
+
+def _without_refused_time(known: Known) -> Known:
+    """After a no to a day and slot, that time is no wish any more, so nobody suggests it."""
+    last, draft = known.last_offer, known.draft
+    if last is None or last.ended_by not in (Ended.DECLINED, Ended.CHANGED):
+        return known
+    payload = last.payload
+    if not isinstance(payload, Reattempt) or (payload.date, payload.slot) != (
+        draft.day,
+        draft.slot,
+    ):
+        return known
+    return replace(known, draft=replace(draft, day=None, slot=None))
 
 
 def _have(known: Known) -> list[str]:
@@ -208,7 +226,7 @@ def _suggestion(known: Known) -> SuggestedReply | None:
         return None
     language = Language(chat.language or Language.ENGLISH)
     done = _done(known)
-    if known.unclear_write is None and known.reason == "done_after_takeover" and done is not None:
+    if known.unclear_write is None and known.reason in _UNTOLD and done is not None:
         told, text = outcome_text(done.action, done.payload, Ending.SUCCEEDED, language)
         return _checked(told, language, text)
     template = _template(known)
