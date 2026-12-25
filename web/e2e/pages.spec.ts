@@ -12,6 +12,8 @@ test("the start button works while the opening scene still plays", async ({ pers
   await page.goto("/", { waitUntil: "commit" });
   await page.getByRole("button", { name: "Try it as the customer" }).click();
   await expect(page).toHaveURL(/\/try/, { timeout: 6_000 }); // the scene takes seven seconds
+  // The next page has to be there too, not only its address.
+  await expect(headline(page)).toHaveText(/^(Getting your parcel ready|You missed a delivery)/, { timeout: 2_000 });
 });
 
 /** The scene is a picture for the eyes only, so it has no roles. Its stamp tells where it is. */

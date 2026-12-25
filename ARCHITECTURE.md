@@ -147,6 +147,8 @@ React and TypeScript, built into static files that the same process serves. No c
 - **Updates by asking.** The chat asks every 2 seconds, an open case every 2, the queue every 5, always from the last number seen. Hidden pages do not ask. After errors the pause grows.
 - **Nothing is said twice.** A message keeps its own ID and its content when it is sent again. Only a STOP is repeated without being asked. A yes carries its offer, and every message carries the last one that the customer saw.
 - **Two people at the desk.** Every action carries the version that was on the screen. A 409 shows that somebody was faster, and the case is read again.
+- **Never blank, never silently old.** A read that failed repeats itself, and the page says from when its picture is. If the code of a page does not load, the page offers to load again.
+- **One browser, one person.** Every session has a mark, which the news also carry. If another tab enters as somebody else, the page empties itself and reads everything again.
 - **No other server.** A content policy in `app/api/web.py` lets the browser load from our address only. Fonts are our own files.
 
 ## Safe writes

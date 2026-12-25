@@ -11,5 +11,7 @@ export const withMotion: AroundNavHandler = (navigate, to, options) => {
     navigate(to, options);
     return;
   }
-  document.startViewTransition(() => flushSync(() => navigate(to, options)));
+  const change = document.startViewTransition(() => flushSync(() => navigate(to, options)));
+  // The browser may skip the picture, for example in a hidden tab. The page has changed anyway.
+  change.ready.catch(() => undefined);
 };
