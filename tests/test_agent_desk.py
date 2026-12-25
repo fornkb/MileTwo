@@ -188,7 +188,7 @@ async def test_a_refusal_during_an_uncertain_booking_is_answered_later(
     await let_the_worker_finish(world, fake_clock)
     assert await last_template(world, chat) == "needs_human"
     row = await world.chat_row(chat)
-    assert (row.state, row.unresolved_reason) == ("NEEDS_HUMAN", "in_doubt")
+    assert (row.state, row.unresolved_reason) == ("NEEDS_HUMAN", "customer_changed")
     await say(world, chat, "haan")
     assert await world.count(Outbox) == 1, "nobody books again before a person has looked"
 

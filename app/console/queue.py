@@ -95,6 +95,8 @@ REASONS = {
     "new_message": "The customer wrote, and nobody has answered it yet.",
     "wrote_in_old_chat": "The customer wrote in the chat of an earlier failed delivery.",
     "not_done": "A change that a person sent was not made on the TMS.",
+    "customer_changed": "The customer took the yes back,"
+    " but nobody knows yet whether the change was already made.",
     "recipient_changed": "The recipient of this parcel changed on the TMS."
     " Check who this is before you go on.",
 }
