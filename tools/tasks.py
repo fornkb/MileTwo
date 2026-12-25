@@ -7,8 +7,10 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,6 +22,8 @@ LOCAL_DATABASE_URL = "postgresql://recovery:local_only@127.0.0.1:55432/recovery"
 LOCAL_TEST_DATABASE_URL = "postgresql://recovery_test:local_only@127.0.0.1:55433/postgres"
 
 TEST_PROCESSES = 8
+E2E_WORKERS = 2  # each has a server and a database of its own
+E2E_PORT = 8201  # the next worker's server is ten ports further
 
 Command = tuple[str, ...]
 
@@ -145,6 +149,52 @@ def faults(extra: list[str]) -> None:
     run(PYTHON, "-m", "tests.faults.report")
 
 
+def e2e(extra: list[str]) -> None:
+    """The built pages in a real Chrome, on the real server. The courier behind it is our fake.
+
+    Extra arguments go to Playwright. Run `build` or `npm run build` first.
+    """
+    if not (WEB / "dist" / "index.html").exists():
+        raise SystemExit("web/dist is missing. Run npm run build in web/ first.")
+    env = {**os.environ, **_test_database()}
+    ports = [E2E_PORT + 10 * worker for worker in range(E2E_WORKERS)]
+    servers = [
+        subprocess.Popen(
+            (PYTHON, "-m", "tests.desk_server", f"--port={port}", "--at=2026-12-25T14:20"),
+            cwd=ROOT,
+            env=env,
+        )
+        for port in ports
+    ]
+    try:
+        for port, server in zip(ports, servers, strict=True):
+            _wait_for(port, server)
+        given = {"E2E_PORT": str(E2E_PORT), "E2E_WORKERS": str(E2E_WORKERS)}
+        run("npx", "--no-install", "playwright", "test", *extra, cwd=WEB, env=given)
+    finally:
+        for server in servers:
+            server.terminate()
+        for server in servers:
+            server.wait(timeout=20)
+
+
+def _wait_for(port: int, server: subprocess.Popen[bytes]) -> None:
+    for _ in range(120):
+        if server.poll() is not None:
+            break
+        connection = HTTPConnection("127.0.0.1", port, timeout=2)
+        try:
+            connection.request("GET", "/readyz")
+            if connection.getresponse().status == 200:
+                return
+        except (OSError, HTTPException):
+            pass
+        finally:
+            connection.close()
+        time.sleep(0.5)
+    raise SystemExit("The test server did not start.")
+
+
 def _balanced(count: int) -> list[list[str]]:
     """Spread test files over processes, longest file first onto the lightest group."""
     files = sorted(ROOT.glob("tests/test_*.py"), key=lambda path: -path.stat().st_size)
@@ -207,6 +257,7 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "dev": (dev, "migrate, then run the app on this machine"),
     "check": (check, "lint, format, types, web types and repository guard"),
     "test": (test, "Python and web tests. Extra arguments go to pytest"),
+    "e2e": (e2e, "the built pages in a real Chrome. Extra arguments go to Playwright"),
     "faults": (faults, "1,000 bookings with random faults, a killed process, real time limits"),
     "eval": (evaluate, "replay the private sample conversations with local rules only"),
     "leak-test": (leak_test, "search AI requests, logs and tables for personal data"),

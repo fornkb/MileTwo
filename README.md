@@ -4,7 +4,7 @@ When a cash-on-delivery parcel fails, this service talks to the customer in chat
 It can agree on a new day and slot, correct the address, switch to online payment or arrange the return, and write each of these to the courier's system.
 Desk staff can follow every conversation and take over at any time.
 
-**Status: phase 5 of 7, server side only.** Every outcome works through the two judge routes, in English, Hinglish, Hindi and Tamil. Everything that the desk, the customer chat and the public demo need from the server is built and tested. **There are no screens for it yet:** they wait for the owner's design decision. Fixed rules read the messages. An optional AI helps with unclear ones. That part was tested with stubs only: no real AI provider has been called yet.
+**Status: phase 5 of 7, works locally.** Every outcome works through the two judge routes and through the screens, in English, Hinglish, Hindi and Tamil. A visitor can play the customer, then switch sides and be the operator. Fixed rules read the messages. An optional AI helps with unclear ones. That part was tested with stubs only: no real AI provider has been called yet.
 
 **Live address:** none yet. No hosting account has been connected.
 
@@ -14,7 +14,7 @@ Desk staff can follow every conversation and take over at any time.
 |---|---|
 | Health, readiness, safe configuration, masked logs | Built |
 | Postgres migrations and a single leased worker | Built |
-| Plain status page | Built |
+| Start page with "Try it as the customer", no login needed | Built |
 | Judge test hooks | Built. Off by default, then every path answers 404 |
 | TMS sandbox behaviour | Measured, see [findings](docs/tms-findings.md) |
 | Reading NDRs: full walk, new-event check, webhook | Built |
@@ -23,17 +23,18 @@ Desk staff can follow every conversation and take over at any time.
 | First message, reminder and handover, with quiet hours, on a host that may sleep | Built. Only for tenants that opted in |
 | Conversation: day and slot, corrections, exact offer, verified booking | Built, in English, Hinglish, Hindi and Tamil |
 | New address, online payment, return | Built, each with its own exact question and a yes |
-| Public demo without a login: own five parcels for each visitor, for 6 hours | Server side built, checked on the sandbox. No screen yet |
-| Customer chat behind a private link, with buttons that also work when typed | Server side built. No screen yet |
-| Desk: queue, one case with its whole history, handover card, take-over | Server side built. No screen yet |
-| Desk: every offer and why it ended, parcels that still need a slot, customers who say that nobody came | Server side built. No screen yet |
-| "Verify now" for a change whose result is unknown. It only reads | Server side built. No screen yet |
-| The chat stops when the TMS shows another recipient, until a person has checked it | Server side built. No screen yet |
-| A person changes a parcel, only after the customer's own yes | Server side built, checked on the sandbox. No screen yet |
-| Numbers, settings, "Sync now", last test report | Server side built. No screen yet. Delivery and cost say "unavailable" |
+| Public demo without a login: own five parcels for each visitor, for 6 hours | Built. The server side was checked on the sandbox, the screens only against our simulated courier |
+| Customer chat behind a private link, with buttons that also work when typed | Built, in four languages |
+| The bill: what the customer chose, what we sent, what the courier's record shows. "Checked" appears only with proof | Built, in the chat, the queue, the case and the results |
+| Desk: queue with filters and search, one case with its whole history, handover card, take-over | Built, also by keyboard and on a phone |
+| Desk: every offer and why it ended, parcels that still need a slot, customers who say that nobody came | Built |
+| "Check the courier again" for a change whose result is unknown. It only reads | Built |
+| The chat stops when the TMS shows another recipient, until a person has checked it | Built |
+| A person changes a parcel, only after the customer's own yes | Built. The server side was checked on the sandbox |
+| Numbers, settings, "Sync now" | Built. Delivery and cost say "Unknown", because nothing reports them yet |
+| Page for the last test report | Built. It stays empty until phase 6 stores a real report |
 | No discount, refund, free order or free delivery is ever promised, also not by a person | Built. A list of words and patterns, so it is not complete |
 | AI for messages the rules cannot read (Gemini, then Groq, free tier) | Built, tested with stubs. Needs a key. Without one we ask again, then hand over |
-| Desk screens and product design | **Blocked:** no approved design yet |
 
 ## Setup
 
@@ -57,6 +58,7 @@ Then open http://127.0.0.1:8000. `dev` needs no `.env` file: it starts a local P
 |---|---|
 | `python -m tools.tasks check` | Lint, format, types and the private-file guard |
 | `python -m tools.tasks test` | All Python and web tests, with a throwaway Postgres |
+| `python -m tools.tasks e2e` | Play visitors, customers and operators in a real Chrome, at desktop and phone size, against the real server and our simulated courier. Needs Chrome and a build of `web/` |
 | `python -m tools.tasks faults` | 1,000 bookings with random faults, a killed process, real time limits. About five minutes |
 | `python -m tools.tasks eval` | Replay 300 private sample chats through the judge routes, rules only. Prints counts, never text |
 | `python -m tools.tasks leak-test` | Capture every AI request, log line and readable column and search them for personal data |
