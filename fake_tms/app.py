@@ -131,6 +131,8 @@ class FakeTms:
         self.faults = faults or FaultPlan()
         self.calls_log: list[Call] = []
         self.deliveries: list[tuple[str, Json]] = []
+        # Brand and city of the parcels made over /v1/sandbox/ndr, in turn.
+        self.sandbox_places: tuple[tuple[str, str], ...] = (("Example Brand", "Testville"),)
         self._deliver = deliver
         self._seeded = seeded
         self._calls_per_minute = calls_per_minute
@@ -395,9 +397,9 @@ def create_fake_tms(
         tenant = tms.authenticate(request)
         # Every NDR created here shares one phone, as E16 found on the real sandbox.
         name = str(body.get("customer_name") or "Synthetic")
-        ndr = tms.add_ndr(
-            tenant, str(body.get("reason_code")), body.get("language"), name, PLACEHOLDER_PHONE
-        )
+        brand, city = tms.sandbox_places[tenant.created % len(tms.sandbox_places)]
+        reason, language = str(body.get("reason_code")), body.get("language")
+        ndr = tms.add_ndr(tenant, reason, language, name, PLACEHOLDER_PHONE, brand=brand, city=city)
         await tms.announce(tenant, ndr)
         return ndr
 

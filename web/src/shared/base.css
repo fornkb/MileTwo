@@ -1,0 +1,90 @@
+/* The tokens and the plain elements. Everything else lives in the CSS module of its part. */
+:root {
+  /* Ink: what to do */
+  --ink: #12183a;
+  --soft: #4a5273;
+  --soft-paper: #3c4466;
+  --pen: #1f35c7;
+  --pen-dark: #14248f;
+  --stamp: #4a28a8;
+  --red: #b3152a;
+  --red-stamp: #9a1024;
+  --bill-no: #8f0d20;
+  /* Paper: who is speaking */
+  --white: #fff;
+  --yellow: #ffdd5c;
+  --pink: #ffaec0;
+  /* Ground: where you are */
+  --poster: #1f35c7;
+  --play: #dde4fb;
+  --work: #f3f5fa;
+  --line: #d3d9e8;
+  --edge: #727f9c; /* outlines of controls: 3:1 or more on every ground */
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --thud: cubic-bezier(0.5, 0, 0.9, 0.4);
+  --narrowtype: 78%;
+  --hand: 'Kalam', 'Kavivanar', cursive;
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42 .5' numOctaves='4' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .2 0 0 0 .5 -.17'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23f)' opacity='.3'/%3E%3C/svg%3E");
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #97a3bb transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--work); }
+html[data-ground='poster'] { background: var(--poster); }
+html[data-ground='play'] { background: var(--play); }
+body { margin: 0; color: var(--ink); font: 400 15px/1.45 'Anek Latin Variable', 'Anek Devanagari Variable', 'Anek Tamil Variable', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Nirmala UI', system-ui, sans-serif; font-synthesis: none; }
+[lang='hi'], [lang='ta'] { line-height: 1.62; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+h1, h2, h3 { line-height: 1.1; text-wrap: balance; }
+p { text-wrap: pretty; }
+ul, ol { list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--pen); }
+.dim { color: var(--soft); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.defs { position: absolute; }
+.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.markk { width: 40px; height: 25px; flex: none; }
+.name { display: inline-flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-weight: 650; }
+.awb { font-stretch: 86%; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.awb b { font-weight: 700; }
+.cover { display: inline-block; width: 3.4em; height: 0.82em; margin-inline: 1px; vertical-align: -0.08em; background: var(--ink); border-radius: 2px; }
+.count { font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+.ondark :focus-visible { outline-color: var(--yellow); }
+
+/* ---------------------------------------------------------------- controls */
+button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 5px 14px; border: 1.5px solid var(--edge); border-radius: 7px; background: var(--white); font-weight: 580; cursor: pointer; transition: transform 0.12s; }
+button:hover { border-color: var(--pen); background: #f2f5ff; }
+button:active { transform: translateY(1px); }
+button.primary { background: var(--pen); border-color: var(--pen); color: #fff; }
+button.primary:hover { background: var(--pen-dark); border-color: var(--pen-dark); }
+button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+button.quiet { background: none; border-color: transparent; color: var(--pen); padding-inline: 8px; }
+button.quiet:hover { background: #e4e9ff; }
+button.big { min-height: 54px; padding: 10px 24px; font-size: 18px; border-radius: 10px; }
+button.small { min-height: 32px; }
+button:disabled { cursor: not-allowed; background: #e9ecf4; border-color: #c3cbdc; color: #596180; transform: none; }
+button.quiet:disabled { background: none; border-color: transparent; }
+input, select, textarea { min-height: 36px; padding: 6px 10px; border: 1.5px solid var(--edge); border-radius: 7px; background: var(--white); max-width: 100%; }
+input::placeholder, textarea::placeholder { color: var(--soft); opacity: 1; }
+input[type='checkbox'] { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--pen); }
+[aria-invalid='true'] { border-color: var(--red); }
+summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; }
+summary::-webkit-details-marker { display: none; }
+summary .icon { width: 15px; height: 15px; transition: transform 0.2s var(--out); }
+details[open] > summary > .icon:last-child:not(:only-child) { transform: rotate(180deg); }
+.pop { position: absolute; z-index: 20; background: var(--white); border-radius: 12px; box-shadow: 0 0 0 1px rgb(18 24 58 / 0.1), 0 18px 50px -8px rgb(18 24 58 / 0.35); padding: 16px; animation: drop 0.22s var(--out); }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
+
+.tag { display: inline-block; font-weight: 600; font-size: 12.5px; line-height: 1.5; padding: 0 7px; border-radius: 4px; background: #e2e6f1; white-space: nowrap; }
+.tag.open { background: none; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.alert { color: var(--red); }
+.empty { padding: 44px 24px; text-align: center; display: grid; gap: 8px; justify-items: center; }
+.empty p { color: var(--soft); max-width: 46ch; }
+.empty button { margin-top: 8px; }
+.toast { position: fixed; z-index: 60; left: 50%; bottom: 84px; translate: -50% 0; background: var(--ink); color: #fff; padding: 11px 18px; border-radius: 10px; max-width: min(92vw, 520px); box-shadow: 0 12px 40px -8px rgb(18 24 58 / 0.6); animation: rise 0.3s var(--out); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
