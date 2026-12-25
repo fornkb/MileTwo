@@ -32,8 +32,8 @@ Nothing here needs customer data. Run the queries against `DATABASE_URL`.
 
 | Question | Where to look |
 |---|---|
-| Is a write stuck? | `select state, action, count(*) from recovery.outbox group by 1, 2`. `UNCERTAIN` resolves by itself. `REVIEW` needs a person: check the parcel on the TMS and act there. It blocks a second booking, and no button lifts that yet |
-| What to do with `REVIEW` | Compare the parcel in the TMS with the confirmed offer. Never send the write again by hand. The row keeps blocking a second booking on purpose |
+| Is a write stuck? | `select state, action, count(*) from recovery.outbox group by 1, 2`. `UNCERTAIN` resolves by itself. `REVIEW` needs a person. It blocks a second booking, and no button lifts that |
+| What to do with `REVIEW` | Verify it first: `POST /api/desk/writes/{id}/verify` reads the parcel once. `proven` ends the write as done, and the person tells the customer. Any other finding changes nothing: compare the parcel in the TMS with the confirmed offer and act there. Never send the write again by hand |
 | Did the TMS get every STOP? | `opt_out` rows that are not `SUCCEEDED`, and the event `opt_out_sync_alert`. The customer is already silent on our side |
 | Are new failures found in time? | `select completed_at, last_total, worst_lag_seconds, missed_targets, worst_pass_seconds from recovery.tms_scans` |
 | Who uses the call budget? | `recovery.tms_call_counts`, per hour and lane, with the longest wait |
@@ -60,9 +60,9 @@ Reading starts by itself when `TMS_API_KEY` and the storage secrets are set. Wit
 |---|---|
 | 200 with `messages: []` | On purpose silent: after STOP, or while a person has the chat |
 | 401 | The TMS refused the key, or it is one of our own keys |
-| 404 | The TMS has no failed delivery for this AWB, or the conversation ID is unknown or older than 14 days |
+| 404 | The TMS has no failed delivery for this AWB, or the conversation ID is unknown, or its chat was last started more than 14 days ago |
 | 422 | The body does not fit, for example more than 1,000 characters |
-| 503 with `Retry-After` | Not known yet. The booking may still complete. The same message again joins it and never books twice. A "no" takes it back if it has not left yet |
+| 503 with `Retry-After` | Not known yet. The booking may still complete. The same message again joins it and never books twice. A "no" takes it back if it has not left yet. This also holds when the TMS refuses to show us the parcel after a request: each new message reads once more, for up to 30 minutes, and then a person takes over |
 
 Look at many 503 answers in this order: `/readyz`, then the longest wait in `recovery.tms_call_counts`, then `UNCERTAIN` rows in `recovery.outbox`. One key can finish about eight bookings a minute.
 

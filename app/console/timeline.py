@@ -21,6 +21,7 @@ from sqlalchemy import Row
 
 from app.clock import to_ist
 from app.console.queue import REASONS
+from app.core.proposals import Ended
 from app.core.rules import AddressChange, Payload, Reattempt, Return
 from app.language.texts import say_date, say_slot
 from app.language.types import Language
@@ -68,6 +69,13 @@ class Offer:
     by_person: bool  # a person at the desk made it, not the automation
     said: str | None  # the masked message that led to it
     read_by: str  # rules, ai or buttons
+    ended_by: str | None = None  # a code of app/core/proposals.py. Old rows have none
+    decided_at: datetime | None = None
+
+    @property
+    def ended(self) -> bool:
+        """Over without a confirmation."""
+        return self.status in ("SUPERSEDED", "REVOKED")
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +177,7 @@ _DESK = {
     "operator_replied": "Wrote to the customer",
     "offer_made": "Made an offer",
     "operator_confirmed": "Confirmed the change that the customer had agreed to",
+    "recipient_confirmed": "Confirmed that the recipient is right",
     "promise_blocked": "A message was stopped, because it read like an offer of money",
 }
 _NOTES = {
@@ -181,7 +190,32 @@ _NOTES = {
     "text_blocked": "A reply was stopped, because it read like an offer of money",
     "opt_out_sync_alert": "The TMS still does not know about the opt-out",
     "drift_found": "A later check showed something else on the TMS",
+    "recipient_changed": "The TMS names another recipient, so a person has to check it first",
 }
+_FINDINGS = {
+    "proven": "The TMS shows exactly this change, so it is done.",
+    "unchanged": "The TMS shows the parcel as before. That proves nothing, so it stays locked.",
+    "different": "The TMS shows something else than this change, so it stays locked.",
+}
+_ENDS: dict[str, str] = {
+    Ended.REPLACED: "A newer offer took its place.",
+    Ended.DECLINED: "The customer said no.",
+    Ended.CHANGED: "The customer asked for something else.",
+    Ended.HANDED_OVER: "The automation left the chat to a person.",
+    Ended.TAKEN_OVER: "A person took the chat over.",
+    Ended.GIVEN_BACK: "The chat went back to the automation.",
+    Ended.STOPPED: "The customer opted out.",
+    Ended.NEWER_FAILURE: "The delivery failed again since.",
+    Ended.RECIPIENT_CHANGED: "The TMS names another recipient since.",
+}
+_ACTIONS: dict[str, str] = {
+    Action.REATTEMPT: "new delivery",
+    Action.ADDRESS: "address change",
+    Action.PAYMENT_MODE: "switch to online payment",
+    Action.RTO: "return of the order",
+}
+SAYS_NOBODY_CAME = "The customer says that nobody came"
+NOT_VERIFIED = "We did not verify it."
 
 
 def describe(action: Action, payload: Payload, changed: Iterable[str] = ()) -> str:
@@ -200,6 +234,16 @@ def describe(action: Action, payload: Payload, changed: Iterable[str] = ()) -> s
 def refusal(code: str | None) -> str:
     """A code of ours in words. A code of the TMS stays as it is."""
     return "no reason was stored" if code is None else _REFUSALS.get(code, code)
+
+
+def why_ended(offer: Offer) -> str | None:
+    if not offer.ended:
+        return None
+    if offer.ended_by is not None:
+        return _ENDS.get(offer.ended_by, "This offer ended.")
+    if offer.status == "SUPERSEDED":  # an old row, but only a newer offer sets this
+        return _ENDS[Ended.REPLACED]
+    return "This offer ended. The reason was not stored."
 
 
 def person(actor: str) -> str:
@@ -405,6 +449,15 @@ class _Story:
         elif name == "agreement_ended":
             title = "The customer took the yes back"
             self.add(event.at, "confirmation", title, actor="customer", status="withdrawn")
+        elif name == "offer_declined":
+            self._declined(event)
+        elif name == "attempt_disputed":
+            self.add(event.at, "note", SAYS_NOBODY_CAME, actor="customer", detail=NOT_VERIFIED)
+        elif name == "write_checked":
+            found = _FINDINGS.get(str(event.data.get("verdict")), "The TMS was read again.")
+            write = self._writes.get(event.outbox_id)
+            title = "A doubtful change was checked again"
+            self.add(event.at, "note", title, actor=event.actor, detail=found, write=write)
         elif event.outbox_id in self._writes and name.startswith(("write_", "effect_")):
             self._result_of(event, self._writes[event.outbox_id])
         else:
@@ -482,6 +535,22 @@ class _Story:
         self.add(event.at, "understood", f"Read by {_reader(by)}", actor=by, detail=meaning)
         if not self._message(event, fits):
             self.add(event.at, "note", "A reply was sent", actor=event.actor)
+
+    def _declined(self, event: Row[Any]) -> None:
+        """The customer ended an offer without a yes."""
+        titles: dict[str, str] = {
+            Ended.DECLINED: "The customer declined the offer",
+            Ended.CHANGED: "The customer asked for something else than the offer",
+        }
+        what = _ACTIONS.get(str(event.data.get("action")))
+        self.add(
+            event.at,
+            "confirmation",
+            titles.get(str(event.data.get("code")), "The offer ended"),
+            actor=event.actor,
+            detail=None if what is None else f"It was: {what}.",
+            status="ended",
+        )
 
     # --- Writes
 

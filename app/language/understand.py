@@ -82,6 +82,7 @@ _POLITE = _word_set(
 _IS = _word_set("hai h hain hoon hun hu ho है हैं हूं हो")  # ends "ghar pe nahi hoon"
 _ME = _word_set("i we maine main mai hum humne मैं मैंने हम हमने naan nan நான்")
 _DID = _word_set("kiya kia kiye mila mili hua hui किया मिला मिली हुआ हुई")
+_WHY = _word_set("why kyun kyu kyon kiyu kyo क्यों क्यूं ஏன் yen en")
 _BARE_GIVE = _word_set("dena dijiye dijiyega dein de do देना दीजिए दीजिएगा दें दो")
 _WITH_HAVE = {  # "mujhe chahiye" is about the parcel, "mujhe pizza chahiye" is not
     *(Kind.FILLER, Kind.MOVE, Kind.VOCATIVE, Kind.TO, Kind.YES, Kind.AGREE, Kind.DAY),
@@ -473,6 +474,9 @@ class _Message:
         if clause.has(Kind.IF, Kind.WANT, Kind.PAY) or clause.hints(Hint.THING):
             return False
         words, about_call = self._words(clause), clause.has(Kind.CALL)
+        asks = clause.asked or self._reading.words(clause.marks[-1]) in ("kya", "क्या")
+        if asks and not words & _WHY:  # "nobody came?" asks us. "Why nobody came?" claims it
+            return False
         for position, mark in enumerate(clause.marks):
             called = about_call and self._reading.words(mark) in _DID
             if mark.value is Hint.NOT_CAME:

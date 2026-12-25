@@ -818,6 +818,14 @@ class ChatStore:
         )
         await cancel_silence_jobs(connection, chat.id, now)
         await note(connection, "message_received", chat, now, actor="customer")
+        if heard.never_came and chat.attempt_disputed_at is None:
+            # Only shown to the desk. It proves nothing and changes no answer.
+            await connection.execute(
+                update(Conversation)
+                .where(Conversation.id == chat.id)
+                .values(attempt_disputed_at=now)
+            )
+            await note(connection, "attempt_disputed", chat, now, actor="customer")
         return projection.text
 
     def _projection(

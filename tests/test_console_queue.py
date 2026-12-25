@@ -108,7 +108,7 @@ async def test_each_case_is_in_the_tab_that_its_state_says(desk: DeskWorld) -> N
     assert set(await awbs(staff, tab="active")) == {silent, opened, offered}
     assert set(await awbs(staff, tab="resolved")) == {booked, stopped, ended}
     counts = (await staff.get(PATH)).body["counts"]
-    assert counts == {"needs_human": 1, "active": 3, "resolved": 3, "all": 7}
+    assert counts == {"needs_human": 1, "active": 3, "resolved": 3, "all": 7, "needs_slot": 0}
 
     without = everything[silent]
     assert (without["conversation_id"], without["state"], without["version"]) == (None,) * 3

@@ -600,6 +600,7 @@ def test_instructions_in_a_mixed_message(text: str, expected: dict[str, Any]) ->
         *("delivery boy never called", "you guys never came", "no courier came yesterday"),
         *("he did not come", "the delivery boy didn't even call", "nobody visited", "fake attempt"),
         *("I was at home all day but nobody came", "why did nobody come? nobody came at all"),
+        *("why nobody came?", "koi kyun nahi aaya?", "कोई क्यों नहीं आया?"),
         *("koi nahi aaya", "koi aaya hi nahi", "kal koi nahi aaya tha", "delivery wala nahi aaya"),
         *("kisi ne call nahi kiya", "call nahi aaya", "koi nhi aya", "parcel nahi aaya"),
         *("kal kyun nahi aaye", "delivery nahi hui", "main ghar pe tha koi nahi aaya"),
@@ -631,6 +632,8 @@ def test_nobody_came_keeps_the_wish() -> None:
         *("maine call nahi kiya", "I did not call", "call mat karna", "don't come", "never mind"),
         *("main ghar pe nahi tha jab wo aaya", "समझ नहीं आया", "मैसेज नहीं आया", "कोई नहीं है"),
         *("மெசேஜ் வரவில்லை", "நான் வரவில்லை", "வர வேண்டாம்", "message varala", "ok", "kal aana"),
+        *("nobody came?", "koi nahi aaya kya?", "kya koi nahi aaya?", "koi nahi aaya kya"),
+        *("कोई नहीं आया क्या?", "யாரும் வரவில்லையா?", "did anybody come?"),
     ],
 )
 def test_no_claim_that_nobody_came(text: str) -> None:

@@ -54,6 +54,8 @@ async def cases(
     language: Word | None = None,
     owner: Owner | None = None,
     awb: AwbStart | None = None,
+    needs_slot: bool = False,
+    attempt_disputed: bool = False,
     source: Annotated[list[Source] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
@@ -67,6 +69,8 @@ async def cases(
         language=language,
         owner=owner,
         awb=awb,
+        needs_slot=needs_slot,
+        attempt_disputed=attempt_disputed,
         # A visitor has only the own demo, so there is nothing to choose.
         sources=None if scope.kind == "demo" else source,
     )

@@ -25,8 +25,27 @@ from app.clock import to_ist
 from app.console.changes import current_cursor
 from app.console.handover import HandoverCard, Known, handover_card
 from app.console.scope import Scope, anywhere, visible
-from app.console.timeline import Entry, Offer, Write, describe, timeline, uncertain, verified, why
-from app.core.rules import AddressChange, OptOutRequest, Payload, Reattempt, parse_payload
+from app.console.timeline import (
+    NOT_VERIFIED,
+    Entry,
+    Offer,
+    Write,
+    describe,
+    person,
+    timeline,
+    uncertain,
+    verified,
+    why,
+    why_ended,
+)
+from app.core.rules import (
+    AddressChange,
+    OptOutRequest,
+    Payload,
+    Reattempt,
+    Return,
+    parse_payload,
+)
 from app.core.tenants import Source, load_brand_policy
 from app.crypto import Keyring
 from app.db.models import (
@@ -146,6 +165,7 @@ class WriteView(BaseModel):
     why: str
     verified: str | None
     uncertain: str | None
+    can_verify: bool  # a person may let us read the parcel once more. It never sends anything
 
 
 class OfferView(BaseModel):
@@ -158,6 +178,66 @@ class OfferView(BaseModel):
     shown_at: datetime
     agreed: bool
     can_confirm: bool  # by this very person, now
+
+
+class Difference(BaseModel):
+    """`before` and `after` are always null for a part of an address."""
+
+    field: str
+    before: str | None
+    after: str | None
+
+
+class PastOffer(BaseModel):
+    """One offer in the history of this chat, the open one included."""
+
+    id: UUID
+    number: int  # 1 is the first offer of this chat
+    action: str
+    change: Change
+    by_person: bool
+    shown_at: datetime
+    status: Literal["open", "agreed", "confirmed", "ended"]
+    ended_by: str | None  # null also for old rows, where nobody stored it
+    ended_why: str | None
+    ended_at: datetime | None
+    what_changed: list[Difference]  # against the offer before it
+    write_id: UUID | None
+    result: str | None
+
+
+class EndedOffer(BaseModel):
+    number: int
+    action: str
+    ended_by: str | None
+    ended_why: str | None
+
+
+class EndedBefore(BaseModel):
+    count: int
+    offers: list[EndedOffer]
+
+
+class Receipt(BaseModel):
+    """What the customer agreed to in the end, and what became of it."""
+
+    offer_number: int
+    write_id: UUID
+    action: str
+    change: Change
+    customer_turn: int | None  # the message with their yes
+    executed_by: str | None  # the person who sent it. Null: the automation did
+    result: str
+    verified: str | None
+    verified_at: datetime | None
+    after: EndedBefore
+
+
+class AttemptDispute(BaseModel):
+    at: datetime
+    turn: int | None
+    reason_from_courier: str
+    note: str
 
 
 class SameFailureCase(BaseModel):
@@ -197,6 +277,9 @@ class CaseView(BaseModel):
     can_write: bool
     opt_out: OptOutBlock | None
     offer: OfferView | None  # null when no offer waits for an answer
+    offers: list[PastOffer]
+    receipt: Receipt | None  # of the newest confirmed offer that has a write
+    attempt_dispute: AttemptDispute | None  # the customer says that nobody came
     messages: list[MessageView]
     timeline: list[Entry]
     writes: list[WriteView]
@@ -236,6 +319,7 @@ async def read_case(
     may_change = scope.may_change(case.tenant_id)
     offer = next((each for each in offers.values() if each.status == "PENDING"), None)
     mine = chat is not None and chat.owner == "HUMAN" and chat.operator_id == scope.operator
+    history = _history(list(offers.values()), writes)
     entries = timeline(
         case,
         stored.events,
@@ -276,9 +360,12 @@ async def read_case(
         offer=None
         if offer is None
         else _offer_view(offer, may_confirm=may_change and mine and not silent),
+        offers=history,
+        receipt=_receipt(history, writes),
+        attempt_dispute=_dispute(stored),
         messages=[_message(row, stored.usage) for row in stored.messages],
         timeline=entries,
-        writes=[_write_view(write) for write in writes],
+        writes=[_write_view(write, may_change=may_change) for write in writes],
         same_failure=await _same_failure(connection, scope, case, writes),
         handover=handover_card(
             Known(
@@ -289,6 +376,7 @@ async def read_case(
                 opted_out=silent,
                 draft=Draft() if chat is None else open_draft(keyring, chat),
                 offer=offer,
+                last_offer=next(reversed(offers.values()), None),
                 writes=writes,
                 tone=stored.tone,
                 now=now,
@@ -346,8 +434,9 @@ async def _load(connection: AsyncConnection, scope: Scope, case_id: UUID) -> _St
         ),
         proposals=await rows(
             select(Proposal)
+            .join(Message, Message.id == Proposal.shown_message_id)
             .where(Proposal.conversation_id == chat_id)
-            .order_by(Proposal.created_at)
+            .order_by(Message.seq)
         ),
         writes=writes,
         events=await rows(
@@ -521,6 +610,8 @@ def _offer(
         by_person=shown is not None and shown.sender == "operator",
         said=said[-1] if said else None,
         read_by="ai" if by_ai else read_by.get(row.shown_turn, "rules"),
+        ended_by=row.ended_by,
+        decided_at=row.decided_at,
     )
 
 
@@ -554,7 +645,7 @@ def _write(
     )
 
 
-def _write_view(write: Write) -> WriteView:
+def _write_view(write: Write, *, may_change: bool) -> WriteView:
     return WriteView(
         id=write.id,
         action=write.action.value,
@@ -570,6 +661,7 @@ def _write_view(write: Write) -> WriteView:
         why=why(write),
         verified=verified(write),
         uncertain=uncertain(write),
+        can_verify=may_change and write.state == "REVIEW" and write.dispatches > 0,
     )
 
 
@@ -583,6 +675,128 @@ def _offer_view(offer: Offer, *, may_confirm: bool) -> OfferView:
         shown_at=to_ist(offer.shown_at),
         agreed=agreed,
         can_confirm=offer.by_person and agreed and may_confirm,
+    )
+
+
+def _history(offers: list[Offer], writes: list[Write]) -> list[PastOffer]:
+    """`offers` in the order in which they were shown."""
+    written = {write.offer.id: write for write in writes if write.offer is not None}
+    history = []
+    before: Offer | None = None
+    for number, offer in enumerate(offers, 1):
+        write = written.get(offer.id)
+        history.append(
+            PastOffer(
+                id=offer.id,
+                number=number,
+                action=offer.action.value,
+                change=_change(offer),
+                by_person=offer.by_person,
+                shown_at=to_ist(offer.shown_at),
+                status=_status(offer),
+                ended_by=offer.ended_by,
+                ended_why=why_ended(offer),
+                ended_at=_ist(offer.decided_at) if offer.ended else None,
+                what_changed=[] if before is None else _differences(before, offer),
+                write_id=None if write is None else write.id,
+                result=None if write is None else _result(write),
+            )
+        )
+        before = offer
+    return history
+
+
+def _status(offer: Offer) -> Literal["open", "agreed", "confirmed", "ended"]:
+    if offer.ended:
+        return "ended"
+    if offer.status == "CONFIRMED":
+        return "confirmed"
+    return "open" if offer.agreed_turn is None else "agreed"
+
+
+def _differences(before: Offer, after: Offer) -> list[Difference]:
+    """Of an address only which parts differ, never what they say."""
+    if before.action is not after.action:
+        return [Difference(field="action", before=before.action.value, after=after.action.value)]
+    old, new = before.payload, after.payload
+    if isinstance(old, AddressChange) and isinstance(new, AddressChange):
+        return [
+            Difference(field=name, before=None, after=None)
+            for part, name in _PARTS.items()
+            if getattr(old, part) != getattr(new, part)
+        ]
+    values: list[tuple[str, str | None, str | None]] = []
+    if isinstance(old, Reattempt) and isinstance(new, Reattempt):
+        values = [
+            ("day", old.date.isoformat(), new.date.isoformat()),
+            ("slot", old.slot.value, new.slot.value),
+            ("note", old.note or None, new.note or None),
+        ]
+    elif isinstance(old, Return) and isinstance(new, Return):
+        values = [("reason", _in_words(old.reason), _in_words(new.reason))]
+    return [Difference(field=name, before=a, after=b) for name, a, b in values if a != b]
+
+
+def _in_words(code: str) -> str:
+    return code.lower().replace("_", " ")
+
+
+def _result(write: Write) -> str:
+    """The state of a write in plain words. Never a success without evidence."""
+    if write.state == "REVIEW":
+        known = "not done" if uncertain(write) is None else "result unknown"
+        return f"{known}, a person has to check it"
+    return {
+        "PENDING": "waiting to be sent",
+        "IN_FLIGHT": "sent, waiting for the answer",
+        "UNCERTAIN": "sent, but the result is not known yet",
+        "SUCCEEDED": "verified on the TMS",
+        "FAILED": "not done",
+        "CANCELLED": "not done, it was cancelled",
+    }.get(write.state, "the result is open")
+
+
+def _receipt(history: list[PastOffer], writes: list[Write]) -> Receipt | None:
+    offer = next((each for each in reversed(history) if each.write_id is not None), None)
+    if offer is None:
+        return None
+    write = next(each for each in writes if each.id == offer.write_id)
+    ended = [each for each in history[: offer.number - 1] if each.status == "ended"]
+    return Receipt(
+        offer_number=offer.number,
+        write_id=write.id,
+        action=offer.action,
+        change=offer.change,
+        customer_turn=None if write.offer is None else write.offer.confirmed_turn,
+        executed_by=None if write.actor == "ai" else person(write.actor),
+        result=_result(write),
+        verified=verified(write),
+        verified_at=_ist(write.verified_at),
+        after=EndedBefore(
+            count=len(ended),
+            offers=[
+                EndedOffer(
+                    number=each.number,
+                    action=each.action,
+                    ended_by=each.ended_by,
+                    ended_why=each.ended_why,
+                )
+                for each in ended
+            ],
+        ),
+    )
+
+
+def _dispute(stored: _Stored) -> AttemptDispute | None:
+    chat = stored.chat
+    if chat is None or chat.attempt_disputed_at is None:
+        return None
+    event = next((each for each in stored.events if each.type == "attempt_disputed"), None)
+    return AttemptDispute(
+        at=to_ist(chat.attempt_disputed_at),
+        turn=None if event is None else event.data.get("turn"),
+        reason_from_courier=stored.case.reason_code,
+        note=f"This is what the customer says. {NOT_VERIFIED}",
     )
 
 

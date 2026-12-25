@@ -165,6 +165,10 @@ async def test_verify_unlocks_nothing_without_proof(case: DeskCase, saved: bool)
     reply = await verify(case, write)
 
     assert reply.body["finding"] == ("different" if saved else "unchanged")
+    view = (await case.one.get(f"/api/desk/cases/{(await case.row()).case_id}")).body
+    assert [each["can_verify"] for each in view["writes"]] == [True]
+    (entry,) = (e for e in view["timeline"] if e["title"] == "A doubtful change was checked again")
+    assert "stays locked" in entry["detail"]
     assert (await write_of(case.desk)).state == "REVIEW"
     change = {"action": "reattempt", "date": "2026-12-23", "slot": "morning"}
     second = await case.act(case.one, "offers", change=change, client_id=uuid4().hex)

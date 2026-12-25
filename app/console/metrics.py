@@ -67,6 +67,7 @@ class Parcel:
     closed_by_newer: bool = False  # the chat ended because the parcel failed again
     contacted_at: datetime | None = None
     replied: bool = False
+    disputed: bool = False  # the customer says that nobody came
     closed_at: datetime | None = None  # when a polite goodbye ended the chat
     opted_out_at: datetime | None = None
     rearranged: bool = False  # a verified new attempt, address or prepaid switch
@@ -135,6 +136,7 @@ class Metrics(BaseModel):
     shipments: Metric
     contacted: Metric
     replied: Metric
+    disputed_attempts: Metric
     resolved: Metric
     rescued: Metric
     time_to_resolve: Metric
@@ -308,6 +310,7 @@ def _query(
             ),
             opener.c.delivered_at.label("contacted_at"),
             replied.label("replied"),
+            chat.c.attempt_disputed_at.is_not(None).label("disputed"),
             closed_at.label("closed_at"),
             opted_out_at.label("opted_out_at"),
             writes.c.rearranged,
@@ -346,6 +349,7 @@ def summarize(
         ),
         contacted=_contacted(parcels),
         replied=_replied(contacted),
+        disputed_attempts=_disputed(contacted),
         resolved=_share(
             len(resolved),
             len(parcels),
@@ -387,6 +391,17 @@ def _contacted(parcels: Sequence[Parcel]) -> Metric:
 
 def _replied(contacted: Sequence[Parcel]) -> Metric:
     return _share(sum(parcel.replied for parcel in contacted), len(contacted), "Replied")
+
+
+def _disputed(contacted: Sequence[Parcel]) -> Metric:
+    replied = [parcel for parcel in contacted if parcel.replied]
+    return _share(
+        sum(parcel.disputed for parcel in replied),
+        len(replied),
+        "Customer says that nobody came",
+        "Out of the parcels whose customer replied. It is a claim and not a finding. "
+        "We did not verify it.",
+    )
 
 
 def _rescued(contacted: Sequence[Parcel]) -> Metric:

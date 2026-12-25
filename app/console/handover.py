@@ -15,7 +15,15 @@ from sqlalchemy import Row
 from app.agent.steps import Draft
 from app.agent.wording import outcome_text, safe_brand
 from app.console.queue import why_a_person
-from app.console.timeline import Offer, Write, uncertain, why
+from app.console.timeline import (
+    NOT_VERIFIED,
+    SAYS_NOBODY_CAME,
+    Offer,
+    Write,
+    uncertain,
+    why,
+)
+from app.core.proposals import Ended
 from app.core.rules import Reattempt, Slot, why_not_now
 from app.language.texts import placeholders, say, say_date, say_slot
 from app.language.types import Language
@@ -73,6 +81,7 @@ class Known:
     opted_out: bool
     draft: Draft
     offer: Offer | None  # still open
+    last_offer: Offer | None  # the newest one, open or not
     writes: list[Write]  # oldest first
     tone: str
     now: datetime
@@ -96,7 +105,7 @@ def handover_card(known: Known) -> HandoverCard:
     return HandoverCard(
         needs_person=known.needs_person,
         why=_why(known) if known.needs_person else None,
-        wants=_wants(known),
+        wants=" ".join(filter(None, [_wants(known), _did_not_want(known)])),
         have=_have(known),
         missing=_missing(known),
         tried=[why(write) for write in known.writes],
@@ -134,6 +143,18 @@ def _wants(known: Known) -> str:
     return "Not clear yet. Please read the last messages."
 
 
+def _did_not_want(known: Known) -> str | None:
+    """The person should not offer the same thing again."""
+    last = known.last_offer
+    if known.opted_out or last is None or not last.ended:
+        return None
+    if last.ended_by == Ended.DECLINED:
+        return f"They said no to the last offer: {last.what}."
+    if last.ended_by == Ended.CHANGED:
+        return f"They asked for something else than the last offer: {last.what}."
+    return None
+
+
 def _have(known: Known) -> list[str]:
     draft = known.draft
     facts = []
@@ -148,6 +169,8 @@ def _have(known: Known) -> list[str]:
     if known.offer is not None and known.offer.agreed_turn is not None:
         facts.append(f"The customer's yes at turn {known.offer.agreed_turn}")
     facts.append(f"Payment: {known.case.payment_mode}")
+    if known.chat is not None and known.chat.attempt_disputed_at is not None:
+        facts.append(f"{SAYS_NOBODY_CAME}. {NOT_VERIFIED}")
     return facts
 
 

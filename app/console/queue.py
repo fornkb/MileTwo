@@ -47,6 +47,7 @@ from app.db.models import (
     Tenant,
 )
 from app.safety.suppression import covers_shipment
+from app.tms.types import Action
 
 Tab = Literal["needs_human", "active", "resolved", "all"]
 Owner = Literal["ai", "human", "me"]
@@ -122,6 +123,8 @@ class Filters:
     language: str | None = None
     owner: Owner | None = None
     awb: str | None = None
+    needs_slot: bool = False  # True keeps only those, False keeps all
+    attempt_disputed: bool = False
     sources: Collection[Source] | None = None
 
 
@@ -143,6 +146,9 @@ class QueueRow(BaseModel):
     tab: Literal["needs_human", "active", "resolved"]
     escalated: bool
     opted_out: bool
+    needs_slot: bool  # something was changed, but no delivery is booked
+    done_so_far: list[str]
+    attempt_disputed: bool  # the customer says that nobody came
     waiting_since: datetime | None  # null when nobody waits for us
     waiting_seconds: int | None
     source: Source
@@ -154,6 +160,7 @@ class Counts(BaseModel):
     active: int
     resolved: int
     all: int
+    needs_slot: int  # over all tabs
 
 
 class Queue(BaseModel):
@@ -177,9 +184,14 @@ async def read_queue(
     rows = _rows(scope, filters).subquery("queue")
     column = rows.c
     counted = await connection.execute(
-        select(column.tab, func.count().label("cases")).group_by(column.tab)
+        select(
+            column.tab,
+            func.count().label("cases"),
+            func.count().filter(column.needs_slot).label("without_slot"),
+        ).group_by(column.tab)
     )
-    counts = {row.tab: row.cases for row in counted}
+    tabs = list(counted)
+    counts = {row.tab: row.cases for row in tabs}
     done = column.tab == "resolved"
     page = select(rows).order_by(
         case((column.tab == "needs_human", 0), (column.tab == "active", 1), else_=2),
@@ -199,6 +211,7 @@ async def read_queue(
             active=counts.get("active", 0),
             resolved=counts.get("resolved", 0),
             all=sum(counts.values()),
+            needs_slot=sum(row.without_slot for row in tabs),
         ),
         limit=limit,
         offset=offset,
@@ -296,6 +309,11 @@ def _rows(scope: Scope, filters: Filters) -> Any:
             tab.label("tab"),
             escalated.label("escalated"),
             silent.label("opted_out"),
+            _needs_slot(chat, silent).label("needs_slot"),
+            _write_exists((Action.ADDRESS,), "SUCCEEDED").label("address_changed"),
+            _write_exists((Action.PAYMENT_MODE,), "SUCCEEDED").label("link_sent"),
+            Case.payment_mode,
+            chat.c.attempt_disputed_at.is_not(None).label("attempt_disputed"),
             in_review.label("in_review"),
             newer_failure.label("newer_failure"),
             _waiting_since(chat, tab).label("waiting_since"),
@@ -306,10 +324,33 @@ def _rows(scope: Scope, filters: Filters) -> Any:
         .outerjoin(chat, true())
         .where(visible(scope, Case.tenant_id, filters.sources))
     )
-    return query.where(*_conditions(scope, filters, chat))
+    return query.where(*_conditions(scope, filters, chat, _needs_slot(chat, silent)))
 
 
-def _conditions(scope: Scope, filters: Filters, chat: Any) -> list[ColumnElement[bool]]:
+def _write_exists(actions: Collection[Action], *states: str) -> ColumnElement[bool]:
+    return exists().where(
+        Outbox.case_id == Case.id, Outbox.action.in_(actions), Outbox.state.in_(states)
+    )
+
+
+def _needs_slot(chat: Any, silent: ColumnElement[bool]) -> ColumnElement[bool]:
+    """A verified new address or payment link books no delivery, so the parcel looks half done.
+
+    A booking or return whose result is open or unknown may still count, so it is not missing.
+    """
+    final = (Action.REATTEMPT, Action.RTO)
+    return and_(
+        _write_exists((Action.ADDRESS, Action.PAYMENT_MODE), "SUCCEEDED"),
+        ~_write_exists(final, "SUCCEEDED", "REVIEW", *UNSETTLED_STATES),
+        ~silent,
+        Case.status.not_in(("closed", "superseded")),
+        chat.c.state.is_distinct_from("RESOLVED"),
+    )
+
+
+def _conditions(
+    scope: Scope, filters: Filters, chat: Any, needs_slot: ColumnElement[bool]
+) -> list[ColumnElement[bool]]:
     wanted: list[ColumnElement[bool]] = []
     if filters.state == NO_CHAT:
         wanted.append(chat.c.id.is_(None))
@@ -331,6 +372,10 @@ def _conditions(scope: Scope, filters: Filters, chat: Any) -> list[ColumnElement
         wanted.append(chat.c.operator_id == scope.operator)
     if filters.awb is not None:
         wanted.append(Shipment.awb.istartswith(filters.awb, autoescape=True))
+    if filters.needs_slot:
+        wanted.append(needs_slot)
+    if filters.attempt_disputed:
+        wanted.append(chat.c.attempt_disputed_at.is_not(None))
     return wanted
 
 
@@ -405,11 +450,22 @@ def _row(row: Row[Any], now: datetime) -> QueueRow:
         tab=row.tab,
         escalated=row.escalated,
         opted_out=row.opted_out,
+        needs_slot=row.needs_slot,
+        done_so_far=_done_so_far(row),
+        attempt_disputed=row.attempt_disputed,
         waiting_since=to_ist(since) if since else None,
         waiting_seconds=max(0, int((now - since).total_seconds())) if since else None,
         source=row.source,
         why_here=_why_here(row),
     )
+
+
+def _done_so_far(row: Row[Any]) -> list[str]:
+    """Verified on the TMS. A link that was sent is no payment, so only PREPAID counts (E7)."""
+    done = ["address changed"] if row.address_changed else []
+    if row.link_sent:
+        done.append("order paid" if row.payment_mode == "PREPAID" else "payment link sent")
+    return done
 
 
 def _why_here(row: Row[Any]) -> str:
