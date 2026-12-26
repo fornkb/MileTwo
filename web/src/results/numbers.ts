@@ -128,7 +128,8 @@ function costOf(metric: Metric): Fact {
   const name = "Cost for each rescue";
   if (!metric.available) return missing(name, metric);
   if (metric.value === null) return { name, value: "N/A", base: metric.note ?? "Nothing is rescued yet." };
-  return { name, value: `₹${metric.value.toFixed(2)}`, base: metric.note ?? "" };
+  const small = metric.value > 0 && metric.value < 0.01; // it is not free
+  return { name, value: small ? "Under ₹0.01" : `₹${metric.value.toFixed(2)}`, base: metric.note ?? "" };
 }
 
 export function headline(m: Metrics): string {

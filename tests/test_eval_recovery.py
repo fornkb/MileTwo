@@ -212,8 +212,8 @@ async def test_turns_are_handled_in_the_order_they_arrive(database: URL) -> None
         turns = []
         for words in ("haan", "ok", "parso subah kar do"):
             turns.append(asyncio.create_task(world.judge.say(conversation_id, words)))
-            await asyncio.wait_for(hold.arrived.wait(), 5)
-            await asyncio.sleep(0.1)  # this one is in the queue before the next one is sent
+            await asyncio.wait_for(hold.arrived.wait(), 20)
+            await world.waiting(conversation_id, len(turns))
         assert not any(turn.done() for turn in turns), "later turns wait for the first"
         hold.release.set()
         receipt, again, change = await asyncio.gather(*turns)

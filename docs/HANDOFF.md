@@ -3,6 +3,55 @@
 Newest first.
 
 ```text
+Phase 6 CI follow-up | 26 Dec 2026 IST | PARTIAL, deployment pending | app fingerprint 03b835207b5a13bf
+Fixed address history after courier refresh and corrected the AI attribution test. See decision 91.
+Scope: app/agent/{desk,records,store}, app/console/{case,timeline}, app/core/events, console case and offer tests.
+Contract: offer events use correlation_id and changed_parts. No migration, public route or config change.
+Checks: check passed, local Postgres suite for console cases, changes, offers, operator offers and agent model passed 110 tests.
+Follow-up CI exposed a race in test_console_needs_slot. A courier refresh overwrote a test-only database edit.
+The test now reads pending and paid states from the simulated courier. All 36 needs-slot and queue tests passed locally.
+Full run remains on 316f8e4. Latest rules replays were on 9d2c700. See docs/eval-report.md for exact revisions.
+Live: no deployment in this follow-up. Verify deployed console, report and costs before Phase 7.
+Risk: legacy offers lack the comparison at proposal time. We cannot reconstruct old differences after a sync.
+Next: see docs/runbook.md for deployment and the Phase 7 entry gate. Reserved set remains unopened in this follow-up.
+Walkthrough: forced refresh reproduced the race. The offer now retains field names only. Rejected model replies keep local attribution.
+Codex wrote and tested the changes. Owner review pending.
+```
+
+```text
+Phase 6 review | 26 Dec 2026 IST | PARTIAL, deployment pending | app 9d2c700, fingerprint 1340bffb82b93bad
+Standalone stretched replies, rejected slots and Groq defaults. See decisions 89-90.
+Changed app/language, app/agent, app/config.py, .env.example, tests, README and reports. No schema or API change.
+GROQ_MAX_PER_MINUTE now defaults to 4. Existing overrides take precedence. Courier limits unchanged.
+Targeted local checks on this code passed. 4,946 tests covered language, policy, AI providers and configuration.
+eval 300/300, no-reply 21/21. eval-dev 98/100 rules only. Zero safety violations in both replays.
+HARD-028 and HARD-137 still clarify instead of redirecting. Neither changes a shipment.
+Full checks including 42/42 matrix and free AI 99/100 belong to 316f8e4. See docs/eval-report.md.
+Live deployment and console verification pending. GitHub checks on 92ea7ef passed before this patch.
+Next: finish the deployment checks in docs/runbook.md, then verify Phase 7 entry and freeze the candidate. Keep the 50 reserved cases sealed.
+Walkthrough: a model supplied the same slot after a no. Compare the completed proposal with the refused time before using it.
+Codex implemented and tested the changes. Owner review of consent behavior and native-language examples remains pending.
+```
+
+```text
+Phase 6, evaluation | 26 Dec 2026 IST | PARTIAL: every local gate passed on 316f8e4. NOT deployed, so the deployed console is not checked | branch phase-6-evaluation
+Scope: tasks eval-dev, matrix and report, 100 open and 50 reserved hard cases, a stricter replay, cost of a rescue, deployment guide, and fixes from four review rounds. Files: tools/{hard_eval,matrix,eval_report,play,score,version,replay}.py, evals/, app/{language,agent,console}, docs/runbook.md ("Deploy"), results/.
+Schema: unchanged. Config: COST_ASSUMPTIONS, Gemini 3.5 Flash-Lite with the least thinking, region singapore in render.yaml. Decisions 82 to 88.
+Checks on 316f8e4: check, build ok | test 7,925 Python and 199 web passed | faults ok, T1 1,000 bookings, 0 duplicates, T4 at most 27 calls in 60 s | leak-test 0 leaks | smoke ok | smoke-desk --fake 28 of 28 | e2e 111 passed, 3 skipped on the phone | matrix 42 of 42 rows.
+After it, d2d0df6 changed two words in app/ ("hmm" and "ah" show no language). On that code: check, build, 4,688 tests of language and evaluation tools, eval 300 of 300, eval-dev 98 of 100 with a stricter check. The full run was not repeated, by the owner's decision.
+Evaluation: 300 of 300 private samples (tuned on them, so no accuracy). Open hard cases 98 of 100 with rules only, 99 of 100 with real free AI (on 316f8e4), first run 81 and 83, there with one unwanted change by the AI path (fixed). All six zero-tolerance counts are 0. docs/eval-report.md, results/evaluation.json.
+Misses left: HARD-028, and HARD-137 without AI. Two bait messages get "I did not understand" instead of our redirect. Nothing is booked.
+Reserved 50 cases: never shown, scored or run. In two early runs eval-dev read the file only to compare fingerprints, now it cannot (decision 83). Run them ONCE in phase 7: python -m tools.hard_eval --release-reserved (add --ai for real models). Never tune on the result.
+Frozen candidate: app/ of d2d0df6, fingerprint 981c041562eec546. After a change in app/, run what docs/operations.md, "Which checks a change needs", names, then report. No full run for small changes.
+Costs: the owner left the prices open, so the page shows "Unknown". Numerator and denominator are checked against a known fixture in tests/test_console_costs.py.
+CI: not run on GitHub yet for this branch. The two causes of the red run 51834332264 are fixed: made-up keys are listed in .gitleaksignore, and the unstable test of group 5/5 no longer depends on the speed of the machine.
+NOT RUN LIVE: deployment, report and costs in the deployed console, this version on the sandbox, which pincodes the sandbox serves, a real sleep of the host, detection lag there. Also not run: Safari, Firefox, real phones, screen readers.
+Open risks: free AI is slow (one run had 9 of 13 requests time out), the rules carry the result. No native speaker has checked Hindi, Hinglish or Tamil. AI wrote the hard cases and their expected answers, and no person has checked them.
+Next: the owner creates the Render and Supabase accounts, then docs/runbook.md, "Deploy" (ask first). Then phase 7, first command: python -m tools.tasks check. Read docs/eval-report.md, tools/hard_eval.py, app/language/understand.py.
+Walkthrough: main decision is that a new word may help a wish and never a yes (decision 88). Real failure: our own fix for "waiting" made "ok, waiting for it" take a parcel back. A review found it, no test did. AI wrote code, cases, tests and documents with helpers. Owner review is still needed.
+```
+
+```text
 Phase 5B integration | 25 Dec 2026 IST | PASS locally | source tree 8100b6e
 Combined phases 2 through 5B onto main. Only documentation differs from the phase tip.
 README covers the product. Operating notes and AI history moved to docs/operations.md and docs/ai-usage.md.

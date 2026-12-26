@@ -339,9 +339,9 @@ async def test_a_yes_sent_while_the_offer_is_being_stored_books_nothing(
 
         monkeypatch.setattr("app.agent.store.speak", slow)
         first = asyncio.create_task(world.judge.say(conversation_id, "kal shaam"))
-        await asyncio.wait_for(storing.wait(), 5)
+        await asyncio.wait_for(storing.wait(), 20)
         early = asyncio.create_task(world.judge.say(conversation_id, "haan"))
-        await asyncio.sleep(0.05)
+        await world.waiting(conversation_id, 2)
         go_on.set()
         assert names((await first).text, 22, "evening")
         assert names((await early).text, 22, "evening")

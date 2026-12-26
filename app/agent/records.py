@@ -2,7 +2,7 @@
 
 import json
 from datetime import date, datetime
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 from uuid import UUID, uuid4
 
 from sqlalchemy import Row, insert, select, update
@@ -14,10 +14,11 @@ from app.agent.wording import Said
 from app.core.events import record_event
 from app.core.locks import lock_conversation
 from app.core.messages import add_message, message_context
-from app.core.rules import Payload, Slot, parse_payload
+from app.core.rules import AddressChange, Payload, Slot, parse_payload
 from app.core.tenants import EVAL_LIFETIME, Source
 from app.crypto import Keyring
-from app.db.models import Conversation, Outbox
+from app.db.models import Case, Conversation, Outbox
+from app.ingest.cases import case_context
 from app.outbox.enqueue import FINAL_ACTIONS
 from app.tms.types import Action
 
@@ -46,6 +47,36 @@ async def speak(
         delivery_state=delivery_state,
         now=now,
     )
+
+
+class OfferDetails(TypedDict):
+    correlation_id: UUID
+    changed_parts: NotRequired[str]
+
+
+async def offer_details(
+    connection: AsyncConnection,
+    keyring: Keyring,
+    chat: Row[Any],
+    proposal_id: UUID,
+    payload: Payload,
+) -> OfferDetails:
+    """Compare under the shipment lock, before a later sync can replace the address."""
+    if not isinstance(payload, AddressChange):
+        return {"correlation_id": proposal_id}
+    sealed = await connection.scalar(
+        select(Case.pii).where(Case.id == chat.case_id, Case.tenant_id == chat.tenant_id)
+    )
+    if sealed is None:
+        raise LookupError("Missing case for address proposal")
+    before = keyring.open_json(sealed, case_context(chat.case_id))["address"]
+    # Only fixed field names may enter the event. Several offers can share a turn.
+    changed = [
+        part
+        for part in ("line1", "landmark", "city", "pincode")
+        if getattr(payload, part).strip() != (before.get(part) or "").strip()
+    ]
+    return {"correlation_id": proposal_id, "changed_parts": ".".join(changed)}
 
 
 async def note(

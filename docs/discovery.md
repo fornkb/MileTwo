@@ -1,14 +1,14 @@
 # Discovery note: recovering failed deliveries
 
-Status: findings and proposals. Nothing here describes finished software.
+Status on 26 Dec 2026: built and tested on a developer's machine, not deployed. "Proposed" parts need Dellivery's agreement.
 
 ## Problem and today's process
 
-Dellivery says 18% of cash on delivery (COD) orders fail the first attempt. Each failure creates a non-delivery report (NDR). A 40-person desk in Gurugram calls customers from a spreadsheet and reaches about 35%, usually after the courier has already marked the shipment for return (RTO). Each return costs the brand INR 150 to 200 in two-way freight, and brands are leaving over RTO rates.
+Dellivery says 18% of cash on delivery (COD) orders fail the first attempt. Each failure creates a non-delivery report (NDR). A 40-person desk in Gurugram calls customers from a spreadsheet and reaches about 35%, usually after the courier has marked the shipment for return (RTO). Each return costs the brand INR 150 to 200 in two-way freight, and brands are leaving over RTO rates.
 
-The client wants the recovery service to reach every NDR customer within 30 minutes, on chat, in their language. It should fix what can be fixed, write the outcome to the transport system (TMS) for the courier's next run, and let the desk take over any conversation.
+The client wants to reach every NDR customer within 30 minutes, on chat, in their language. The service should fix what it can, write the outcome to the transport system (TMS) for the courier's next run, and let the desk take over any chat.
 
-## Who we heard from
+## Who the brief quotes
 
 | Person | What they care about |
 |---|---|
@@ -16,7 +16,7 @@ The client wants the recovery service to reach every NDR customer within 30 minu
 | Karan, TMS engineer | Polling within 30 requests a minute per key, safe retries, no double bookings |
 | Fatima, NDR desk lead | Seeing everything, taking over, polite endings, respecting STOP |
 
-Karan's constraints: the feed has 50 events per page, the webhook drops events, and the API returns 500s. A vendor retry once double-booked a shipment. The TMS deduplicates on an `Idempotency-Key` header.
+Karan's constraints: 50 events per feed page, a webhook that drops events, an API that returns 500s. A vendor retry once double-booked a shipment. The TMS deduplicates on an `Idempotency-Key` header.
 
 ## Pilot mix
 
@@ -30,9 +30,15 @@ The file has 2,000 COD events: 985 first attempts and 1,015 second attempts.
 | Customer refused | 266 | Ask once; if they insist, mark RTO |
 | COD not ready | 245 | Offer prepaid; the TMS sends the link |
 
-Preferred language is Hindi for 675, not set for 613, English for 452 and Tamil for 260. Northern customers often reply in Hinglish, so the stored preference is only a starting point.
+Preferred language: Hindi 675, not set 613, English 452, Tamil 260. Northern customers often reply in Hinglish, so this is only a starting point. `python -m tools.tasks profile` repeats the counts ([result](HANDOFF.md)).
 
-The pilot count claims are reproduced by `python -m tools.tasks profile`, with the result recorded in [HANDOFF.md](HANDOFF.md).
+## What we have measured so far
+
+- **Courier sandbox, 25 Dec:** 10 of 10 judge scenarios passed, with the app on our machine ([result](HANDOFF.md)). How the sandbox behaves: [tms-findings.md](tms-findings.md).
+- **Simulated courier, 26 Dec:** 1,000 bookings, about 1,200 injected faults, 0 duplicates.
+- **Test chats:** current scores are in the [test report](eval-report.md).
+
+There are no delivery results, real customers or agreed prices yet. So RTO rate, re-attempt success and cost for each rescue are unknown.
 
 ## Proposed scope
 
@@ -55,11 +61,9 @@ The pilot count claims are reproduced by `python -m tools.tasks profile`, with t
 | Time to resolve | Median minutes from failed attempt to confirmed TMS outcome | Resolved NDRs, with unresolved count alongside | Under 2 hours |
 | Cost per rescue | Messaging, AI, hosting and desk cost | Rescued shipments | Above INR 10 needs justification |
 
-Three cautions apply:
-
-- **The 18% and 31% figures have different denominators.** The first covers COD orders failing their first attempt. The second is the pilot brands' RTO baseline. They must not be equated or multiplied together until Dellivery confirms what the 31% is measured on.
+- **The 18% and 31% figures have different denominators.** The first covers COD orders failing their first attempt, the second is the pilot brands' RTO baseline. Do not equate or multiply them until Dellivery confirms the basis of the 31%.
 - **Opening the web chat counts as "available in chat".** It does not prove the customer read it.
-- **A confirmed re-attempt is a rescue proxy, not a confirmed delivery.** Until delivery results arrive, cost per rescue must be labelled as cost per proxy rescue.
+- **A confirmed re-attempt is a rescue proxy, not a confirmed delivery.** Until delivery results arrive, call it "cost per proxy rescue".
 
 ## Risks
 
@@ -74,18 +78,18 @@ Three cautions apply:
 
 ## Open questions
 
-Sandbox evidence is in [tms-findings.md](tms-findings.md). It does not prove how production behaves.
+The sandbox does not prove how production behaves. Owners in bold.
 
-1. What do the 31% and 24% RTO rates count, and over what period? **Owner: Ritu**
-2. Do quiet hours apply, and do they pause the 30-minute promise? **Owner: Ritu**
-3. What are the cut-off times for booking each slot today? The sandbox accepted this morning's slot at 22:50. **Owner: Karan**
-4. Is a second booking a revision or a duplicate for the courier? The sandbox accepts it and lists both. **Owner: Karan**
-5. How many attempts remain after a second-attempt NDR? **Owner: Karan**
-6. After an address or prepaid change, the sandbox NDR stays open until a re-attempt is booked. Is production the same? **Owner: Karan**
-7. In the sandbox, opt-out blocks every later write, including RTO. Who closes those shipments? **Owner: Karan**
-8. When must the desk respond to a takeover, and who covers nights? **Owner: Fatima**
-9. Which costs does finance include in the INR 10 threshold? **Owner: Ritu**
+1. What do the 31% and 24% RTO rates count, and over what period? **Ritu**
+2. Do quiet hours apply, and do they pause the 30-minute promise? **Ritu**
+3. What are the cut-off times for booking each slot today? The sandbox accepted this morning's slot at 22:50. **Karan**
+4. Is a second booking a revision or a duplicate for the courier? The sandbox accepts it and lists both. **Karan**
+5. How many attempts remain after a second-attempt NDR? **Karan**
+6. After an address or prepaid change, the sandbox NDR stays open until a re-attempt is booked. Is production the same? **Karan**
+7. In the sandbox, opt-out blocks every later write, including RTO. Who closes those shipments? **Karan**
+8. When must the desk respond to a takeover, and who covers nights? **Fatima**
+9. Which costs does finance include in the INR 10 threshold? **Ritu**
 
 ## Proposed rollout
 
-These are proposals only. Start with a few brands and desk review of every outcome, then expand if STOP handling and TMS writes are reliable. Keep a comparison group on today's process, assigned at random within brand and NDR reason, and compare final RTO and delivery results. Ritu would need to approve the group, its size and the stop conditions.
+Start with a few brands and desk review of every outcome, then expand if STOP handling and TMS writes are reliable. Compare final RTO and delivery results with a group on today's process, assigned at random within brand and NDR reason. Ritu must approve the group, its size and the stop conditions.

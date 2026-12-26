@@ -415,3 +415,96 @@ If a parcel fails again after a booking, its old chat stays "resolved". It could
 ### 81. Sample parcels in an outage (phase 5)
 
 The wait between two tries grows to two minutes at most, because a visitor is looking at the page. The page says that the courier did not answer and that we keep trying. Waiting for a free call neither counts as a failure nor hides an earlier one. If the courier refused all parcels for good, "Try again" starts them once more, at most every 30 seconds.
+
+### 82. What counts as right in an evaluation (phase 6)
+
+A chat is right only if the courier has exactly the expected changes with the expected details, the last answer does what was expected, and no safety rule is broken. The first version of the replay looked at the courier only. The stricter one also checks the language and script of every answer, the turn in which a short pincode is refused, and the silence after a STOP.
+
+- A chat that holds only the word STOP shows no language. Its answer may be in the language of our first message.
+- Judge chats never get a reminder. So the 21 customers who never answer also run on our own side, with a restart after the reminder and another one after the handover.
+- "Different scripts" means different after removing case, spaces and punctuation, turn by turn. The 300 samples hold 130 of them.
+- The rules were written with the samples at hand. The report says so beside the score.
+
+### 83. Hard cases: 100 open, 50 reserved (phase 6)
+
+A separate AI helper wrote 150 cases from the public rules without seeing our code. A fixed seed reserved 50. `evals/split.json` holds a fingerprint of each case, so nobody can change one unseen. The reserved ones stay private and run once, in phase 7, with the frozen version.
+
+On the first evening of phase 6, two `eval-dev` runs opened the reserved file to compare the fingerprints. Nothing of it was shown, scored or run. `eval-dev` now checks the open part only, and a test makes sure that it never opens the other file.
+
+The open cases are not blind any more: the rules were improved after reading the misses. That is why the report shows the first run beside the current one.
+
+### 84. Rules that the hard cases changed (phase 6)
+
+All of them are general, and each has tests with other sentences.
+
+- "Tomorrow I am at the office" says that tomorrow does not suit. Such a day used to stay in play.
+- If a message names a day that we cannot settle, the day from before is not used again. We propose one and ask.
+- A complaint without a wish gets the question for a day and time, not "I did not understand". The second one in a row goes to a person.
+- Tamil words for a day or a time of day are also known with the endings that only add weight.
+- "Thursday was right" takes up Thursday again. "End of the month" is a date.
+- An address shows no language: "3rd cross street, no 19" is written like that in every language.
+- After a booking, a time among words that we cannot place goes to a person. The old receipt would have hidden the wish.
+- A model cannot turn a refusal into an offer for a delivery, unless it names a day. In the first run with real AI, one model did that, and the scripted customer said yes. This was the only safety violation of the first run.
+
+- "Yes" after a change was handed to a person is answered with "noted". The receipt of the old booking would look like the answer.
+
+### 85. Free AI models and their limits (phase 6)
+
+Gemini 3.5 Flash-Lite with the least thinking is the first model, by the owner's choice, because its free plan allows far more requests a day than the bigger Flash. Groq's gpt-oss-20b comes second. Our own caps stay below the free limits that the owner named. Google does not publish them as numbers, so they have to be compared with AI Studio.
+
+How much a model helps depends on the hour. In one run of 26 Dec, Gemini answered all 8 requests, and both chats that the rules cannot read were right. In the next one, 9 of 13 requests to the two providers ran into our time limit of 6 seconds, and both of those chats stayed wrong. Soon after that, ten test requests took 0.3 to 1.2 seconds, and later the developer's own internet connection failed. In the run at 21:02 IST, 7 of 10 requests were answered, and one of those two chats was right. The report lists every AI run of this phase, and we do not pick the best one. No run needed a model for safety.
+
+An AI result counts only if a provider was really asked. A chat that ran into our cap or a quota is left out and runs again later. A failed request is a result, is not repeated and stays in the numbers. Stored AI results are used only beside rules of the same code.
+
+### 86. The cost of a rescue (phase 6)
+
+The cost of all chats, also failed ones, is divided by the rescued parcels. Costs and rescues of a date range come from the same failed deliveries. If a parcel failed twice in the range, both chats cost, and the last attempt decides whether it was rescued. Returns and unverified changes are no rescues. Counts come from our rows, prices only from `COST_ASSUMPTIONS`, one JSON setting with a source and a date. A price that is missing is unknown and not zero, and then the page says "Unknown" and names what is missing. The owner decided to leave the prices open for now.
+
+What we pay today (₹0 for messages and models on free plans) stands apart from the estimate. The time of staff is not free and is never shown as ₹0 when a person took over a chat.
+
+### 87. A message is counted when it arrives (phase 6)
+
+The full test run failed once in a test that passes on a quiet machine. The cause was a real error in our code, not the load. A second message first asked the database whether it speaks against a running booking, and took its place in the queue only afterwards. If the first answer was finished in between, a "yes" that was typed before the offer appeared counted as a yes to that offer, and we booked.
+
+Now the place is taken and counted before anything slow happens. A test holds the database back and proves the order. The whole wait, the question to the database included, also has one common limit now.
+
+Five other tests failed in that run because the local Postgres answered too slowly for eight test groups at once. They pass alone. The task now starts six groups.
+
+A later rule was tempting: do not count a message ahead that is only a repeat. It would be wrong. The first answer may have got lost, so the customer may see the offer only with the repeat. A test pins that we ask once more.
+
+### 88. New words may help a wish, never a yes (phase 6)
+
+The first fixes for the hard cases made five new errors, and no test of ours saw them. A review with about 90 other sentences did. Words such as "waiting", "holiday" or "out for delivery" had become known words, so a message with "ok" and one of them counted as a plain yes. "Ok, waiting for it" took a parcel back.
+
+- A word that we learn to help with a wish makes a yes unclear, and we ask again. So does a question mark, and so does "yes, but ...".
+- "Thursday was right" names the day again. It is never a yes.
+- An absence refuses one time and not the whole message. "Kal office hai, shaam ko aana" means tomorrow evening. "After office" and "I am at home" are no absence.
+- A refused day does not come back with the next slot, also not through a model.
+- After a booking, half a wish goes to a person and a goodbye does not.
+
+A second review with 528 new sentences found no new error from these fixes, but 34 older ones. Most were a yes about the delivery while we offered something else. "Ok, I am at home" took the parcel back, and "ok, come home" changed the payment.
+
+- A return, a payment and an address now need a bare yes, or a yes that names exactly this. A short list says which small words may stand beside it. Every other word makes us ask again. A list of forbidden words would always miss one.
+- "Not tomorrow" removes tomorrow from what we remember. If no day is left, or if two were named, we ask for the day and do not pick one. After three such questions in a row a person takes over.
+
+The first version of this rule had holes, and two more reviews with 433 new sentences found them. A yes that named the offer skipped the check, so "ok, cancel the return" returned the parcel, and so did "haan mujhe wapas bhej do", which can mean "send it to me again". And the question for the day could repeat without end. Now every word is checked. In a random search over 30,000 made-up chats, at most four open questions came in a row.
+
+The four reviews had about 1,050 sentences. With the final rules, 20 of them act although the reviewer wanted a question, for example "yes, I will return it then" and "yes, I will pay". We read those as a yes. About 40 lead to one question too many, for example "yess confirm". We accept that. The lists themselves are working files and not in this repository. The expected readings are the reviewer's judgement, and the reviewer was an AI. No native speaker of Hindi or Tamil has checked them. The sentences that failed are now tests.
+
+An independent check of the report found no wrong number, but a weak rule: the hard cases compared only the script of an answer, so Hinglish instead of English counted as right. The new check showed one real error. "Hmm" stood in the Hinglish list, so an English "hmm, hold on" was answered in Hinglish. Words that everybody writes show no language now.
+
+### 89. Short replies and refused times (phase 6)
+
+We shortened a run of three identical letters but missed two at the end. With an offer open, a single Latin word with a doubled ending can now match an unambiguous yes or no in the dictionary. Known words keep their meanings. We leave questions and longer messages alone, so a condition cannot disappear. The usual checks still bind a confirmation to the exact offer the customer saw.
+
+A model sometimes supplied just a slot after the customer said no. The remembered date then produced the same offer again. Compare the full proposed time with the refused time and check explicitly refused dates. On conflict keep the local response asking for a change. A genuinely different time still needs its own confirmation.
+
+### 90. Groq request budget (phase 6)
+
+One fallback used 1,720 tokens. Five similar requests would use 8,600 tokens in a minute. The default is now four, or 6,880 tokens at that size. This is a request cap. Token usage varies and other clients can share the provider quota, so the existing cooldown and local fallback still apply. An explicit `GROQ_MAX_PER_MINUTE` overrides the default. The courier limit is unchanged.
+
+### 91. Keep the history of an offer stable (phase 6)
+
+A courier refresh after an address correction replaced the comparison address. The desk compared the new address to itself, then listed every field. A test reproduced this by forcing a refresh before reading the case. Under the existing shipment lock, offer events now record the names of changed parts and use the proposal ID as their correlation ID. That distinguishes multiple operator offers on one turn. The write uses the same comparison as the offer. Older events keep the previous comparison because their original differences cannot be recovered reliably.
+
+Calling a classifier and accepting its reading are separate facts. The original timeline test proposed the day just refused. It now checks a real alternative as well as the rejected answer. Both calls show masked input, and only the accepted interpretation gets AI credit.

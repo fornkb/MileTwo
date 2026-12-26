@@ -26,7 +26,7 @@ flowchart LR
   engine -.->|masked text, only when rules cannot read it| ai[Free AI providers, optional]
 ```
 
-Everything in the picture is built. The dotted line is optional: without AI keys the rules work alone. No real AI provider has been called yet, only stubs.
+Everything in the picture is built. The dotted line is optional: without AI keys the rules work alone. Both AI providers were called from a developer's machine on 26 Dec 2026, with made-up chats only. Many requests timed out. See [eval-report.md](docs/eval-report.md).
 
 ## Parts
 
@@ -38,7 +38,7 @@ Everything in the picture is built. The dotted line is optional: without AI keys
 | `app/language/` | Built | What a message means, by local rules, and every text we send, in four languages |
 | `app/agent/` | Built | States, fixed decisions for every outcome, chat transactions, first messages, desk actions, and the turn from message to reply |
 | `app/templates.yaml` | Built | Every text we send, in four languages. Hinglish, Hindi and Tamil still need a native speaker |
-| `app/ai/` | Built, tested with stubs only | Classifier: Gemini, then Groq, then the rules. Fixed answer form, own daily and per-minute caps |
+| `app/ai/` | Built, tested with stubs and with real requests on made-up chats | Classifier: Gemini, then Groq, then the rules. Fixed answer form, own daily and per-minute caps |
 | `app/db/` | Built | Small pool, migrations, readiness, fenced leader lease |
 | `app/core/` | Built | Tenants, business rules, lock order, messages, proposals, masked events |
 | `app/safety/` | Built | The one STOP resolver, masking of all text for a model, and the check for promises of money |
@@ -64,13 +64,13 @@ One private schema, `recovery`, revision 0006. Every table that belongs to a ten
 | `desk_sessions` | Digest of the cookie, who it is, which tenant, when it ends | Never the cookie itself |
 | `sync_runs` | Progress of "Sync now" | One open run per tenant |
 | `jobs`, `tms_scans`, `tms_calls` | Timers, reading progress, used call slots | One job per purpose |
-| `events` | Masked history | Append only |
+| `events` | Masked history | Append only. Offer events link to the proposal ID and record only field names for address differences. |
 
 ## One customer message
 
 1. **Understand.** Rules turn the text into fields: day, slot, yes, no, address parts, a wish, STOP. A word they cannot place is marked, and then the message is never a plain yes.
 2. **STOP leaves the line here.** It is stored, the opt-out is queued and the one acknowledgement is reserved, all in one transaction. Then we call the TMS.
-3. **Wait for the turn.** One message at a time per chat, in order. The message is stored before anything slow happens. If it speaks against an open offer or a write that is still open, that counts from the same transaction on. A message ID that comes again must mean the same as before, or it is refused.
+3. **Wait for the turn.** One message at a time per chat, in order. A message takes its place, and we count the unanswered ones before it, the moment it arrives. So a yes never means an offer that the customer had not seen yet. The message is stored before anything slow happens. If it speaks against an open offer or a write that is still open, that counts from the same transaction on. A message ID that comes again must mean the same as before, or it is refused.
 4. **Look.** If a write of this chat is unfinished, this message joins it and never starts another one. A change of mind takes back a write that has not been sent. One that may have been sent is only read back from then on.
 5. **Decide.** A pure function gets the stored chat, the fields and the time, and returns one step: a reply, a new offer, "book this offer", the known outcome, or silence. Only if the rules could not place the message may a model fill in the same fields, from a masked copy. The function then decides again. A yes from a model confirms nothing.
 6. **Apply.** The step counts only if the chat still has the version it was decided on, nobody opted out and no newer message came. Otherwise go back to 4.

@@ -30,6 +30,7 @@ _BREAKS = set(",.!?;:।…()\n")
 _NOISE = set("\"'’‘“”`*_-–—/\\~^|+=<>[]{}#&•·") | {chr(c) for c in range(0x1F3FB, 0x1F400)}
 _FOLD = str.maketrans({"\u093c": None, "\u0901": "\u0902", "'": None, "’": None, ".": None})
 _THRICE = re.compile(r"(.)\1{2,}")
+_DOUBLED_END = re.compile(r"([a-z]+([a-z]))\2[.!]*")
 _LAST_DAY = 31
 _MONTHS = 12
 _FARTHEST = 30
@@ -70,6 +71,13 @@ class Reading:
         """ "de do" is a delivery verb, and after a person it also means "hand over"."""
         words = tuple(token.word for token in self.tokens[mark.start : mark.end])
         return any(meaning[0].kind is kind for meaning in _PHRASES.get(words, ()))
+
+    def is_place_number(self, mark: Mark) -> bool:
+        """The "no" in "no 19", and the "3rd" in "3rd cross"."""
+        after = self.tokens[mark.end : mark.end + 1]
+        if self.words(mark) == "no":
+            return bool(after) and after[0].type == "number"
+        return mark.kind is Kind.UNKNOWN and self.tokens[mark.start].type == "number"
 
     def is_verb_at(self, at: int) -> bool:
         """Whether "na" before this word means "do not"."""
@@ -126,8 +134,62 @@ def _known_spelling(word: str) -> str:
     return word
 
 
+def reply_spelling(text: str) -> str:
+    """Only a standalone yes or no can lose a doubled final letter. Keep questions intact."""
+    match = _DOUBLED_END.fullmatch(text.strip().lower())
+    if not match:
+        return text
+    shorter = match[1]
+    if shorter + match[2] in LANGUAGES_OF_WORD:
+        return text
+    word = _known_spelling(shorter)
+    meanings = _PHRASES.get((word,), ())
+    if len(meanings) != 1 or len(meanings[0]) != 1:
+        return text
+    if meanings[0][0].kind in (Kind.YES, Kind.AGREE, Kind.NO, Kind.NAHI):
+        return word
+    return text
+
+
+_TAMIL_TIMES = {
+    words[0]
+    for language, phrase, meaning in entries()
+    if language is Language.TAMIL
+    and meaning[0].kind in (Kind.DAY, Kind.SLOT)
+    and len(words := tuple(token.word for token in tokenize(phrase))) == 1
+}
+# "Today itself", "in the evening": Tamil adds that to the end of the word, so the day or slot
+# stands before it. Each pair is (what is added, what the plain word has there).
+_TAMIL_ENDINGS = (
+    *(("யே", ""), ("ே", "்"), ("ே", "ு"), ("மா", "ம்"), ("மாக", "ம்")),
+    *(("ae", ""), ("ey", ""), ("aa", ""), ("e", "u"), ("ke", "ku"), ("e", ""), ("a", "")),
+    ("", "்"),
+)
+
+
+_LONG_ENOUGH = 6
+
+
+def _without_ending(word: str) -> str:
+    """Only for words that are in no list, and only when a Tamil day or slot is left.
+
+    Short ones in Latin letters are left alone. "Sania" is a name and not a Saturday.
+    """
+    if word in LANGUAGES_OF_WORD:
+        return word
+    for added, plain in _TAMIL_ENDINGS:
+        shorter = word.removesuffix(added) + plain
+        safe = len(shorter) >= _LONG_ENOUGH or not shorter.isascii()
+        if word.endswith(added) and shorter in _TAMIL_TIMES and safe:
+            return shorter
+    return word
+
+
 def read(text: str) -> Reading:
-    tokens = [Token(t.text, _known_spelling(t.word), t.type, t.at) for t in tokenize(text)]
+    tokens = [
+        Token(t.text, _without_ending(_known_spelling(t.word)), t.type, t.at)
+        for t in tokenize(text)
+    ]
     return Reading(tokens, _Reader(tokens).marks())
 
 

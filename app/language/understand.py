@@ -4,11 +4,20 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from app.core.rules import SLOT_ENDS, Slot
 from app.language.lexicon import Hint, Kind
 from app.language.normalize import normalize
-from app.language.reader import LANGUAGES_OF_WORD, Mark, Reading, fold, read, readings_of
+from app.language.reader import (
+    LANGUAGES_OF_WORD,
+    Mark,
+    Reading,
+    fold,
+    read,
+    readings_of,
+    reply_spelling,
+)
 from app.language.stop import TAMIL_DO_NOT, asks_to_stop, may_ask_to_stop
 from app.language.types import DayWords, Language, Note, Understood, Want
 from app.tms.types import Action
@@ -22,6 +31,7 @@ _ENDS_CLAUSE = {Kind.BREAK, Kind.AND, Kind.BUT}
 _SMALL_TALK = {Kind.FILLER, Kind.VOCATIVE, Kind.TO, Kind.EMOJI, Kind.THANKS, Kind.BREAK}
 
 
+_BESIDE_MAIN = {Kind.NUMBER, Kind.ORDINAL, Kind.PLACE_PART, Kind.SPOT, Kind.NEAR, Kind.UNKNOWN}
 _COURIER = {Kind.GUARD, Kind.OTHER_PERSON, Kind.SPOT, Kind.LEAVE, Kind.NEAR}
 _STRANGE = {*_COURIER, Kind.UNKNOWN, Kind.TOPIC}  # known, but not what our question was about
 _PASSED_OVER = {  # may stand between a negation and the day that it negates
@@ -31,6 +41,8 @@ _PASSED_OVER = {  # may stand between a negation and the day that it negates
 }
 _NEGATIONS = {Kind.NOT, Kind.NAHI}
 _PLAIN_NO = {Kind.NO, Kind.NAHI}
+_TIMES = {Kind.DAY, Kind.SLOT}
+_CLOSES = {Kind.FILLER, Kind.PAST, Kind.THE, Kind.VOCATIVE, Kind.TO}  # "busy hoon", "office tha"
 _CORRECTIONS = {Kind.FIX, Kind.NO, Kind.NOT, Kind.NAHI, Kind.SWAP_BEFORE, Kind.SWAP_AFTER}
 _ALWAYS_UNKNOWN = {
     *(Kind.QUESTION, Kind.IF, Kind.MONTH, Kind.PLACE_PART),
@@ -79,7 +91,27 @@ _POLITE = _word_set(
     "can could would please pls plz sakte sakta sakti skte skta payenge sakoge सकते सकता सकती "
     "कृपया प्लीज mudiyuma முடியுமா"
 )
+# "Kal shaam ghar pe hoon", "I am free then": whoever says so is not away.
+_HOME = _word_set(
+    "home house ghar gharpe free available milunga milungi milenge घर फ्री मिलूंगा मिलूंगी मिलेंगे "
+    "veetla veettula veetula veetuku வீட்டில் வீட்ல வீட்டுல ஃப்ரீ"
+)
+# "Office ke baad", "back from office by 6": the time after that is meant.
+_AFTERWARDS = _word_set(
+    "after back baad bad mudinju mudinja mudinjadhum mudinjathum mudichitu mudichittu mudichutu "
+    "piragu apram aprom बाद लौटकर முடிஞ்சு முடிஞ்ச முடிஞ்சதும் முடிச்சிட்டு முடித்து பிறகு அப்புறம்"
+)
+_OUT_OF = _word_set("from of se से")  # "ghar se bahar", "away from home"
+# "Today not possible tomorrow evening": the day before the "not" is the refused one.
+_SUITS = _word_set("possible available free good ok okay fine convenient suitable working")
 _IS = _word_set("hai h hain hoon hun hu ho है हैं हूं हो")  # ends "ghar pe nahi hoon"
+# "Busy hoon", "I am at the office", "velila iruken": somebody is somewhere, or has to go there.
+_BEING = _IS | _word_set(
+    "am im have got must jana jaana jaa ja raha rahi rahe जाना जा रहा रही रहे iruku irukku iruken "
+    "irukken irukom irukkom irupen iruppen irupom poren porom இருக்கு இருக்கேன் இருக்கிறேன் இருக்கோம் "
+    "இருப்பேன் இருப்போம் போறேன் போகணும் போகிறேன்"
+)
+_PLACES = _word_set("office daftar gaon ऑफिस आफिस दफ्तर गांव ஆபீஸ் ஆஃபீஸ்")
 _ME = _word_set("i we maine main mai hum humne मैं मैंने हम हमने naan nan நான்")
 _DID = _word_set("kiya kia kiye mila mili hua hui किया मिला मिली हुआ हुई")
 _WHY = _word_set("why kyun kyu kyon kiyu kyo क्यों क्यूं ஏன் yen en")
@@ -119,7 +151,43 @@ _NOT_SHOPPING = _word_set(  # "phone karke batao", "accha phone number batao"
     "number no kar karo karna karke karein kijiye krke kro pe par time call नंबर कर करो करना करके पर "
     "पे நம்பர் எண் பண்ணுங்க பண்ணு செய்யுங்கள் pannunga pannu panni"
 )
-_EXACTNESS = ("beyond", "day", "offset", "weekday")
+# A return, a payment and an address need a bare yes, or one that names exactly this offer. "Ok, I
+# am at home" is none, because it speaks of a delivery. Only these small words may stand beside the
+# yes. With any other word we ask again.
+_NEEDS_A_BARE_YES = {Action.RTO, Action.PAYMENT_MODE, Action.ADDRESS}
+_ADDS_NOTHING = _word_set(
+    "करके செய்து பண்ணி please pls plz plss sir madam maam hi hello hey dear kindly you your "
+    "it its is are be will would can could shall should the a an to this that thats do does "
+    "just also so well team hai h hain he ho ka ki ke ko mein aap ap aapka ye yeh yah wo woh "
+    "toh bhi kar karo karna kr kro krna karein kare karen kariye kijiye kijiyega hoga hogi "
+    "yaar yar saab sahab sahib namaste namaskar pranam accha acha achha achcha kripya krupya "
+    "yahi wahi bas है हैं हो का की के को में आप आपका यह ये वह वो तो ही भी कर करो करना करें "
+    "कीजिए होगा होगी यार साहब नमस्ते नमस्कार अच्छा कृपया प्लीज सर मैडम यही वही बस indha intha "
+    "idhu ithu adhu athu dhan than thaan daan um nga da pa ya mattum vanakkam vanakam dhayavu "
+    "thayavu seidhu seithu anna akka இந்த இது அது தான் மட்டும் வணக்கம் தயவு ப்ளீஸ் பிளீஸ் "
+    "சார் மேடம் sure then mam by with se से karke chalo चलो thambi அண்ணா அக்கா 😊 🙂 yehi"
+)
+# "Haan, mera hai" and "yes, I am" say too little. "Yes, I will return my order" is clear.
+_WHEN_NAMED = _word_set(
+    "le lo lijiye jao jaiye ले लो लीजिए जाओ जाइए my mine our mera meri mere hum hamara hamari "
+    "मेरा मेरी मेरे हम हमारा हमारी en ennoda என் என்னோட என்னுடைய i im ill am we main mai मैं "
+    "naan nan நான் hoon hun hu हूं dein दें dijiye dijiyega दीजिए want need to karunga "
+    "karungi karenge dunga dungi denge करूंगा करूंगी करेंगे ku கு"
+)
+# "Haan, mujhe wapas bhej do" can mean "send it to me again". "Mujhe return karna hai" cannot.
+_TO_ME = _word_set("me mujhe hame enakku enaku मुझे हमें எனக்கு mujhko मुझको")
+_TO_DO = _word_set("karna करना krna want")
+_ASKS_FIRST = _word_set("can could would will shall should")  # "yes, can I return it"
+_ASKS_ABOUT = _word_set("i we you it that this the")
+_CANCELS = _word_set("cancel cancelled canceled cancellation रद्द कैंसिल कैंसल ரத்து கேன்சல்")
+_JOINS = _word_set("karke kar ke krke करके செய்து பண்ணி pannitu pannittu")
+_CHANGES = _word_set(  # "yes, change it" to online payment
+    "change it update switch badal badlo do kar dein बदल बदलो दो दें maathunga mathunga maathalam "
+    "மாத்துங்க மாற்றுங்கள் மாத்தலாம் மாற்றலாம்"
+)
+_KEEPS = _word_set("rakh रख")  # "haan rakh lo" may mean that they keep it
+_AT_THE_DOOR = _word_set("delivery deliver courier boy डिलीवरी डिलिवरी कूरियर டெலிவரி கூரியர்")
+_EXACTNESS = ("beyond", "month_end", "day", "offset", "weekday")
 _PHONE_DIGITS = 9
 _CLOCK_HOURS = 12
 _DIGITS = re.compile(r"\d+(?:[ -]\d+)*")
@@ -128,6 +196,8 @@ _PINCODE = {5, 6}  # five digits: one was forgotten, and the wish is still clear
 
 def understand(text: str, *, offered: Action | None = None) -> Understood:
     """`offered` is the offer that the customer is looking at, which a short answer refers to."""
+    if offered is not None:
+        text = reply_spelling(text)
     reading = read(text)
     if all(token.type == "sign" and token.word in ",.!?;:।…()" for token in reading.tokens):
         return Understood(empty=True)
@@ -141,6 +211,8 @@ class _Clause:
     negated: set[int] = field(default_factory=set)  # positions of days, slots and yes words
     used: set[int] = field(default_factory=set)  # negations that belong to a day or slot
     asked: bool = False  # a question mark follows
+    approves: bool = False  # "Thursday was right": a wish, but no yes to anything
+    away: bool = False  # "kal bahar jana hai": its day or slot does not suit
 
     def has(self, *kinds: Kind) -> bool:
         return any(mark.kind in kinds for mark in self.marks)
@@ -155,7 +227,18 @@ class _Clause:
     def only_asks(self) -> bool:
         """ "Aaj aayega kya?" asks about the parcel and names no wish for today."""
         asks = self.asked or self.has(Kind.QUESTION)
-        return asks and self.hints(Hint.ARRIVES) and not self.hints(Hint.SEND)
+        return asks and self.hints(Hint.ARRIVES, Hint.STATUS) and not self.hints(Hint.SEND)
+
+
+@dataclass(frozen=True, slots=True)
+class _Time:
+    day: DayWords | None
+    other_days: tuple[DayWords, ...]  # other names of that day, as in "Friday 22 Dec"
+    refused_days: tuple[DayWords, ...]
+    slot: Slot | None
+    unclear: bool  # something about the time
+    day_unclear: bool
+    slot_unclear: bool
 
 
 class _Message:
@@ -166,13 +249,28 @@ class _Message:
         self._marks = _settle(reading)
         self._clauses = [_Clause(marks) for marks in _cut(reading, self._marks)]
         for clause in self._clauses:
-            clause.past = clause.has(Kind.PAST) and not _missed_a_day(clause)
+            told = clause.has(Kind.PAST) and not _missed_a_day(clause)
+            clause.approves = told and self._approves_a_time(clause)
+            clause.past = told and not clause.approves
             clause.asked = self._word_at(clause.marks[-1].end) == "?"
-            _negate(clause)
+            _negate(reading, clause)
+        times = sum(clause.has(*_TIMES) and not clause.past for clause in self._clauses)
+        at_home = any(
+            self._is_home(clause) and not clause.has(Kind.DAY, Kind.SLOT)
+            for clause in self._clauses
+        )
+        for clause in self._clauses:
+            clause.away = (
+                _may_be_away(clause)
+                and not at_home
+                and (times > 1 or not self._only_names_a_place(clause))
+                and not self._is_free(clause)
+            )
         self._has_if = any(mark.kind is Kind.IF for mark in self._marks)
 
     def facts(self) -> Understood:
-        day, other_days, slot, unclear = self._time()
+        time = self._time()
+        day, slot, day_unclear = time.day, time.slot, time.day_unclear
         note = self._note()
         odd_note = note is None and self._odd_note()
         want = self._want(timed=day is not None or slot is not None)
@@ -182,18 +280,19 @@ class _Message:
         maybe_stop = not (stop or abuse) and may_ask_to_stop(  # abuse: "stop calling me"
             self._reading.tokens, returns=want is Want.RETURN
         )
-        no, thanks = self._no(), self._has(Kind.THANKS)
+        no, thanks = self._no(named=named), self._has(Kind.THANKS)
         nothing_else = all(mark.kind in _SMALL_TALK | _PLAIN_NO for mark in self._marks)
         deliver = any(self._asks_for_parcel(clause) for clause in self._clauses)
         never_came = any(self._says_nobody_came(clause) for clause in self._clauses)
         settled = named or note is not None or odd_note or want is not None
         placed = _COURIER if odd_note or note == "LEAVE WITH SECURITY" else set()
-        # "Yes, send it" while we offer to take it back: nobody can tell which one was meant.
-        contradicts = self._offered is Action.RTO and yes and deliver
+        # "Yes, send it" or "yes, no" while we offer to take it back: which one was meant?
+        yes_and_no = self._offered is Action.RTO and want is None and self._says_yes_then_no()
+        contradicts = (self._offered is Action.RTO and yes and deliver) or yes_and_no
         return Understood(
             stop=stop,
             maybe_stop=maybe_stop,
-            yes=yes,
+            yes=yes or yes_and_no,
             no=no,
             day=day,
             slot=slot,
@@ -204,19 +303,35 @@ class _Message:
             abuse=abuse,
             unknown=not (stop or maybe_stop)  # nothing else matters then
             and (
-                unclear
+                time.unclear
                 or contradicts
+                or (yes and (self._adds_something() or self._is_no_bare_yes()))
                 or self._unplaced(settled=settled, placed=placed)
                 or self._only_shops()
-                or (yes and not named and "?" in self._text)
+                or (yes and "?" in self._text)  # "Thursday ok?" asks us
             ),
             language=_language(self._reading),
             deliver=deliver,
             off_topic=not (stop or settled or deliver or never_came)
             and (self._only_shops() or (self._has(Kind.TOPIC) and self._is_only_a_topic())),
             never_came=never_came,
+            only_past=not settled
+            and not deliver
+            and all(clause.past or self._is_small_talk(clause) for clause in self._clauses)
+            and any(clause.past for clause in self._clauses)
+            and not (self._has(Kind.QUESTION) or "?" in self._text),
+            day_unclear=day_unclear,
+            refused_days=time.refused_days,
+            time_left_out=time.slot_unclear
+            or any(
+                clause.has(Kind.DAY, Kind.SLOT)
+                and not (clause.past or clause.asked or _speaks_of_delivery(clause))
+                and not clause.hints(Hint.GREETS)
+                and not clause.has(Kind.TOPIC, Kind.QUESTION, Kind.CALL, Kind.ABUSE)
+                for clause in self._clauses
+            ),
             odd_note=odd_note,
-            other_days=other_days,
+            other_days=time.other_days,
             condition=self._limits_time(slot) or (settled and note is None and self._calls()),
             reserved=yes and self._has(Kind.BUT),
             foreign=_is_foreign(self._text),
@@ -224,6 +339,53 @@ class _Message:
 
     def _has(self, kind: Kind) -> bool:
         return any(mark.kind is kind for mark in self._marks)
+
+    def _is_small_talk(self, clause: _Clause) -> bool:
+        return all(mark.kind in _SMALL_TALK for mark in clause.marks)
+
+    def _approves_a_time(self, clause: _Clause) -> bool:
+        """ "Thursday was right" takes up an earlier wish again. It tells nothing about the past."""
+        past = [i for i, mark in enumerate(clause.marks) if mark.kind is Kind.PAST]
+        return not clause.has(*_NEGATIONS, Kind.QUESTION) and all(
+            clause.kind_at(at - 1) in (Kind.DAY, Kind.SLOT)
+            and at + 1 < len(clause.marks)
+            and (
+                clause.marks[at + 1].kind is Kind.YES
+                or self._reading.words(clause.marks[at + 1]) in _GOOD
+            )
+            for at in past
+        )
+
+    def _only_names_a_place(self, clause: _Clause) -> bool:
+        """ "Tomorrow at my office" may be where they want it. "I am at the office" is a reason."""
+        words = self._words(clause)
+        absent = [mark for mark in clause.marks if mark.value is Hint.AWAY]
+        return all(self._reading.words(mark) in _PLACES for mark in absent) and not words & _BEING
+
+    def _says(self, clause: _Clause, words: frozenset[str]) -> bool:
+        """One of these words, and neither "not at home" nor "call me back"."""
+        return not clause.has(*_NEGATIONS, Kind.NO, Kind.CALL, Kind.WANT) and bool(
+            self._words(clause) & words
+        )
+
+    def _is_home(self, clause: _Clause) -> bool:
+        """ "I am at home", but not "ghar se bahar"."""
+        if not self._says(clause, _HOME):
+            return False
+        for position, mark in enumerate(clause.marks):
+            if set(self._reading.words(mark).split()) & _HOME:
+                beside = [
+                    clause.marks[i] for i in (position - 1, position + 1) if clause.kind_at(i)
+                ]
+                if not any(self._reading.words(other) in _OUT_OF for other in beside):
+                    return True
+        return False
+
+    def _is_free(self, clause: _Clause) -> bool:
+        """At home, or back by then. "After office I am travelling" names a second absence."""
+        away = [i for i, mark in enumerate(clause.marks) if mark.value is Hint.AWAY]
+        apart = sum(i - 1 not in away for i in away)
+        return self._is_home(clause) or (apart <= 1 and self._says(clause, _AFTERWARDS))
 
     def _word_at(self, token: int) -> str:
         tokens = self._reading.tokens
@@ -234,16 +396,14 @@ class _Message:
 
     # Day and slot
 
-    def _time(self) -> tuple[DayWords | None, tuple[DayWords, ...], Slot | None, bool]:
-        """The wish that is left after past days, negations and corrections.
-
-        The second value holds the other names of that day, as in "Friday 22 Dec".
-        """
+    def _time(self) -> _Time:
+        """The wish that is left after past days, negations and corrections."""
         days = _Choice()
         slots = _Choice()
-        some_later_day = False
+        some_later_day = absent = False
         for clause in self._clauses:
-            counts = _speaks_of_delivery(clause)
+            away = clause.away
+            counts = away or _speaks_of_delivery(clause)  # "stuck at the office tomorrow", too
             for position, mark in enumerate(clause.marks):
                 if mark.kind in _CORRECTIONS:
                     days.correct()
@@ -257,26 +417,29 @@ class _Message:
                 elif mark.kind is Kind.DAY and self._means_later(clause, position):
                     some_later_day = True
                 elif mark.kind is Kind.DAY:
-                    days.add(mark.value, negated=position in clause.negated)
+                    days.add(mark.value, negated=away or position in clause.negated)
+                    absent = absent or away
                 elif mark.kind is Kind.SLOT:
-                    slots.add(mark.value, negated=position in clause.negated)
+                    slots.add(mark.value, negated=away or position in clause.negated)
             days.interrupt()
-        # "Kal shaam nahi, subah": only the slot was refused, so the day still stands.
-        if slots.kept and slots.refused and not days.kept and days.refused:
+        # "Kal shaam nahi, subah": only the slot was refused, so the day still stands. "Kal office
+        # hai, shaam ko aana" means the evening of that day, too.
+        if slots.kept and (slots.refused or absent) and not days.kept and days.refused:
             days.kept = days.refused[-1:]
         day = _merge_days(days.kept) if days.mergeable else _only(days.kept)
         slot = _only(slots.kept)
-        unclear = (
-            some_later_day
-            or (day is None and bool(days.kept))
-            or (slot is None and bool(slots.kept))
-            or any(clause.only_asks for clause in self._clauses)
-        )
-        return (
-            day if isinstance(day, DayWords) else None,
-            tuple(d for d in days.kept if isinstance(d, DayWords) and d != day) if day else (),
-            slot if isinstance(slot, Slot) else None,
-            unclear,
+        kept = [d for d in days.kept if isinstance(d, DayWords)]
+        refused = [d for d in days.refused if isinstance(d, DayWords) and d not in kept]
+        day_unclear = some_later_day or (day is None and bool(days.kept))
+        slot_unclear = slot is None and bool(slots.kept)
+        return _Time(
+            day=day if isinstance(day, DayWords) else None,
+            other_days=tuple(d for d in kept if d != day) if day else (),
+            refused_days=tuple(refused),
+            slot=slot if isinstance(slot, Slot) else None,
+            unclear=day_unclear or slot_unclear or any(c.only_asks for c in self._clauses),
+            day_unclear=day_unclear,
+            slot_unclear=slot_unclear,
         )
 
     def _limits_time(self, slot: Slot | None) -> bool:
@@ -322,20 +485,117 @@ class _Message:
 
     # Answers
 
+    def _adds_something(self) -> bool:
+        """ "Ok ek kaam karo", "ok is it out for delivery": more than a yes, so we ask again."""
+        beside_a_yes = (Hint.ASIDE, Hint.STATUS, Hint.GREETS)
+        return any(
+            clause.hints(*beside_a_yes) or (clause.hints(Hint.AWAY) and not self._is_free(clause))
+            for clause in self._clauses
+        )
+
+    def _says_yes_then_no(self) -> bool:
+        """ "Aama venda" agrees and refuses at once. "Not ok" is only a no."""
+        kinds = [mark.kind for mark in self._marks]
+        return Kind.YES in kinds and any(
+            kind in (Kind.NO, *_NEGATIONS) for kind in kinds[kinds.index(Kind.YES) :]
+        )
+
+    def _is_no_bare_yes(self) -> bool:
+        """ "Ok, I am at home" when we offer a return, a payment or an address: we ask again."""
+        if self._offered not in _NEEDS_A_BARE_YES:
+            return False
+        named = any(self._names_offer(mark) for mark in self._marks)
+        said = [word for mark in self._marks for word in self._reading.words(mark).split()]
+        pairs = list(pairwise(said))
+        asks = any(one in _ASKS_FIRST and other in _ASKS_ABOUT for one, other in pairs)
+        if self._offered is Action.RTO and ("mere", "ko") in pairs:
+            return True  # "haan wapas mere ko": back to me
+        return (
+            asks
+            or self._cancels_the_return()
+            or not all(
+                self._names_offer(mark) or self._fits_a_yes(mark, named=named)
+                for mark in self._marks
+            )
+        )
+
+    def _names_offer(self, mark: Mark) -> bool:
+        if self._offered is Action.RTO:
+            return mark.value in _REFUSALS or self._refuses_parcel(mark)
+        if self._offered is Action.PAYMENT_MODE:
+            return mark.kind in (Kind.PAY, Kind.ONLINE) or mark.value is Want.PAY_ONLINE
+        return mark.kind is Kind.ADDRESS
+
+    def _refuses_parcel(self, negation: Mark) -> bool:
+        """The "nahi" of "nahi chahiye", which is one phrase and asks for the return."""
+        return negation.kind in _NEGATIONS and any(
+            mark.start == negation.start and mark.value in _REFUSALS for mark in self._marks
+        )
+
+    def _fits_a_yes(self, mark: Mark, *, named: bool) -> bool:
+        words = set(self._reading.words(mark).split())
+        returns = self._offered is Action.RTO
+        if mark.kind is Kind.AGREE:
+            return not (returns and words & _KEEPS)
+        if mark.kind in (Kind.FILLER, Kind.TO):
+            fits = _ADDS_NOTHING
+            if named or sum(other.kind is Kind.YES for other in self._marks) > 1:
+                fits = fits | _WHEN_NAMED  # "yes, I am sure"
+            clear = any(self._words(clause) & _TO_DO for clause in self._clauses) or any(
+                self._refuses_parcel(other) for other in self._marks
+            )
+            if named and (clear or not returns):
+                fits = fits | _TO_ME
+            return words <= fits
+        if mark.kind in (Kind.CHANGE, Kind.VAGUE):
+            # We ask "shall we switch to online payment?", but "is this address correct?"
+            return self._offered is Action.PAYMENT_MODE and words <= _CHANGES | _ADDS_NOTHING
+        if mark.value is Hint.PARCEL:  # "yes, cancel my order", but not "GPay to the delivery boy"
+            return named and (returns or not words & _AT_THE_DOOR)
+        return mark.kind in (Kind.YES, Kind.AND) or mark.kind in _SMALL_TALK
+
+    def _cancels_the_return(self) -> bool:
+        """ "Cancel the return" and "return nahi chahiye", but not "cancel karke return karo"."""
+        wishes = [i for i, mark in enumerate(self._marks) if mark.value is Want.RETURN]
+        if self._offered is not Action.RTO or len(wishes) < 2:
+            return False
+        between = self._marks[wishes[0] : wishes[-1] + 1]
+        said = [set(self._reading.words(mark).split()) for mark in between]
+        joined = any(mark.kind in (Kind.AND, Kind.BREAK) for mark in between)
+        joined = joined or any(words & _JOINS for words in said)
+        opposite = any(words & _CANCELS for words in said) or any(
+            map(self._refuses_parcel, between)
+        )
+        return opposite and not joined
+
     def _yes(self) -> bool:
         for clause in self._clauses:
+            if clause.approves:
+                continue
             for position, mark in enumerate(clause.marks):
-                if mark.kind is Kind.YES and position not in clause.negated:
-                    return True
+                if mark.kind is not Kind.YES:
+                    continue
+                following = clause.marks[position + 1 :]
+                agrees = self._offered is Action.RTO and any(map(self._refuses_parcel, following))
+                if agrees or position not in clause.negated:
+                    return True  # "haan, nahi chahiye" is a yes to the return
         return self._has(Kind.AGREE) and all(
             mark.kind in _SMALL_TALK | {Kind.AGREE} for mark in self._marks
         )
 
-    def _no(self) -> bool:
+    def _no(self, *, named: bool) -> bool:
+        if (
+            not named
+            and self._offered in (None, Action.REATTEMPT)
+            and any(clause.away and clause.has(Kind.DAY, Kind.SLOT) for clause in self._clauses)
+        ):
+            return True  # "I am at the office on Monday", and no other day
         for clause in self._clauses:
             if clause.past:
                 continue
             for position, mark in enumerate(clause.marks):
+                if self._offered is Action.RTO and self._refuses_parcel(mark):
+                    continue  # "haan, nahi chahiye" is no no to the return
                 if mark.kind is Kind.NO or (
                     mark.kind is Kind.WRONG and not clause.has(Kind.ADDRESS)
                 ):
@@ -588,9 +848,13 @@ class _Message:
             if clause.past and not settled:
                 return True
             for position, mark in enumerate(clause.marks):
+                if mark.kind in (Kind.CHANGE, Kind.VAGUE) and self._fits_a_yes(mark, named=True):
+                    continue  # "yes, change it" is what we offer
                 if mark.kind in placed | subject or (
                     placed and self._reading.may_be(mark, Kind.SPOT)
                 ):
+                    continue
+                if mark.value is Hint.WAITS and self._only_waits(clause):
                     continue
                 if mark.kind in _ALWAYS_UNKNOWN or (mark.kind in _UNKNOWN_ALONE and not settled):
                     return True
@@ -606,6 +870,20 @@ class _Message:
                         continue
                     return True
         return self._has(Kind.BUT) and not settled
+
+    def _only_waits(self, clause: _Clause) -> bool:
+        """ "Yes, waiting" is a yes. "Waiting since the morning" is a story of its own.
+
+        Nobody waits for a return, so there it is a contradiction.
+        """
+        return (
+            self._offered is not Action.RTO
+            and self._has(Kind.YES)
+            and all(
+                mark.value is Hint.WAITS or mark.kind in _SMALL_TALK | {Kind.YES, Kind.AGREE}
+                for mark in clause.marks
+            )
+        )
 
     def _is_a_person(self, clause: _Clause, position: int) -> bool:
         following = clause.marks[position + 1 : position + 2]
@@ -697,6 +975,11 @@ def _settle(reading: Reading) -> list[Mark]:
             kind = Kind.SLOT
         elif kind is Kind.AM:
             kind = Kind.FILLER
+        elif kind is Kind.PLACE_PART and reading.words(mark) == "main":
+            # "Kal main nahi hoon" is Hindi for "I". "12th main" and "main gate" are places.
+            kind = kind if {before, after} & _BESIDE_MAIN else Kind.FILLER
+        elif reading.words(mark) == "since" and after in (Kind.DAY, Kind.SLOT):
+            kind = Kind.PAST  # "waiting since morning", and not "since I am out"
         marks[position] = Mark(kind, value, mark.start, mark.end, mark.hours)
     return marks
 
@@ -719,7 +1002,8 @@ def _cut(reading: Reading, marks: Sequence[Mark]) -> list[list[Mark]]:
         if separator == "," and piece and _is_only_time(piece) and _is_past_without_day(following):
             carried = [*carried, *piece]  # "kal, koi nahi aaya"
             continue
-        clauses.extend(_cut_after_past([*carried, *piece]))
+        for part in _cut_after_past([*carried, *piece]):
+            clauses.extend(_cut_after_away(reading, part))
         carried = []
     return [clause for clause in clauses if clause]
 
@@ -748,6 +1032,50 @@ def _cut_after_past(marks: list[Mark]) -> list[list[Mark]]:
     return [marks]
 
 
+def _cut_after_away(reading: Reading, marks: list[Mark]) -> list[list[Mark]]:
+    """ "Aaj busy hoon | kal bhej do", "busy today | tomorrow evening": one absence, one time.
+
+    The time before the word belongs to it, otherwise the one after it.
+    """
+    away = next((i for i, mark in enumerate(marks) if mark.value is Hint.AWAY), None)
+    if away is None or any(mark.kind in (Kind.MOVE, Kind.GIVE) for mark in marks[:away]):
+        return [marks]  # "deliver to my office tomorrow, not today"
+    end = away + 1
+    if not any(mark.kind in _TIMES for mark in marks[:away]):
+        end = _end_of_time(marks, end)
+    words: set[str] = set()
+    while end < len(marks) and (
+        marks[end].kind in _CLOSES or reading.words(marks[end]) in _BEING - _IS
+    ):
+        words.add(reading.words(marks[end]))
+        end += 1
+    if end < len(marks) and reading.words(marks[end]) in _AFTERWARDS:
+        return [marks]  # "naalaiku office mudichitu evening"
+    rest = marks[end:]
+    if not any(mark.kind in _TIMES for mark in rest):
+        return [marks]
+    place = reading.words(marks[away]) in _PLACES
+    if place and rest[0].kind in (Kind.MOVE, Kind.GIVE) and end - away <= 2 and not words & _BEING:
+        return [marks]  # "aaj office bhej dena, kal nahi"
+    return [marks[:end], rest]
+
+
+def _end_of_time(marks: Sequence[Mark], at: int) -> int:
+    """After the first day with its slot: "busy today | tomorrow evening"."""
+    found: set[Kind] = set()
+    end = at
+    for position in range(at, len(marks)):
+        kind = marks[position].kind
+        if kind in found:
+            break
+        if kind in _TIMES:
+            found.add(kind)
+            end = position + 1
+        elif found and kind not in _CLOSES:
+            break
+    return end
+
+
 def _missed_a_day(clause: _Clause) -> bool:
     """ "Saturday chahiye tha" still wants Saturday. "Kal chahiye tha" means yesterday."""
     names_day = any(
@@ -760,10 +1088,23 @@ def _missed_a_day(clause: _Clause) -> bool:
     )
 
 
+def _may_be_away(clause: _Clause) -> bool:
+    """ "Kal bahar jana hai", "Monday ko office hai": a reason why that day does not suit."""
+    return (
+        clause.hints(Hint.AWAY)
+        and not clause.past
+        and not clause.hints(Hint.SEND, Hint.HAVE)
+        and not clause.has(Kind.GIVE, Kind.LEAVE, Kind.TAKE, Kind.GUARD, Kind.ADDRESS)
+        and not clause.has(Kind.QUESTION, *_NEGATIONS)
+    )
+
+
 def _speaks_of_delivery(clause: _Clause) -> bool:
     """Whether a day in this clause is a wish: not the past, and not today's cricket score."""
-    if clause.past or clause.only_asks:
+    if clause.past or clause.only_asks or (clause.hints(Hint.GREETS) and not clause.has(Kind.MOVE)):
         return False
+    if any(isinstance(mark.value, DayWords) and mark.value.month_end for mark in clause.marks):
+        return True  # "salary comes at the month end, then bring it"
     if clause.has(Kind.TOPIC) and not clause.hints(Hint.PARCEL, Hint.SEND):
         return False  # "kal mausam kaisa rahega"
     if clause.hints(Hint.LET_BE) and not clause.has(Kind.MOVE):
@@ -777,14 +1118,32 @@ def _speaks_of_delivery(clause: _Clause) -> bool:
     return not clause.has(*_STRANGE) or (clause.has(Kind.DAY) and clause.has(Kind.SLOT))
 
 
-def _negate(clause: _Clause) -> None:
+def _denies_absence(reading: Reading, clause: _Clause, position: int) -> bool:
+    """ "Not busy tomorrow", "kal bahar nahi hoon": that day suits them.
+
+    "Not at the office tomorrow" stays a refusal, because the parcel may go to the office.
+    """
+    step = 1 if clause.marks[position].kind is Kind.NOT else -1
+    at = position + step
+    while clause.kind_at(at) is Kind.FILLER:
+        at += step
+    if clause.kind_at(at) is None or clause.marks[at].value is not Hint.AWAY:
+        return False
+    return reading.words(clause.marks[at]) not in _PLACES
+
+
+def _negate(reading: Reading, clause: _Clause) -> None:
     for position, mark in enumerate(clause.marks):
+        if mark.kind in _NEGATIONS and _denies_absence(reading, clause, position):
+            continue
         if mark.kind in (Kind.NOT, Kind.SWAP_AFTER):
             ahead, passed_verb = _reach(clause, position, 1)
             behind, _ = _reach(clause, position, -1)
             times_behind = [i for i in behind if clause.marks[i].kind is not Kind.YES]
+            following = clause.marks[position + 1 : position + 2]
+            suits = any(reading.words(other) in _SUITS for other in following)
             # "tomorrow I am not at home, Friday": the day before it is the refused one.
-            hit = behind if times_behind and (passed_verb or not ahead) else ahead
+            hit = behind if times_behind and (passed_verb or suits or not ahead) else ahead
         elif mark.kind in (Kind.NAHI, Kind.SWAP_BEFORE) or (
             mark.kind is Kind.NO and position == len(clause.marks) - 1
         ):
@@ -875,10 +1234,10 @@ def _is_about_something_else(clause: _Clause, position: int) -> bool:
     )
 
 
-# Hindi word lists hold these too, but they say nothing about the language.
+# Other word lists hold these too, but they say nothing about the language.
 _ENGLISH_TOO = (
     "use bus bar log shift den price rate problem time pin week waste band extra kind man "
-    "call panni book collect receive accept fellow night run pass"
+    "call panni book collect receive accept fellow night run pass hmm ah"
 )
 
 
@@ -902,7 +1261,15 @@ def _language(reading: Reading) -> Language | None:
     if hindi or tamil:
         return Language.HINDI if hindi > tamil else Language.TAMIL
     counts = dict.fromkeys((Language.ENGLISH, Language.HINGLISH, Language.TAMIL), 0)
-    for token in reading.tokens:
+    in_address = {
+        at
+        for mark in reading.marks
+        if mark.kind is Kind.PLACE_PART or reading.is_place_number(mark)
+        for at in range(mark.start, mark.end)
+    }
+    for at, token in enumerate(reading.tokens):
+        if at in in_address:
+            continue  # "3rd cross street, no 19" is written like that in every language
         languages = LANGUAGES_OF_WORD.get(token.word, set())
         if TAMIL_DO_NOT.fullmatch(token.word):
             languages = {Language.TAMIL}

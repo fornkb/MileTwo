@@ -110,4 +110,5 @@ async def test_a_cursor_that_is_ahead_of_the_database_is_refused(world: World) -
         now = await current_cursor(connection)
         assert not (await changes_after(connection, now, true())).events
         with pytest.raises(BadCursor):
-            await changes_after(connection, Cursor(now.tx + 1, 0), true())
+            # Far ahead: transactions of the whole server count, also those of other databases.
+            await changes_after(connection, Cursor(now.tx + 1_000_000, 0), true())

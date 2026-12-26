@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -21,7 +22,11 @@ from tests.world import PHONE, World
 
 @pytest.mark.parametrize("trouble", ["none", "drop_after", "all_slow", "outage"])
 async def test_a_receipt_or_an_honest_503_in_real_time(
-    engine: AsyncEngine, database: URL, tmp_path: Path, trouble: str
+    engine: AsyncEngine,
+    database: URL,
+    tmp_path: Path,
+    trouble: str,
+    record_property: Callable[[str, object], None],
 ) -> None:
     world = World.build(engine, SystemClock())
     world.tms.create_tenant(KEY)
@@ -46,6 +51,7 @@ async def test_a_receipt_or_an_honest_503_in_real_time(
                 world.tms.calls_log.clear()
                 reply = await judge.say(chat, "haan")
                 calls = world.traffic(awb)
+                record_property("longest_answer_seconds", round(reply.seconds, 2))
                 assert reply.seconds <= BUDGET + 0.5
 
                 recovered = 0.0
@@ -65,6 +71,7 @@ async def test_a_receipt_or_an_honest_503_in_real_time(
                     recovered = time.monotonic() - back
                 assert (await judge.say(chat, "haan")).texts == receipt.texts
 
+    record_property("duplicate_bookings", max(0, world.tms.bookings(awb) - 1))
     assert world.tms.bookings(awb) == 1
     keys = {call.key for call in world.tms.calls_log if call.path.endswith("/reattempt")}
     assert len(keys) == 1

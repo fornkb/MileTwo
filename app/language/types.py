@@ -39,6 +39,7 @@ class DayWords:
     month: int | None = None  # only together with `day`
     year: int | None = None  # only together with `month`
     beyond: bool = False  # "next week": later than we can book, without a date
+    month_end: bool = False  # the last day of this month
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +76,11 @@ class Understood:
     language: Language | None = None  # None: too short to tell, so keep the current one
     deliver: bool = False  # "deliver it again": wants the parcel, whether or not a time is named
     off_topic: bool = False  # clearly about something else, and nothing about the delivery
-    never_came: bool = False  # says that no courier came. Noted for the client, decides nothing
+    never_came: bool = False  # says that no courier came. Noted for the client
+    only_past: bool = False  # a story about what happened, without a wish or a question
+    day_unclear: bool = False  # names a day, but we cannot tell which one is wanted
+    refused_days: tuple[DayWords, ...] = ()  # "not tomorrow"
+    time_left_out: bool = False  # a day or slot that we cannot place, or two slots
     odd_note: bool = False  # an instruction for the courier that no fixed note covers
     foreign: bool = False  # written in a script that we cannot read
     # "Friday" in "Friday 22 Dec". Whether both can be true depends on the date.
@@ -105,6 +110,7 @@ class Understood:
             or self.want
             or self.abuse
             or self.unknown
+            or self.reserved
             or self.off_topic
             or self.odd_note
             or self.condition

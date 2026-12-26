@@ -1,6 +1,7 @@
 """What the judge routes cannot show: other traffic, people in the chat, repeats and races."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from functools import partial
 from typing import Any
@@ -78,6 +79,34 @@ async def test_a_repeated_delivery_whose_answer_was_lost_is_answered(world: Worl
         deadline=world.clock.monotonic() + 15,
     )
     assert len(await say(world, chat, words, "event-1")) == 1
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["answered", "answer_lost"])
+async def test_a_yes_behind_a_repeated_delivery_is_asked_again(
+    world: World, answered: bool
+) -> None:
+    """Somebody who sends a message again has perhaps not seen the offer that answered it."""
+    chat, words = await world.open_chat(await world.tenant()), "kal shaam"
+    if answered:
+        await say(world, chat, words, "event-1")
+    else:
+        await world.services.agent._store.accept(
+            chat.conversation_id,
+            chat.tenant.source,
+            words,
+            understand(words),
+            client_event_id="event-1",
+            ahead=0,
+            received=world.clock.now(),
+            deadline=world.clock.monotonic() + 15,
+        )
+    offer, again = await asyncio.gather(
+        say(world, chat, words, "event-1"), say(world, chat, "haan", "event-2")
+    )
+    assert len(offer) == len(again) == 1
+    assert await world.count(Outbox) == 0, "this yes may be older than the offer"
+    await say(world, chat, "haan", "event-3")
+    assert await world.count(Outbox) == 1
 
 
 async def test_a_person_in_the_chat_is_never_interrupted_but_stop_works(world: World) -> None:
@@ -186,6 +215,34 @@ async def test_the_queue_gives_up_in_time_and_cleans_up() -> None:
     await asyncio.gather(*waiting)
     assert order == [0, 1, 2]
     assert not queue._lines
+
+
+async def test_a_message_is_counted_when_it_arrives_not_when_the_database_answers() -> None:
+    """The answer before it may finish while it still waits for the database."""
+    queue, chat = TurnQueue(), UUID(int=1)
+    slow = asyncio.Event()
+    seen: list[tuple[int, int]] = []
+
+    async def turn(number: int, meanwhile: Callable[[], Awaitable[None]] | None = None) -> None:
+        async with queue.place(chat, 5, meanwhile) as ahead:
+            seen.append((number, ahead))
+
+    async with queue.place(chat, 5) as first:
+        assert first == 0
+        early = asyncio.create_task(turn(1, lambda: ignore(slow.wait())))
+        await asyncio.sleep(0)
+        later = asyncio.create_task(turn(2))
+        await asyncio.sleep(0)
+    await asyncio.sleep(0.01)
+    assert seen == [], "the third one does not overtake the second one"
+    slow.set()
+    await asyncio.gather(early, later)
+    assert seen == [(1, 1), (2, 2)]
+    assert not queue._lines
+
+
+async def ignore(result: Awaitable[object]) -> None:
+    await result
 
 
 async def test_customer_words_are_stored_encrypted_with_a_safe_copy(world: World) -> None:

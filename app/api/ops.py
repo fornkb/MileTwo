@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from app.api.deps import Changer, Reader, database_trouble, services_of
 from app.api.errors import ApiError
 from app.clock import ist_date, to_ist
+from app.console.costs import CostDetail, cost_metric, price, read_usage
 from app.console.metrics import (
     Metrics,
     PlaceCount,
@@ -60,6 +61,7 @@ class MetricsReply(BaseModel):
     generated_at: datetime
     metrics: Metrics
     places: list[PlaceCount]
+    cost_detail: CostDetail
 
 
 @router.get("/desk/metrics")
@@ -83,16 +85,20 @@ async def metrics(
                 parcels = await read_parcels(connection, scope, sources, first, last)
                 suppressed = await never_allowed(connection, parcels)
                 places = await read_places(connection, services.keyring, parcels)
+                usage = await read_usage(connection, parcels)
     except TooManyParcels:
         raise ApiError(422, "range_too_big", "Please choose a shorter range.") from None
     quiet = QuietHours.parse(services.settings.quiet_hours)
+    detail = price(parcels, usage, services.settings.cost_assumptions)
+    cost = cost_metric(detail)
     return MetricsReply(
         from_day=first,
         to_day=last,
         sources=sources,
         generated_at=to_ist(now),
-        metrics=summarize(parcels, now, quiet=quiet, suppressed=suppressed),
+        metrics=summarize(parcels, now, quiet=quiet, suppressed=suppressed, cost=cost),
         places=places,
+        cost_detail=detail,
     )
 
 

@@ -1,6 +1,7 @@
 """The inline time limit with a real clock and a real socket. Nothing is simulated here."""
 
 import time
+from collections.abc import Callable
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -26,7 +27,7 @@ async def connect(engine: AsyncEngine, base_url: str, world: World) -> World:
 
 @pytest.mark.parametrize("trouble", ["drop_after", "failed_twice", "all_slow", "hanging_reads"])
 async def test_an_answer_or_an_honest_unknown_within_15_seconds(
-    engine: AsyncEngine, trouble: str
+    engine: AsyncEngine, trouble: str, record_property: Callable[[str, object], None]
 ) -> None:
     world = World.build(engine, SystemClock())
     chat = await world.open_chat(await world.tenant())
@@ -53,6 +54,8 @@ async def test_an_answer_or_an_honest_unknown_within_15_seconds(
         calls = remote.traffic(chat.awb)
         await remote.services.close()
 
+    record_property("longest_answer_seconds", round(seconds, 2))
+    record_property("duplicate_bookings", max(0, world.tms.bookings(chat.awb) - 1))
     assert seconds < BUDGET + 0.5
     if trouble in ("drop_after", "failed_twice"):
         assert done.state == "SUCCEEDED"

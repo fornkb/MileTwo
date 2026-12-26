@@ -31,6 +31,7 @@ from app.agent.records import (
     insert_chat,
     is_same_request,
     note,
+    offer_details,
     one_line,
     open_draft,
     payload_of,
@@ -1097,7 +1098,7 @@ class ChatStore:
         check_move(State(chat.state), State.AWAITING_CONFIRMATION)
         action = action_of(step.payload)
         message_id = await speak(connection, self._keyring, chat, "reply", step.template, said, now)
-        await put_proposal(
+        proposal_id, _ = await put_proposal(
             connection,
             self._keyring,
             now,
@@ -1124,6 +1125,7 @@ class ChatStore:
             via=via,
             from_state=chat.state,
             to_state=State.AWAITING_CONFIRMATION,
+            **await offer_details(connection, self._keyring, chat, proposal_id, step.payload),
         )
 
     async def _reply(

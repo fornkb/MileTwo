@@ -77,6 +77,7 @@ _OFFERS_A_PERSON = frozenset({"offer_human", "offer_human_address", "action_unav
 _DESK_KNOWS = frozenset({"handover", "noted", "maybe_stop", "change_to_desk", "second_change"})
 _NOT_NOW = frozenset({"ask_when", "no_promise", "not_changed_yet"})
 _MAX_REFUSED_PINS = 2
+_MAX_ASKED_FOR_DAY = 2  # the third time in a row a person takes it
 
 
 def action_of(payload: Payload) -> Action:
@@ -137,6 +138,8 @@ def decide(
         return _address(chat, heard, received, now)
     if heard.names_time or (heard.note and heard.want is None) or _doubtful_no(chat, heard):
         return _time_named(chat, heard, received, now)
+    if chat.offer is not None and heard.want in _SAME_WISH.get(type(chat.offer.payload), ()):
+        return _unclear(chat, heard)  # they repeat what we offer. Without a limit, so would we
     if heard.want is Want.PAY_ONLINE:
         return _prepaid(chat)
     if heard.want in RETURN_WISHES:
@@ -160,6 +163,14 @@ def decide(
         return _ask_again(chat)
     if heard.off_topic:
         return _off_topic(chat)
+    if (
+        heard.only_past
+        and chat.offer is None
+        and asked_for(chat) is None
+        and not chat.unclear_turns
+    ):
+        # A complaint is understood well enough. The next one in a row goes to a person.
+        return Reply("ask_when", State.COLLECTING, unclear=True)
     return _unclear(chat, heard)
 
 
@@ -228,10 +239,11 @@ def contradicts(payload: Payload, heard: Understood, received: datetime) -> bool
         same_time = _same_time(payload, heard, received)
         repeated = same_time and heard.day is not None and heard.slot is not None
         other_note = heard.note is not None and heard.note != payload.note
-        refused = heard.no and not repeated
+        refused = (heard.no and not repeated) or heard.day_unclear
         return not same_time or other_note or other_wish or refused or heard.address is not None
     if isinstance(payload, Return):
         wants_it = heard.names_time or heard.deliver or heard.note or heard.address is not None
+        wants_it = wants_it or heard.day_unclear or heard.time_left_out
         return bool(wants_it or other_wish or (heard.no and not same_wish))
     if heard.no or heard.want in RETURN_WISHES:
         return True
@@ -350,7 +362,11 @@ def _time_named(chat: Situation, heard: Understood, received: datetime, now: dat
 
 
 def _with_time(known: Draft, heard: Understood, received: datetime) -> Draft:
-    day = known.day if heard.day is None else resolve_day(heard.day, received)
+    refused = {resolve_day(day, received) for day in heard.refused_days}
+    # Never fall back on a day that they refused, or left without a clear new one.
+    day = None if heard.day_unclear or known.day in refused else known.day
+    if heard.day is not None:
+        day = resolve_day(heard.day, received)
     return replace(known, day=day, slot=heard.slot or known.slot, note=heard.note or known.note)
 
 
@@ -362,6 +378,12 @@ def _offer(chat: Situation, heard: Understood, received: datetime, now: datetime
     place = _place_first(chat, known)
     if place is not None:
         return place
+    refused = heard.day_unclear or heard.refused_days or chat.last_question == "ask_change"
+    if known.day is None and refused:
+        # They refused a day now or in the last message, or named two. We must not pick one.
+        if chat.unclear_turns >= _MAX_ASKED_FOR_DAY:
+            return _to_desk(chat, heard, received, "unclear")
+        return Reply("ask_when", State.COLLECTING, draft=known, unclear=True)
     lead = None
     if known.note == SECURITY_NOTE and not chat.paid:
         known, lead = replace(known, note=None), "security_unpaid"
@@ -500,7 +522,10 @@ def _plain_no(chat: Situation, heard: Understood, received: datetime, now: datet
     if chat.offer is not None:
         payload = chat.offer.payload
         if isinstance(payload, Reattempt):
-            return Reply("ask_change", State.COLLECTING)
+            rest = _with_time(known_details(chat), heard, received)  # without a refused day
+            return Reply("ask_change", State.COLLECTING, draft=rest)
+        if isinstance(payload, Return) and heard.yes:
+            return _unclear(chat, heard)  # "aama venda": yes to the return, or no to it?
         if not isinstance(payload, AddressChange):
             return _place_first(chat, chat.draft) or Reply("kept", State.COLLECTING)
     if _shows_address(chat):
@@ -514,15 +539,20 @@ def _plain_no(chat: Situation, heard: Understood, received: datetime, now: datet
         return Reply("not_changed_yet", State.COLLECTING, draft=given_up)
     if last == "pincode_unserved":
         return replace(_not_offered(chat), draft=given_up)
-    if last == "ask_change" and chat.draft.names_time:
+    if last == "ask_change" and chat.draft.names_time and not heard.refused_days:
         return _offer(chat, Understood(), received, now)  # nothing to change after all
     if last in (*_NOT_NOW, "kept") and heard.unknown:
         return _unclear(chat, heard)
     if last == "kept":
         return _to_desk(chat, heard, received, "unclear")
-    if last in _NOT_NOW:
+    if last in _NOT_NOW and not heard.refused_days:
         return _return(chat, Want.RETURN)  # they refuse again, so ask it plainly
-    return Reply("ask_change" if chat.draft.names_time else "ask_when", State.COLLECTING)
+    if chat.unclear_turns >= _MAX_ASKED_FOR_DAY:
+        return _to_desk(chat, heard, received, "unclear")
+    rest = _with_time(chat.draft, heard, received)
+    ask = "ask_change" if rest.names_time else "ask_when"
+    asked_before = chat.unclear_turns > 0 or last in ("ask_change", "ask_when")
+    return Reply(ask, State.COLLECTING, draft=rest, unclear=asked_before)
 
 
 def _yes_to_a_question(
@@ -535,7 +565,7 @@ def _yes_to_a_question(
     if last == "opener_cod":
         return _prepaid(chat)
     if last == "ask_change":
-        return Reply("ask_when", State.COLLECTING)
+        return Reply("ask_when", State.COLLECTING, unclear=True)  # "day or time?" "yes"
     if last == "pincode_unchecked" and chat.draft.place_complete:
         return CheckPincode(chat.draft)
     if last in _ONE_PART:
@@ -651,7 +681,9 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
         if isinstance(chat.booked, Return):
             return _desk_again(chat, "handover", "asks_refund")
         return Reply("no_discount", chat.state, chat.reason)
-    if heard.odd_note or heard.condition or _asks_for_change(chat, heard, received):
+    lost_time = heard.unknown and (heard.time_left_out or heard.day_unclear)
+    # A receipt of the old booking would hide a wish that we only half understood.
+    if heard.odd_note or heard.condition or lost_time or _asks_for_change(chat, heard, received):
         wish = _with_time(Draft(), heard, received)  # only for the person who has to answer
         if isinstance(chat.booked, Reattempt):
             told = _desk_again(chat, "change_to_desk", "change_after_outcome", about=chat.booked)
@@ -662,6 +694,8 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
         return Reply("close_politely", chat.state, chat.reason)
     if heard.thanks and not (heard.yes or heard.unknown):
         return Reply("thanks", chat.state, chat.reason)
+    if chat.state is State.NEEDS_HUMAN and chat.last_question in _DESK_KNOWS and not heard.empty:
+        return Reply("noted", State.NEEDS_HUMAN, chat.reason)  # the old receipt would confuse
     return ShowOutcome()
 
 

@@ -42,6 +42,18 @@ jobs:
           uv run --frozen ruff format --check .
           uv run --frozen mypy
           uv run --frozen python -m tools.tasks leak-test --made-up-only
+      - if: matrix.part == 'checks'
+        name: Hard cases, rules only
+        run: |
+          uv run --frozen python -m tools.tasks eval-dev
+          # The contest's sample chats are private. Without them the replay says so and ends with
+          # code 2. Any other text or code is an error, for example a misspelled task.
+          code=0
+          uv run --frozen python -m tools.tasks eval > "$RUNNER_TEMP/eval.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/eval.txt"
+          test "$code" -eq 2
+          grep -q "^NOT RUN: the sample file is private" "$RUNNER_TEMP/eval.txt"
+          echo "::notice::NOT RUN here: the 300 private sample chats and the 50 reserved cases"
       - if: contains(matrix.part, '/')
         run: uv run --frozen python -m tools.tasks test --part=${{ matrix.part }}
       - if: matrix.part == 'faults'

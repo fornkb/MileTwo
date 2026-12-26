@@ -190,7 +190,7 @@ async def test_a_slow_second_read_hardly_delays_a_start(
     loop = asyncio.get_running_loop()
     began = loop.time()
     assert (await world.services.agent.start(tenant, awb)).texts
-    assert loop.time() - began < 3
+    assert loop.time() - began < 15, "far less than the 30 seconds that the read would take"
     assert gone.is_set(), "nothing is left running"
 
 

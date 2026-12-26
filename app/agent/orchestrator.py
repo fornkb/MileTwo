@@ -19,7 +19,7 @@ Rules:
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agent.buttons import BOUND, BUTTONS
 from app.agent.gate import STALE, still_the_same_chat
-from app.agent.guess import from_model, worth_asking
+from app.agent.guess import from_model, repeats_refusal, worth_asking
 from app.agent.opening import Openings
 from app.agent.policy import (
     PAUSED_REASON,
@@ -188,12 +188,6 @@ class _Told:
     open: bool = False
 
 
-@dataclass(eq=False, slots=True)
-class _Line:
-    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    people: int = 0
-
-
 class TurnQueue:
     """One regular turn at a time per chat, in order of arrival.
 
@@ -202,30 +196,43 @@ class TurnQueue:
     """
 
     def __init__(self) -> None:
-        self._lines: dict[UUID, _Line] = {}
-
-    def is_busy(self, conversation_id: UUID) -> bool:
-        return conversation_id in self._lines
+        self._lines: dict[UUID, list[asyncio.Event]] = {}
 
     @asynccontextmanager
-    async def place(self, conversation_id: UUID, seconds: float) -> AsyncIterator[int]:
-        """Yields how many messages of this chat were still unanswered on arrival."""
-        line = self._lines.setdefault(conversation_id, _Line())
-        ahead = line.people
-        line.people += 1
+    async def place(
+        self,
+        conversation_id: UUID,
+        seconds: float,
+        meanwhile: Callable[[], Awaitable[None]] | None = None,
+    ) -> AsyncIterator[int]:
+        """Yields how many messages of this chat were still unanswered on arrival.
+
+        `meanwhile` runs if somebody is ahead, and ends before the turn begins. It may wait for
+        the database, so the place is taken and counted first. Otherwise the answer before it
+        could finish meanwhile, and a yes would seem to mean an offer that nobody had seen.
+
+        A repeat with a known client id counts as well, although it adds no turn. Whoever sends
+        a message again has perhaps not seen its answer, so a yes behind it is asked once more.
+        """
+        until = asyncio.get_running_loop().time() + seconds
+        line = self._lines.setdefault(conversation_id, [])
+        ahead, my_turn = len(line), asyncio.Event()
+        line.append(my_turn)
+        line[0].set()
         try:
+            if ahead and meanwhile is not None:
+                await meanwhile()
             try:
-                async with asyncio.timeout(seconds):
-                    await line.lock.acquire()
+                async with asyncio.timeout_at(until):
+                    await my_turn.wait()
             except TimeoutError:
                 raise NotSettled from None
-            try:
-                yield ahead
-            finally:
-                line.lock.release()
+            yield ahead
         finally:
-            line.people -= 1
-            if not line.people:
+            line.remove(my_turn)
+            if line:
+                line[0].set()
+            else:
                 del self._lines[conversation_id]
 
 
@@ -404,8 +411,9 @@ class Orchestrator:
             return await self._stop(
                 conversation_id, words, heard, source, client_event_id, deadline, by
             )
-        if self._queue.is_busy(conversation_id):
-            # Perhaps a yes is being carried out right now. A no may not wait behind it.
+
+        async def hear_early() -> None:
+            """Perhaps a yes is being carried out right now. A no may not wait behind it."""
             await self._store.hear_early(
                 conversation_id,
                 source,
@@ -415,7 +423,8 @@ class Orchestrator:
                 received=received,
                 deadline=deadline,
             )
-        async with self._queue.place(conversation_id, self._budget) as ahead:
+
+        async with self._queue.place(conversation_id, self._budget, hear_early) as ahead:
             turn = await self._store.accept(
                 conversation_id,
                 source,
@@ -518,8 +527,9 @@ class Orchestrator:
         if worth_asking(chat, heard, step):
             guess = await self._ask_model(turn, chat, words, heard)
             if guess is not None:
-                via, heard = "ai", guess
-                step = decide(chat, guess, saw=turn.saw, received=turn.received, now=now)
+                proposed = decide(chat, guess, saw=turn.saw, received=turn.received, now=now)
+                if not repeats_refusal(chat, heard, proposed, turn.received):
+                    via, heard, step = "ai", guess, proposed
         if isinstance(step, CheckPincode):
             step = await self._check_pincode(turn, chat, step)
         if isinstance(step, Silence):

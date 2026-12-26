@@ -12,7 +12,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -70,7 +70,11 @@ async def until(condition: object, seconds: float, what: str) -> None:
 
 @pytest.mark.parametrize("saved", [True, False], ids=["after_saving", "before_saving"])
 async def test_t2_kill_in_mid_write_then_restart(
-    engine: AsyncEngine, database: URL, tmp_path: Path, saved: bool
+    engine: AsyncEngine,
+    database: URL,
+    tmp_path: Path,
+    saved: bool,
+    record_property: Callable[[str, object], None],
 ) -> None:
     world = World.build(engine, SystemClock())
     if not saved:
@@ -104,6 +108,9 @@ async def test_t2_kill_in_mid_write_then_restart(
             await until(finished, 150 if REAL_WAIT else 40, "the second process settles it")
         recovered = time.monotonic() - killed
 
+    record_property("bookings", world.tms.bookings(chat.awb))
+    record_property("duplicate_bookings", max(0, world.tms.bookings(chat.awb) - 1))
+    record_property("restart_to_settled_seconds", round(recovered, 1))
     assert world.tms.bookings(chat.awb) == 1
     sent_keys = [c.key for c in world.tms.calls_log if c.path.endswith("/reattempt")]
     assert len(sent_keys) == (1 if saved else 2)

@@ -135,7 +135,7 @@ async def test_gemini_answers_and_groq_is_not_asked(ask: Ask, providers: Provide
     assert answer.reason == "ok"
     assert providers.asked == ["gemini"]
     (call,) = answer.calls
-    assert (call.model, call.outcome) == ("gemini-3.8-flash", "ok")
+    assert (call.model, call.outcome) == ("gemini-3.5-flash-lite", "ok")
     assert (call.input_tokens, call.output_tokens) == (900, 100)  # thinking counts as output
 
 
@@ -143,7 +143,8 @@ async def test_the_gemini_request(ask: Ask, providers: Providers) -> None:
     await ask()
     (request,) = providers.requests
     assert str(request.url) == (
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-3.5-flash-lite:generateContent"
     )
     assert request.headers["x-goog-api-key"] == GEMINI_KEY
     assert "authorization" not in request.headers
@@ -156,6 +157,17 @@ async def test_the_gemini_request(ask: Ask, providers: Providers) -> None:
     assert config["temperature"] == 0
     assert config["maxOutputTokens"] <= 1024
     assert body.keys() == {"systemInstruction", "contents", "generationConfig"}  # no tools
+
+
+@pytest.mark.parametrize(
+    ("model", "level"), [("gemini-3.5-flash-lite", "minimal"), ("gemini-3.8-flash", "low")]
+)
+async def test_every_model_thinks_as_little_as_it_can(
+    build: Build, providers: Providers, model: str, level: str
+) -> None:
+    await build(gemini_model=model).classify(SAFE, 1_000_000)
+    config = json.loads(providers.requests[0].content)["generationConfig"]
+    assert config["thinkingConfig"] == {"thinkingLevel": level}
 
 
 async def test_the_groq_request(ask: Ask, providers: Providers) -> None:
@@ -335,6 +347,18 @@ async def test_text_that_was_never_masked_is_not_sent(
 
 
 # --- Limits
+
+
+async def test_groq_default_minute_budget(
+    build: Build, providers: Providers, fake_clock: FakeClock
+) -> None:
+    classifier = build(gemini_api_key=None)
+    for _ in range(4):
+        assert (await classifier.classify(SAFE, 2000)).result is not None
+    assert (await classifier.classify(SAFE, 2000)).reason == "own_cap"
+    assert providers.asked == ["groq"] * 4
+    fake_clock.advance(61)
+    assert (await classifier.classify(SAFE, 2000)).result is not None
 
 
 async def test_own_caps_move_on_and_then_stop(build: Build, providers: Providers) -> None:

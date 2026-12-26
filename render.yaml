@@ -5,6 +5,7 @@ services:
     name: delivery-recovery
     runtime: docker
     plan: free
+    region: singapore # nearest to India. Render cannot change it later
     numInstances: 1
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
@@ -22,6 +23,10 @@ services:
       # All optional. Without a key nothing is read from the TMS, or there is no demo.
       - { key: TMS_API_KEY, sync: false }
       - { key: DEMO_TMS_API_KEY, sync: false }
+      # Optional too. Free plans only, and without them the rules answer alone.
+      - { key: GEMINI_API_KEY, sync: false }
+      - { key: GROQ_API_KEY, sync: false }
       - { key: CLIENT_IP_HEADER, sync: false }
       - { key: STAFF_ACCESS, sync: false }
       - { key: WEBHOOK_SECRET, sync: false }
+      - { key: COST_ASSUMPTIONS, sync: false }

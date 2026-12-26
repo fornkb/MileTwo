@@ -81,7 +81,8 @@ async def test_a_sent_link_is_never_called_paid(screen: Desk) -> None:
     assert receipt["change"]["payment_mode"] == "payment_link"
     assert "no proof of a payment" in receipt["result"]
     assert "no proof of a payment" in receipt["verified"]
-    assert view["shipment"]["payment_mode"] == "COD"
+    # The worker may already have read the parcel again. The courier then says "pending".
+    assert view["shipment"]["payment_mode"] in ("COD", "PREPAID_PENDING")
 
 
 async def test_an_ended_chat_without_a_delivery_says_so(desk: DeskWorld) -> None:

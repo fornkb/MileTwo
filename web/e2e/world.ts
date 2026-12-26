@@ -45,7 +45,8 @@ export class Outside {
 
   /** We may ask the courier 28 times in a minute, and a new parcel needs several calls. So each
       one starts with a fresh minute, as if the parcels of a test came one after the other. After
-      a jump of the clock the server's worker needs up to ten real seconds to go on. */
+      a jump of the clock the server's worker needs up to ten real seconds to go on. Two jumps
+      in a row took 24 seconds on a quiet machine, so the wait below is longer. */
   private freshMinute() {
     return this.wait(62);
   }
@@ -56,7 +57,7 @@ export class Outside {
     await page.goto("/try");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "You missed a delivery. Pick a new day.",
-      { timeout: 25_000 },
+      { timeout: 40_000 },
     );
     let parcels: VisitorParcel[] = [];
     await expect

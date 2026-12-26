@@ -4,13 +4,14 @@ import secrets
 import subprocess
 import sys
 from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from app.config import ConfigurationRefused, Settings, load_settings
+from app.config import ConfigurationRefused, CostAssumptions, Settings, load_settings
 from app.db.url import DatabaseUrlRefused, parse_database_url
 from app.tms.origin import SANDBOX_ORIGIN, OriginRefused, resolve_tms_origin
 
@@ -178,3 +179,54 @@ def test_loopback_tms_is_for_local_use_only() -> None:
     assert resolve_tms_origin(fake, allow_loopback=True) == "http://127.0.0.1:9000"
     with pytest.raises(OriginRefused):
         resolve_tms_origin(fake, allow_loopback=False)
+
+
+# --- Cost assumptions
+
+PRICES = '"source": "made up", "as_of": "2026-12-01"'
+
+
+def test_no_cost_is_assumed_by_us(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings(_env_file=None).cost_assumptions is None
+    monkeypatch.setenv("COST_ASSUMPTIONS", "")
+    assert Settings(_env_file=None).cost_assumptions is None
+    given = CostAssumptions()
+    assert not any(value for _, value in given), "no field has a default of its own"
+
+
+def test_cost_assumptions_are_read_from_one_json_object(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COST_ASSUMPTIONS", f'{{{PRICES}, "inr_per_reply": 0.115}}')
+    given = Settings(_env_file=None).cost_assumptions
+    assert given is not None
+    assert given.inr_per_reply == Decimal("0.115")
+    assert given.inr_per_opener is None
+
+
+@pytest.mark.parametrize(
+    ("value", "named"),
+    [
+        ("SENTINEL", "JSON"),
+        ("[]", "object"),
+        ('{"inr_per_reply": 1}', "source and as_of"),
+        ('{"openers": 5, "source": "made up"}', "source and as_of"),
+        (f'{{{PRICES}, "inr_per_reply": -1}}', "inr_per_reply"),
+        (f'{{{PRICES}, "inr_per_reply": 101}}', "inr_per_reply"),
+        (f'{{{PRICES}, "inr_per_reply": "NaN"}}', "inr_per_reply"),
+        (f'{{{PRICES}, "openers": 1.5}}', "openers"),
+        (f'{{{PRICES}, "inr_per_unit": 0}}', "inr_per_unit"),
+        (f'{{{PRICES}, "SENTINEL_FIELD": 1}}', "Extra inputs"),
+        (
+            f'{{{PRICES}, "model_prices": [{{"model": "m", "input_per_million": 1,'
+            ' "output_per_million": 1}]}',
+            "currency",
+        ),
+    ],
+)
+def test_bad_cost_assumptions_stop_the_start(
+    monkeypatch: pytest.MonkeyPatch, value: str, named: str
+) -> None:
+    monkeypatch.setenv("COST_ASSUMPTIONS", value)
+    with pytest.raises(ConfigurationRefused) as caught:
+        load_settings()
+    assert "COST_ASSUMPTIONS" in str(caught.value)
+    assert named in str(caught.value)

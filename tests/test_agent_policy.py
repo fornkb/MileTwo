@@ -1,5 +1,6 @@
 """The decision rules on plain data. Dates: Monday 21 Dec 2026, 10:00 IST."""
 
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
@@ -127,6 +128,30 @@ def test_every_new_detail_replaces_the_offer_and_keeps_the_rest() -> None:
     assert noted.payload.note == "HAND TO FAMILY AT HOME"
 
 
+def test_a_day_that_is_not_clear_never_brings_the_old_one_back() -> None:
+    """ "Tomorrow or the day after, in the morning" says nothing for the day that was shown."""
+    heard = Understood(slot=Slot.MORNING, day_unclear=True, unknown=True)
+    said = step(chat(offer=offer(24)), heard)
+    assert isinstance(said, Reply), "two days were named, so we ask and do not pick one"
+    assert (said.template, said.unclear) == ("ask_when", True)
+    assert said.draft == Draft(slot=Slot.MORNING)
+    again = step(chat(draft=said.draft, unclear_turns=2, last_question="ask_when"), heard)
+    assert isinstance(again, Reply)
+    assert (again.state, again.reason) == (State.NEEDS_HUMAN, "unclear")
+
+
+def test_a_complaint_is_answered_with_the_question_for_a_time_and_then_with_a_person() -> None:
+    complaint = Understood(unknown=True, never_came=True, only_past=True)
+    first = step(chat(), complaint)
+    assert first == Reply("ask_when", State.COLLECTING, unclear=True)
+    second = step(chat(unclear_turns=1, last_question="ask_when"), complaint)
+    assert isinstance(second, Reply)
+    assert (second.state, second.reason) == (State.NEEDS_HUMAN, "unclear")
+    beside_an_offer = step(chat(offer=offer()), complaint)
+    assert isinstance(beside_an_offer, Reply)
+    assert beside_an_offer.lead == "not_understood", "the open question stays"
+
+
 def test_no_withdraws_the_offer_but_remembers_it() -> None:
     said = step(chat(offer=offer()), Understood(no=True))
     assert isinstance(said, Reply)
@@ -217,6 +242,18 @@ def test_after_a_booking_nothing_can_book_again() -> None:
         said = step(done, change)
         assert isinstance(said, Reply)
         assert (said.state, said.about) == (State.NEEDS_HUMAN, booked)
+
+
+def test_after_a_booking_a_time_that_we_cannot_place_goes_to_a_person() -> None:
+    booked = chat(State.RESOLVED, booked=offer().payload, finished=True)
+    lost = step(booked, Understood(unknown=True, time_left_out=True))
+    assert isinstance(lost, Reply)
+    assert (lost.template, lost.state) == ("change_to_desk", State.NEEDS_HUMAN)
+    assert isinstance(step(booked, Understood(unknown=True)), ShowOutcome)
+    waits = replace(booked, state=State.NEEDS_HUMAN, last_question="change_to_desk")
+    noted = step(waits, YES)
+    assert isinstance(noted, Reply)
+    assert noted.template == "noted", "a yes to the change does not bring the old receipt"
 
 
 def test_a_closed_or_older_case_never_leads_to_an_offer() -> None:

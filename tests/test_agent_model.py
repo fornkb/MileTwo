@@ -77,6 +77,31 @@ async def test_the_day_after_the_offered_one(database: URL) -> None:
         assert len(model.seen) == 1, "clear messages never reach a model"
 
 
+@pytest.mark.parametrize("day", ["none", "tomorrow"])
+async def test_a_model_cannot_offer_the_refused_time_again(database: URL, day: str) -> None:
+    model = StubModel(said("reschedule", day=day, slot="evening"))
+    async with JudgeWorld.running(database, classifier=model) as world:
+        awb, chat, say = await begin(world)
+        await say("kal shaam")
+        await say("no, that is not what I meant")
+        assert len(model.seen) == 1
+        assert await world.state(chat) == "COLLECTING"
+        await say("Hann")
+        assert not world.events(awb)
+
+
+async def test_doubled_yes_confirms_the_latest_offer_without_ai(database: URL) -> None:
+    model = StubModel()
+    async with JudgeWorld.running(database, classifier=model) as world:
+        awb, _, say = await begin(world)
+        await say("kal shaam")
+        await say("noo")
+        await say("parso subah")
+        await say("HaNN")
+        assert world.booked(awb) == ("2026-12-23", "morning")
+        assert not model.seen
+
+
 async def test_a_model_cannot_confirm_an_offer(database: URL) -> None:
     model = StubModel(said("yes"), said("yes"))
     async with JudgeWorld.running(database, classifier=model) as world:
@@ -205,6 +230,17 @@ def test_how_a_reading_becomes_facts() -> None:
         assert from_model(said(intent), rules, None).want is want
     assert not from_model(said("yes"), rules, None).plain_yes
     assert from_model(said("unclear"), rules, None).unknown
+
+
+def test_a_model_cannot_turn_a_refusal_into_a_delivery() -> None:
+    """Groq once read "I do not want it, take it back" as a wish for a delivery."""
+    refused = Understood(no=True, unknown=True)
+    vague = from_model(said("reschedule"), refused, None)
+    assert vague.unknown
+    assert not vague.deliver
+    named = from_model(said("reschedule", day="fri"), refused, None)
+    assert named.deliver, "a day of its own is a wish: not tomorrow, Friday"
+    assert from_model(said("reschedule"), Understood(unknown=True), None).deliver
 
 
 async def catch_up(world: JudgeWorld) -> None:

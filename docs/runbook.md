@@ -1,6 +1,6 @@
 # Runbook
 
-Every command also works as `make <target>`.
+Every command also works as `make <target>`. Options go into `ARGS`, for example `make smoke ARGS="--url https://..."`.
 
 ## Run locally
 
@@ -103,7 +103,7 @@ All of it needs `DEMO_SESSION_SECRET` and the storage secrets.
 | Setting | Effect |
 |---|---|
 | `DEMO_TMS_API_KEY` | A sandbox key only for the public demo. Without it the demo answers 503. It must differ from `TMS_API_KEY` and from any judge key |
-| `STAFF_ACCESS` | `name:code,name:code`, each code at least 24 random characters. Without it nobody can sign in as staff. A new code ends the open sessions of that person |
+| `STAFF_ACCESS` | `name:code,name:code`, each code at least 24 random characters. Without it, or without `TMS_API_KEY`, nobody can sign in as staff. A new code ends the open sessions of that person |
 | `CLIENT_IP_HEADER` | Name of the header in which the host reports a visitor's address. Off by default. See below before you set it |
 
 | Route | Who |
@@ -144,22 +144,194 @@ python -m tools.tasks smoke-desk --allow-sandbox-writes
 
 With `--url https://YOUR-SERVICE.onrender.com` the second one tests the deployed service, with the demo key that is set there.
 
+## What a rescue costs
+
+"Cost for each rescue" on the results page stays "Unknown" until somebody sets the prices. The counts come from our own rows. The prices come only from `COST_ASSUMPTIONS`, one line of JSON with a source and a date. All fields are listed under `CostAssumptions` in `app/config.py`. An example with made-up numbers:
+
+```json
+{"source": "Example, not real prices", "as_of": "2026-12-26", "inr_per_opener": "0.50", "inr_per_reminder": "0.50", "inr_per_reply": "0", "allowance_left_inr": "0", "staff_minutes_per_chat": "4", "staff_inr_per_minute": "3"}
+```
+
+| Question | Answer |
+|---|---|
+| Which part is missing? | `GET /api/desk/metrics` names it under the cost. A missing price is unknown, never ₹0 |
+| What is divided by what? | The cost of all chats, failed ones too, by the rescued parcels. A return or a change without proof is no rescue |
+| Who sees the prices? | Everybody who opens the results, visitors of the demo too. Do not enter confidential ones |
+| Is the free plan in it? | No. What we pay today stands beside the estimate and is not mixed into it |
+
 ## Deploy (Render Free and Supabase Free)
 
-Not done yet. The owner creates both accounts and enters every secret. Do not enable billing. Turn the judge hooks on last, after `smoke-eval` passed on the deployed address.
+Not done yet. The owner creates both accounts and types every secret. Do not add a payment method and do not accept an upgrade. All facts about the hosts were read in their documentation on 26 Dec 2026.
 
-1. Supabase: copy the **session pooler** string, port 5432. Confirm that `recovery` is not among the exposed API schemas.
-2. Render: create a Blueprint from `render.yaml`. Health check path `/healthz`, plan Free, one instance.
-3. Enter the values marked `sync: false`. `PUBLIC_URL` is the `https://...onrender.com` address Render shows for the service. Generation commands are in `.env.example`.
-4. Migrations run before traffic is accepted. Check the result, read-only:
+### Free limits
+
+| Limit | What happens at the limit | Source |
+|---|---|---|
+| 750 running hours per month for all free services of the Render workspace. One service that never sleeps needs 744 in a month of 31 days, so run no second one | Render stops all free web services until the next month | [Render Free](https://render.com/docs/free) |
+| The service sleeps after 15 minutes without a request | Waking takes about one minute, so the first visitor waits | [Render Free](https://render.com/docs/free) |
+| 5 GB outgoing traffic per month. Pages, database calls and courier calls all count | Without a payment method, the free services stop until the next month | [Bandwidth](https://render.com/docs/outbound-bandwidth) |
+| 500 build minutes per month | Without a payment method, no new builds until the next month. The running version stays | [Build pipeline](https://render.com/docs/build-pipeline) |
+| Unusually high traffic that the service itself starts. Render names no number | Render may suspend the service, and only a paid plan restores it. It may also restart a free service at any time | [Render Free](https://render.com/docs/free) |
+| Supabase: 500 MB per database, 5 GB outgoing traffic, two free projects | Not read. Look at the usage page of Supabase before judging starts | [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase) |
+| Supabase: 7 days with little database use | It pauses the project. A warning comes by email about a week before. The owner resumes it with **Resume project**, for up to one year | [Project pausing](https://supabase.com/docs/guides/platform/free-project-pausing) |
+| 15 connections through the session pooler. One copy of the app keeps at most 5, and two copies run for a short time during a deploy | New connections fail | [Compute](https://supabase.com/docs/guides/platform/compute-and-disk) |
+
+### First deployment
+
+**1. Push the branch.** Render builds from GitHub, not from this computer. Pushing waits for the owner's GitHub login.
+
+- Check: the branch on GitHub shows `render.yaml`, `Dockerfile` and `results/latest.json`, and its newest commit is the one you tested.
+
+**2. Create the database.** In the [Supabase dashboard](https://supabase.com/dashboard), create an organization on the Free plan and a project in it.
+
+- Region: the same place as the Render service, which `render.yaml` puts in [Singapore](https://render.com/docs/regions). Choose the specific region [Southeast Asia (Singapore), `ap-southeast-1`](https://supabase.com/docs/guides/platform/regions). Neither host can change the region later.
+- Database password: a long one with letters and digits only. Other characters may need [percent-encoding](https://supabase.com/docs/guides/database/connecting-to-postgres) in the address. Save it at once, because Supabase does not show it again.
+- Check: the project is ready and its page opens without an error.
+
+**3. Close the Supabase web API.** The app does not use it. Open the [Data API settings](https://supabase.com/dashboard/project/_/integrations/data_api/settings) and turn **Enable Data API** [off](https://supabase.com/docs/guides/api/securing-your-api).
+
+- If you leave it on, `recovery` must never be in the list **Exposed schemas**. By default only `public` [is in it](https://supabase.com/docs/guides/api/using-custom-schemas).
+
+**4. Copy the database address.** Click **Connect** at the top of the project, choose **Session pooler** and copy the address. Put the password from step 2 in the place of the placeholder. It looks like this:
+
+```text
+postgresql://postgres.<project>:<password>@<something>.pooler.supabase.com:5432/postgres
+```
+
+- Use this one, because it works [over IPv4](https://supabase.com/docs/guides/database/connecting-to-postgres). The direct address of a free project needs IPv6.
+- The port must be 5432. The app refuses 6543.
+- Add nothing for SSL. The app sets `sslmode=require` itself and refuses a weaker mode.
+
+**5. Make the secrets on this computer.** Run this in PowerShell once for each of `PHONE_HASH_SECRET`, `TENANT_HASH_SECRET`, `DEMO_SESSION_SECRET` and, if you want it, `WEBHOOK_SECRET`:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Run this once for `APP_ENCRYPTION_KEY`. It needs exactly this format:
+
+```powershell
+python -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+```
+
+Run this once for each person at the desk, for `STAFF_ACCESS`:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(24))"
+```
+
+- Save all values in a password manager. Do not put them in a chat, a commit or a screenshot. Do not reuse the values of the local `.env`.
+- `APP_ENCRYPTION_KEY`, `PHONE_HASH_SECRET`, `TENANT_HASH_SECRET` and `DEMO_SESSION_SECRET` must all differ, or the app does not start.
+- Keep them for the life of the database. See "Secrets" below.
+
+**6. Connect Render.** Sign in to the [Render dashboard](https://dashboard.render.com). Click **New > Blueprint**, then **Connect** beside the repository. Give the Blueprint a name and choose the branch from step 1. ([Render's steps](https://render.com/docs/infrastructure-as-code))
+
+- If the repository is not in the list, Render has no access to it yet. Give it access to this one repository only.
+- Check: Render lists one web service, `delivery-recovery`, on the Free plan, and no database. If it shows an error in the file, a price or a second service, stop.
+
+**7. Type the values.** Render asks for them [only now](https://render.com/docs/blueprint-spec). Later you change them on the service.
+
+| Setting | Value | Without it |
+|---|---|---|
+| `PUBLIC_URL` | `https://delivery-recovery.onrender.com`. Step 9 corrects it | The app does not start |
+| `DATABASE_URL` | The address from step 4 | The app starts, but `/readyz` stays 503 and nothing works |
+| `APP_ENCRYPTION_KEY`, `PHONE_HASH_SECRET`, `TENANT_HASH_SECRET`, `DEMO_SESSION_SECRET` | From step 5 | The app does not start |
+| `DEMO_TMS_API_KEY` | Optional. A sandbox key only for the demo. Not the one in `TMS_API_KEY`, not a judge key | No public demo (503) |
+| `TMS_API_KEY` | Optional. Our own sandbox key | No parcels of our own are read, and no staff member can sign in. Demo and judge hooks still work |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Optional. Keys of accounts without billing | The rules answer alone |
+| `STAFF_ACCESS` | Optional. `name:code,name:code`, names in lower case, codes from step 5. It also needs `TMS_API_KEY` | Nobody can sign in as staff |
+| `WEBHOOK_SECRET` | Optional. From step 5 | No webhook. The app still asks the courier regularly |
+| `CLIENT_IP_HEADER` | Leave empty now. See step 11 | No limit of new demos for each address |
+| `COST_ASSUMPTIONS` | Optional. See "What a rescue costs" | The cost stays "Unknown" |
+
+Two more settings are not in `render.yaml`. Add them under **Environment** if you want them: `OPS_CONTACT`, a contact for the polite goodbye, and `OPENERS_ENABLED`. While that one is off, which is the default, we never write first to our own customers.
+
+Render's documentation does not say whether a field may stay empty. The app treats empty as missing. If the form insists on a value, do not invent one: remove that optional line from `render.yaml`, push, and add the setting later on the service.
+
+**8. Start it.** Click **Deploy Blueprint** and open the log of the service. The database tables are made at the start, before the app answers.
+
+- Good: the log shows `schema_ready`, then `started`, and Render shows the deploy as live.
+
+| What you see | Cause and next step |
+|---|---|
+| The build fails | Read the last lines of the build log. Nothing went live |
+| `Configuration refused:` and names of settings | The line names the setting and the rule. Correct it as in step 9 |
+| `database_unreachable_at_start` | Wrong password or address, or the project is paused. The app stays alive and tries again. After you correct `DATABASE_URL`, deploy again |
+| The app ends with a migration error | Do not change tables by hand. Keep the log and correct the code |
+| No healthy answer in 15 minutes | Render [cancels the deploy](https://render.com/docs/health-checks). Read the log |
+
+**9. Correct `PUBLIC_URL`.** Copy the `https://...onrender.com` address that Render shows. If it is not the one from step 7, open the service, click **Environment**, then **Edit**, change `PUBLIC_URL`, and choose [**Save and deploy**](https://render.com/docs/configure-environment-variables). This uses the finished build again. If there is no finished build yet, choose **Save, rebuild, and deploy**. **Save only** changes nothing until the next deploy.
+
+**10. Turn automatic updates of the Blueprint off.** Open the settings page of the Blueprint and set [**Auto Sync** to **No**](https://render.com/docs/infrastructure-as-code). Otherwise a push that changes `render.yaml` deploys by itself. Every sync also sets the values written in `render.yaml` again, so it would switch the judge hooks off.
+
+**11. Check the service.** Open the address in a browser and wait until our page appears. Render shows its own loading page while a service wakes. Then run the read-only check:
 
 ```powershell
 python -m tools.tasks smoke --url https://YOUR-SERVICE.onrender.com
 ```
 
-Record the URL, revision, `/readyz` result and observed proxy timeout in `docs/HANDOFF.md`.
+- Good: every line says `PASS` and the end says `Smoke: ok`. If `/readyz` fails, use the table under "Is it healthy?".
+- With `DEMO_TMS_API_KEY` set, also check the demo. This writes made-up parcels to the sandbox:
 
-An uptime monitor may call `/healthz` every 10 minutes during judging. First check the current host terms and remaining free hours, and set an end date.
+```powershell
+python -m tools.tasks smoke-desk --allow-sandbox-writes --url https://YOUR-SERVICE.onrender.com
+```
+
+- Optional: set `CLIENT_IP_HEADER` to `CF-Connecting-IP`. A [Render article](https://render.com/articles/host-pocketbase-on-render) says that Cloudflare writes it and answers 403 to a public request that brings its own. Do not use `X-Forwarded-For`: the app expects one single address. Then do the test under "Before you rely on `CLIENT_IP_HEADER`". A 403 for a made-up value is good. Also open four demos without a made-up value: the fourth must be refused.
+- Render [compresses answers](https://render.com/docs/docker). To see it, open the network view of the browser and look for `content-encoding` at a `.js` file.
+- Render allows an answer to take [up to 100 minutes](https://render.com/docs/render-vs-vercel-comparison). Our own limit for a booking is 15 seconds.
+
+**12. Turn the judge hooks on, last.** `smoke-eval` calls the hooks, so on the deployed address it can pass only while they are on. First run it without `--url`. Continue only if it ends with `Judge check: ok`:
+
+```powershell
+python -m tools.tasks smoke-eval --allow-sandbox-writes
+```
+
+Then set `EVAL_HOOKS_ENABLED` to `true` under **Environment** and choose **Save and deploy**. When the deploy is live, run at once:
+
+```powershell
+python -m tools.tasks smoke-eval --allow-sandbox-writes --url https://YOUR-SERVICE.onrender.com
+```
+
+- Good: `Judge check: ok`. Leave the hooks on, and give the address to the judges only now.
+- `start answered 404`: the hooks are still off, or the new deploy is not live yet.
+- Any other failure: set `EVAL_HOOKS_ENABLED` back to `false`, choose **Save and deploy**, and find the cause.
+- From now on the read-only check needs one more word:
+
+```powershell
+python -m tools.tasks smoke --hooks-enabled --url https://YOUR-SERVICE.onrender.com
+```
+
+**13. Write it down.** Put the address, the revision from `/api/meta`, the `/readyz` result, the time of the first start and the results of the checks in `docs/HANDOFF.md`. No secrets.
+
+### During judging
+
+An uptime monitor may call `/healthz` every 10 minutes, so that the service does not sleep. We found no Render rule for or against this, so read the current terms first. Look at the remaining hours on the [billing page](https://dashboard.render.com/billing), and set an end date.
+
+`/healthz` does not touch the database. While the app is awake, its worker does. We have not confirmed that this is enough to stop Supabase from pausing the project, so open the project once a week and read its emails.
+
+### Deploy a new version
+
+1. Run `python -m tools.tasks check` and `python -m tools.tasks test`. Push to the branch that Render uses.
+2. On the **Deploys** page of the service, click [**Manual Deploy > Deploy latest commit**](https://render.com/docs/deploys). With **Auto Sync** off, a push alone deploys nothing.
+3. Check that `/api/meta` shows the new revision. Then run the checks of steps 11 and 12.
+
+If the new version does not start, Render keeps the old one running. Changes in `render.yaml` need **Manual sync** on the page of the Blueprint. That sets `EVAL_HOOKS_ENABLED` to `false` again, so do step 12 once more. New `sync: false` settings are ignored there: add them under **Environment**.
+
+### Go back to the old version
+
+1. On the **Deploys** page, click [**Rollback**](https://render.com/docs/rollbacks) beside the last good deploy, then **Rollback to this deploy**.
+2. Check `/api/meta` and `/readyz`, then run the smoke check.
+
+- The free workspace keeps the last 5 builds, and a build of a free service [for 7 days](https://render.com/docs/rollbacks). For an older version use **Manual Deploy > Deploy a specific commit**.
+- The old deploy brings its old settings back too, also `EVAL_HOOKS_ENABLED` and `AI_ENABLED`. The next normal deploy uses the saved settings again.
+- The database does not go back. If the newer version changed the tables, the older one does not start, and the newer one stays live. Then correct the code and deploy a new version.
+
+### Switch the AI off
+
+1. Open **Environment** and add `AI_ENABLED` with the value `false`. It is not in `render.yaml`, so you add it by hand.
+2. Choose **Save and deploy**. The rules then answer alone. STOP, bookings and the desk go on.
+3. To switch it on again, set the value to `true` and choose **Save and deploy**.
 
 ## Database
 
