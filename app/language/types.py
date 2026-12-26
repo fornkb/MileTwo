@@ -79,7 +79,8 @@ class Understood:
     never_came: bool = False  # says that no courier came. Noted for the client
     only_past: bool = False  # a story about what happened, without a wish or a question
     day_unclear: bool = False  # names a day, but we cannot tell which one is wanted
-    time_left_out: bool = False  # a day or slot stands among words that we cannot place
+    refused_days: tuple[DayWords, ...] = ()  # "not tomorrow"
+    time_left_out: bool = False  # a day or slot that we cannot place, or two slots
     odd_note: bool = False  # an instruction for the courier that no fixed note covers
     foreign: bool = False  # written in a script that we cannot read
     # "Friday" in "Friday 22 Dec". Whether both can be true depends on the date.
@@ -109,6 +110,7 @@ class Understood:
             or self.want
             or self.abuse
             or self.unknown
+            or self.reserved
             or self.off_topic
             or self.odd_note
             or self.condition

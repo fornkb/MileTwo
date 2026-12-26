@@ -210,6 +210,9 @@ class TurnQueue:
         `meanwhile` runs if somebody is ahead, and ends before the turn begins. It may wait for
         the database, so the place is taken and counted first. Otherwise the answer before it
         could finish meanwhile, and a yes would seem to mean an offer that nobody had seen.
+
+        A repeat with a known client id counts as well, although it adds no turn. Whoever sends
+        a message again has perhaps not seen its answer, so a yes behind it is asked once more.
         """
         until = asyncio.get_running_loop().time() + seconds
         line = self._lines.setdefault(conversation_id, [])

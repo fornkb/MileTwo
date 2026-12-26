@@ -81,6 +81,34 @@ async def test_a_repeated_delivery_whose_answer_was_lost_is_answered(world: Worl
     assert len(await say(world, chat, words, "event-1")) == 1
 
 
+@pytest.mark.parametrize("answered", [True, False], ids=["answered", "answer_lost"])
+async def test_a_yes_behind_a_repeated_delivery_is_asked_again(
+    world: World, answered: bool
+) -> None:
+    """Somebody who sends a message again has perhaps not seen the offer that answered it."""
+    chat, words = await world.open_chat(await world.tenant()), "kal shaam"
+    if answered:
+        await say(world, chat, words, "event-1")
+    else:
+        await world.services.agent._store.accept(
+            chat.conversation_id,
+            chat.tenant.source,
+            words,
+            understand(words),
+            client_event_id="event-1",
+            ahead=0,
+            received=world.clock.now(),
+            deadline=world.clock.monotonic() + 15,
+        )
+    offer, again = await asyncio.gather(
+        say(world, chat, words, "event-1"), say(world, chat, "haan", "event-2")
+    )
+    assert len(offer) == len(again) == 1
+    assert await world.count(Outbox) == 0, "this yes may be older than the offer"
+    await say(world, chat, "haan", "event-3")
+    assert await world.count(Outbox) == 1
+
+
 async def test_a_person_in_the_chat_is_never_interrupted_but_stop_works(world: World) -> None:
     chat = await world.open_chat(await world.tenant())
     await say(world, chat, "kal shaam")

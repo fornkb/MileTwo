@@ -149,13 +149,20 @@ _TAMIL_ENDINGS = (
 )
 
 
+_LONG_ENOUGH = 6
+
+
 def _without_ending(word: str) -> str:
-    """Only for words that are in no list, and only when a Tamil day or slot is left."""
+    """Only for words that are in no list, and only when a Tamil day or slot is left.
+
+    Short ones in Latin letters are left alone. "Sania" is a name and not a Saturday.
+    """
     if word in LANGUAGES_OF_WORD:
         return word
     for added, plain in _TAMIL_ENDINGS:
         shorter = word.removesuffix(added) + plain
-        if word.endswith(added) and shorter in _TAMIL_TIMES:
+        safe = len(shorter) >= _LONG_ENOUGH or not shorter.isascii()
+        if word.endswith(added) and shorter in _TAMIL_TIMES and safe:
             return shorter
     return word
 

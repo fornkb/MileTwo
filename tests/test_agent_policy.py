@@ -132,10 +132,12 @@ def test_a_day_that_is_not_clear_never_brings_the_old_one_back() -> None:
     """ "Tomorrow or the day after, in the morning" says nothing for the day that was shown."""
     heard = Understood(slot=Slot.MORNING, day_unclear=True, unknown=True)
     said = step(chat(offer=offer(24)), heard)
-    assert isinstance(said, NewOffer)
-    assert isinstance(said.payload, Reattempt)
-    assert (said.payload.date, said.payload.slot) != (date(2026, 12, 24), Slot.MORNING)
-    assert said.template == "propose_slot"
+    assert isinstance(said, Reply), "two days were named, so we ask and do not pick one"
+    assert (said.template, said.unclear) == ("ask_when", True)
+    assert said.draft == Draft(slot=Slot.MORNING)
+    again = step(chat(draft=said.draft, unclear_turns=1, last_question="ask_when"), heard)
+    assert isinstance(again, Reply)
+    assert (again.state, again.reason) == (State.NEEDS_HUMAN, "unclear")
 
 
 def test_a_complaint_is_answered_with_the_question_for_a_time_and_then_with_a_person() -> None:
