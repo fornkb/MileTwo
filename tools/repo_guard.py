@@ -137,7 +137,7 @@ def check_image(image: str) -> list[str]:
         return [f"{image}: could not inspect the image"]
     files = [line.removeprefix("/srv/") for line in listing.stdout.splitlines()]
     problems = [f"image {name}: private file" for name in files if _FORBIDDEN_FILE.search(name)]
-    allowed = ("app/", "web/dist/", "entrypoint.sh")
+    allowed = ("app/", "web/dist/", "entrypoint.sh", "results/latest.json")
     problems += [f"image {name}: unexpected file" for name in files if not name.startswith(allowed)]
     problems += [
         f"image metadata: {rule}"

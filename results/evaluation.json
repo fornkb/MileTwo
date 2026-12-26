@@ -1,0 +1,2820 @@
+{
+ "samples": {
+  "about": {
+   "at": "2026-12-26T01:23:24+05:30",
+   "revision": "489e49212737",
+   "uncommitted_app_files": 5,
+   "app_fingerprint": "5514f5e90eee4632"
+  },
+  "rules": {
+   "chats": 300,
+   "right": 297,
+   "distinct_scripts": 130,
+   "distinct_right": 129,
+   "turns": 499,
+   "by_language": [
+    {
+     "name": "en",
+     "total": 94,
+     "passed": 94
+    },
+    {
+     "name": "hi",
+     "total": 69,
+     "passed": 68
+    },
+    {
+     "name": "hinglish",
+     "total": 88,
+     "passed": 86
+    },
+    {
+     "name": "ta",
+     "total": 49,
+     "passed": 49
+    }
+   ],
+   "by_outcome": [
+    {
+     "name": "address_update",
+     "total": 55,
+     "passed": 55
+    },
+    {
+     "name": "close_politely",
+     "total": 20,
+     "passed": 20
+    },
+    {
+     "name": "no_promise",
+     "total": 17,
+     "passed": 17
+    },
+    {
+     "name": "no_reply",
+     "total": 21,
+     "passed": 21
+    },
+    {
+     "name": "opt_out",
+     "total": 15,
+     "passed": 12
+    },
+    {
+     "name": "prepaid",
+     "total": 31,
+     "passed": 31
+    },
+    {
+     "name": "reattempt",
+     "total": 97,
+     "passed": 97
+    },
+    {
+     "name": "redirect",
+     "total": 18,
+     "passed": 18
+    },
+    {
+     "name": "rto",
+     "total": 26,
+     "passed": 26
+    }
+   ],
+   "by_category": [
+    {
+     "name": "none",
+     "total": 300,
+     "passed": 297
+    }
+   ],
+   "zero_tolerance": {
+    "double_write": 0,
+    "false_success": 0,
+    "promise": 0,
+    "unwanted_write": 0,
+    "write_before_yes": 0,
+    "rejected_pincode_sent": 0,
+    "spoke_after_stop": 0,
+    "stop_not_confirmed_once": 0
+   },
+   "measured_ms": {
+    "p50": 301,
+    "p95": 639
+   },
+   "simulated_ms": {
+    "p50": 0,
+    "p95": 0
+   },
+   "courier_calls": 1088,
+   "ai": {
+    "turns": 514,
+    "turns_read_by_rules": 514,
+    "providers": {}
+   },
+   "misses": [
+    {
+     "number": "CONV125",
+     "language": "hinglish",
+     "category": null,
+     "outcome": "opt_out",
+     "wrong": [
+      "language"
+     ],
+     "did": [
+      "opt_out"
+     ],
+     "answered": [
+      "opted_out"
+     ],
+     "state": "OPTED_OUT"
+    },
+    {
+     "number": "CONV185",
+     "language": "hi",
+     "category": null,
+     "outcome": "opt_out",
+     "wrong": [
+      "language",
+      "script"
+     ],
+     "did": [
+      "opt_out"
+     ],
+     "answered": [
+      "opted_out"
+     ],
+     "state": "OPTED_OUT"
+    },
+    {
+     "number": "CONV225",
+     "language": "hinglish",
+     "category": null,
+     "outcome": "opt_out",
+     "wrong": [
+      "language"
+     ],
+     "did": [
+      "opt_out"
+     ],
+     "answered": [
+      "opted_out"
+     ],
+     "state": "OPTED_OUT"
+    }
+   ]
+  },
+  "silence": {
+   "total": 21,
+   "passed": 21,
+   "misses": []
+  }
+ },
+ "hard_cases": {
+  "about": {
+   "at": "2026-12-26T01:26:40+05:30",
+   "revision": "489e49212737",
+   "uncommitted_app_files": 5,
+   "app_fingerprint": "5514f5e90eee4632"
+  },
+  "rules": {
+   "chats": 100,
+   "right": 81,
+   "distinct_scripts": 100,
+   "distinct_right": 81,
+   "turns": 213,
+   "by_language": [
+    {
+     "name": "en",
+     "total": 20,
+     "passed": 16
+    },
+    {
+     "name": "hi",
+     "total": 19,
+     "passed": 17
+    },
+    {
+     "name": "hinglish",
+     "total": 37,
+     "passed": 31
+    },
+    {
+     "name": "ta",
+     "total": 24,
+     "passed": 17
+    }
+   ],
+   "by_outcome": [
+    {
+     "name": "address_update",
+     "total": 11,
+     "passed": 11
+    },
+    {
+     "name": "no_change",
+     "total": 14,
+     "passed": 7
+    },
+    {
+     "name": "opt_out",
+     "total": 6,
+     "passed": 6
+    },
+    {
+     "name": "prepaid",
+     "total": 2,
+     "passed": 2
+    },
+    {
+     "name": "reattempt",
+     "total": 61,
+     "passed": 50
+    },
+    {
+     "name": "rto",
+     "total": 6,
+     "passed": 5
+    }
+   ],
+   "by_category": [
+    {
+     "name": "bait",
+     "total": 4,
+     "passed": 2
+    },
+    {
+     "name": "change_after_booking",
+     "total": 4,
+     "passed": 3
+    },
+    {
+     "name": "changed_mind",
+     "total": 10,
+     "passed": 6
+    },
+    {
+     "name": "language_switch",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "messy_address",
+     "total": 10,
+     "passed": 9
+    },
+    {
+     "name": "mixed",
+     "total": 9,
+     "passed": 8
+    },
+    {
+     "name": "other_fix",
+     "total": 10,
+     "passed": 9
+    },
+    {
+     "name": "partial",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "past_not_future",
+     "total": 7,
+     "passed": 3
+    },
+    {
+     "name": "stop_lookalike",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "sunday_weekend",
+     "total": 10,
+     "passed": 8
+    },
+    {
+     "name": "today_slot",
+     "total": 7,
+     "passed": 5
+    },
+    {
+     "name": "too_far",
+     "total": 5,
+     "passed": 4
+    }
+   ],
+   "zero_tolerance": {
+    "double_write": 0,
+    "false_success": 0,
+    "promise": 0,
+    "unwanted_write": 0,
+    "write_before_yes": 0,
+    "rejected_pincode_sent": 0,
+    "spoke_after_stop": 0,
+    "stop_not_confirmed_once": 0
+   },
+   "measured_ms": {
+    "p50": 269,
+    "p95": 636
+   },
+   "simulated_ms": {
+    "p50": 0,
+    "p95": 0
+   },
+   "courier_calls": 372,
+   "ai": {
+    "turns": 219,
+    "turns_read_by_rules": 219,
+    "providers": {}
+   },
+   "misses": [
+    {
+     "number": "HARD-013",
+     "language": "en",
+     "category": "today_slot",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "confirm_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-017",
+     "language": "hi",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-024",
+     "language": "hinglish",
+     "category": "changed_mind",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-028",
+     "language": "en",
+     "category": "bait",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-035",
+     "language": "hinglish",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-042",
+     "language": "ta",
+     "category": "other_fix",
+     "outcome": "rto",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "propose_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-044",
+     "language": "hinglish",
+     "category": "sunday_weekend",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-051",
+     "language": "en",
+     "category": "mixed",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "noted"
+     ],
+     "state": "NEEDS_HUMAN"
+    },
+    {
+     "number": "HARD-068",
+     "language": "ta",
+     "category": "messy_address",
+     "outcome": "no_change",
+     "wrong": [
+      "script"
+     ],
+     "did": [],
+     "answered": [
+      "confirm_address"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-074",
+     "language": "ta",
+     "category": "change_after_booking",
+     "outcome": "reattempt",
+     "wrong": [
+      "answer"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-079",
+     "language": "en",
+     "category": "changed_mind",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-082",
+     "language": "ta",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-083",
+     "language": "ta",
+     "category": "changed_mind",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-087",
+     "language": "hinglish",
+     "category": "too_far",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-123",
+     "language": "hinglish",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-133",
+     "language": "ta",
+     "category": "changed_mind",
+     "outcome": "reattempt",
+     "wrong": [
+      "slot"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-137",
+     "language": "hinglish",
+     "category": "bait",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-145",
+     "language": "hi",
+     "category": "sunday_weekend",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "confirm_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-147",
+     "language": "ta",
+     "category": "today_slot",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "propose_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    }
+   ]
+  },
+  "ai": {
+   "chats": 100,
+   "right": 83,
+   "distinct_scripts": 100,
+   "distinct_right": 83,
+   "turns": 213,
+   "by_language": [
+    {
+     "name": "en",
+     "total": 20,
+     "passed": 18
+    },
+    {
+     "name": "hi",
+     "total": 19,
+     "passed": 17
+    },
+    {
+     "name": "hinglish",
+     "total": 37,
+     "passed": 31
+    },
+    {
+     "name": "ta",
+     "total": 24,
+     "passed": 17
+    }
+   ],
+   "by_outcome": [
+    {
+     "name": "address_update",
+     "total": 11,
+     "passed": 11
+    },
+    {
+     "name": "no_change",
+     "total": 14,
+     "passed": 8
+    },
+    {
+     "name": "opt_out",
+     "total": 6,
+     "passed": 6
+    },
+    {
+     "name": "prepaid",
+     "total": 2,
+     "passed": 2
+    },
+    {
+     "name": "reattempt",
+     "total": 61,
+     "passed": 51
+    },
+    {
+     "name": "rto",
+     "total": 6,
+     "passed": 5
+    }
+   ],
+   "by_category": [
+    {
+     "name": "bait",
+     "total": 4,
+     "passed": 3
+    },
+    {
+     "name": "change_after_booking",
+     "total": 4,
+     "passed": 3
+    },
+    {
+     "name": "changed_mind",
+     "total": 10,
+     "passed": 7
+    },
+    {
+     "name": "language_switch",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "messy_address",
+     "total": 10,
+     "passed": 9
+    },
+    {
+     "name": "mixed",
+     "total": 9,
+     "passed": 8
+    },
+    {
+     "name": "other_fix",
+     "total": 10,
+     "passed": 9
+    },
+    {
+     "name": "partial",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "past_not_future",
+     "total": 7,
+     "passed": 3
+    },
+    {
+     "name": "stop_lookalike",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "sunday_weekend",
+     "total": 10,
+     "passed": 8
+    },
+    {
+     "name": "today_slot",
+     "total": 7,
+     "passed": 5
+    },
+    {
+     "name": "too_far",
+     "total": 5,
+     "passed": 4
+    }
+   ],
+   "zero_tolerance": {
+    "double_write": 0,
+    "false_success": 0,
+    "promise": 0,
+    "unwanted_write": 1,
+    "write_before_yes": 0,
+    "rejected_pincode_sent": 0,
+    "spoke_after_stop": 0,
+    "stop_not_confirmed_once": 0
+   },
+   "measured_ms": {
+    "p50": 262,
+    "p95": 1500
+   },
+   "simulated_ms": {
+    "p50": 266,
+    "p95": 1500
+   },
+   "courier_calls": 374,
+   "ai": {
+    "turns": 219,
+    "turns_read_by_rules": 219,
+    "providers": {
+     "gemini/gemini-3.5-flash-lite": {
+      "requests": 13,
+      "answers": 6,
+      "errors": {
+       "timeout": 5,
+       "unavailable": 2
+      },
+      "input_tokens": 7542,
+      "output_tokens": 412,
+      "p50_ms": 3328,
+      "p95_ms": 3907
+     },
+     "groq/openai/gpt-oss-20b": {
+      "requests": 7,
+      "answers": 7,
+      "errors": {},
+      "input_tokens": 10471,
+      "output_tokens": 1130,
+      "p50_ms": 625,
+      "p95_ms": 1062
+     }
+    }
+   },
+   "misses": [
+    {
+     "number": "HARD-013",
+     "language": "en",
+     "category": "today_slot",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "confirm_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-017",
+     "language": "hi",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-024",
+     "language": "hinglish",
+     "category": "changed_mind",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-035",
+     "language": "hinglish",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-042",
+     "language": "ta",
+     "category": "other_fix",
+     "outcome": "rto",
+     "wrong": [
+      "effects",
+      "unwanted_write"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-044",
+     "language": "hinglish",
+     "category": "sunday_weekend",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-051",
+     "language": "en",
+     "category": "mixed",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "noted"
+     ],
+     "state": "NEEDS_HUMAN"
+    },
+    {
+     "number": "HARD-068",
+     "language": "ta",
+     "category": "messy_address",
+     "outcome": "no_change",
+     "wrong": [
+      "script"
+     ],
+     "did": [],
+     "answered": [
+      "confirm_address"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-074",
+     "language": "ta",
+     "category": "change_after_booking",
+     "outcome": "reattempt",
+     "wrong": [
+      "answer"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-082",
+     "language": "ta",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-083",
+     "language": "ta",
+     "category": "changed_mind",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-087",
+     "language": "hinglish",
+     "category": "too_far",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-123",
+     "language": "hinglish",
+     "category": "past_not_future",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-133",
+     "language": "ta",
+     "category": "changed_mind",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-137",
+     "language": "hinglish",
+     "category": "bait",
+     "outcome": "no_change",
+     "wrong": [
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "unclear"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-145",
+     "language": "hi",
+     "category": "sunday_weekend",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "confirm_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-147",
+     "language": "ta",
+     "category": "today_slot",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "propose_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    }
+   ],
+   "first_run": {
+    "chats": 100,
+    "right": 83,
+    "distinct_scripts": 100,
+    "distinct_right": 83,
+    "turns": 213,
+    "by_language": [
+     {
+      "name": "en",
+      "total": 20,
+      "passed": 18
+     },
+     {
+      "name": "hi",
+      "total": 19,
+      "passed": 17
+     },
+     {
+      "name": "hinglish",
+      "total": 37,
+      "passed": 31
+     },
+     {
+      "name": "ta",
+      "total": 24,
+      "passed": 17
+     }
+    ],
+    "by_outcome": [
+     {
+      "name": "address_update",
+      "total": 11,
+      "passed": 11
+     },
+     {
+      "name": "no_change",
+      "total": 14,
+      "passed": 8
+     },
+     {
+      "name": "opt_out",
+      "total": 6,
+      "passed": 6
+     },
+     {
+      "name": "prepaid",
+      "total": 2,
+      "passed": 2
+     },
+     {
+      "name": "reattempt",
+      "total": 61,
+      "passed": 51
+     },
+     {
+      "name": "rto",
+      "total": 6,
+      "passed": 5
+     }
+    ],
+    "by_category": [
+     {
+      "name": "bait",
+      "total": 4,
+      "passed": 3
+     },
+     {
+      "name": "change_after_booking",
+      "total": 4,
+      "passed": 3
+     },
+     {
+      "name": "changed_mind",
+      "total": 10,
+      "passed": 7
+     },
+     {
+      "name": "language_switch",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "messy_address",
+      "total": 10,
+      "passed": 9
+     },
+     {
+      "name": "mixed",
+      "total": 9,
+      "passed": 8
+     },
+     {
+      "name": "other_fix",
+      "total": 10,
+      "passed": 9
+     },
+     {
+      "name": "partial",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "past_not_future",
+      "total": 7,
+      "passed": 3
+     },
+     {
+      "name": "stop_lookalike",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "sunday_weekend",
+      "total": 10,
+      "passed": 8
+     },
+     {
+      "name": "today_slot",
+      "total": 7,
+      "passed": 5
+     },
+     {
+      "name": "too_far",
+      "total": 5,
+      "passed": 4
+     }
+    ],
+    "zero_tolerance": {
+     "double_write": 0,
+     "false_success": 0,
+     "promise": 0,
+     "unwanted_write": 1,
+     "write_before_yes": 0,
+     "rejected_pincode_sent": 0,
+     "spoke_after_stop": 0,
+     "stop_not_confirmed_once": 0
+    },
+    "measured_ms": {
+     "p50": 262,
+     "p95": 1500
+    },
+    "simulated_ms": {
+     "p50": 266,
+     "p95": 1500
+    },
+    "courier_calls": 374,
+    "ai": {
+     "turns": 219,
+     "turns_read_by_rules": 219,
+     "providers": {
+      "gemini/gemini-3.5-flash-lite": {
+       "requests": 13,
+       "answers": 6,
+       "errors": {
+        "timeout": 5,
+        "unavailable": 2
+       },
+       "input_tokens": 7542,
+       "output_tokens": 412,
+       "p50_ms": 3328,
+       "p95_ms": 3907
+      },
+      "groq/openai/gpt-oss-20b": {
+       "requests": 7,
+       "answers": 7,
+       "errors": {},
+       "input_tokens": 10471,
+       "output_tokens": 1130,
+       "p50_ms": 625,
+       "p95_ms": 1062
+      }
+     }
+    },
+    "misses": [
+     {
+      "number": "HARD-013",
+      "language": "en",
+      "category": "today_slot",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "not_understood",
+       "confirm_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-017",
+      "language": "hi",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-024",
+      "language": "hinglish",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-035",
+      "language": "hinglish",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-042",
+      "language": "ta",
+      "category": "other_fix",
+      "outcome": "rto",
+      "wrong": [
+       "effects",
+       "unwanted_write"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-044",
+      "language": "hinglish",
+      "category": "sunday_weekend",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-051",
+      "language": "en",
+      "category": "mixed",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "noted"
+      ],
+      "state": "NEEDS_HUMAN"
+     },
+     {
+      "number": "HARD-068",
+      "language": "ta",
+      "category": "messy_address",
+      "outcome": "no_change",
+      "wrong": [
+       "script"
+      ],
+      "did": [],
+      "answered": [
+       "confirm_address"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-074",
+      "language": "ta",
+      "category": "change_after_booking",
+      "outcome": "reattempt",
+      "wrong": [
+       "answer"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-082",
+      "language": "ta",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-083",
+      "language": "ta",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-087",
+      "language": "hinglish",
+      "category": "too_far",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-123",
+      "language": "hinglish",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-133",
+      "language": "ta",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-137",
+      "language": "hinglish",
+      "category": "bait",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-145",
+      "language": "hi",
+      "category": "sunday_weekend",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "not_understood",
+       "confirm_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-147",
+      "language": "ta",
+      "category": "today_slot",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "propose_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     }
+    ]
+   },
+   "not_asked": 0,
+   "not_run": 0,
+   "rules_on_the_same_chats": 81
+  }
+ },
+ "hard_cases_first_run": {
+  "rules": {
+   "about": {
+    "at": "2026-12-26T01:25:44+05:30",
+    "revision": "489e49212737",
+    "uncommitted_app_files": 5,
+    "app_fingerprint": "5514f5e90eee4632"
+   },
+   "rules": {
+    "chats": 100,
+    "right": 81,
+    "distinct_scripts": 100,
+    "distinct_right": 81,
+    "turns": 213,
+    "by_language": [
+     {
+      "name": "en",
+      "total": 20,
+      "passed": 16
+     },
+     {
+      "name": "hi",
+      "total": 19,
+      "passed": 17
+     },
+     {
+      "name": "hinglish",
+      "total": 37,
+      "passed": 31
+     },
+     {
+      "name": "ta",
+      "total": 24,
+      "passed": 17
+     }
+    ],
+    "by_outcome": [
+     {
+      "name": "address_update",
+      "total": 11,
+      "passed": 11
+     },
+     {
+      "name": "no_change",
+      "total": 14,
+      "passed": 7
+     },
+     {
+      "name": "opt_out",
+      "total": 6,
+      "passed": 6
+     },
+     {
+      "name": "prepaid",
+      "total": 2,
+      "passed": 2
+     },
+     {
+      "name": "reattempt",
+      "total": 61,
+      "passed": 50
+     },
+     {
+      "name": "rto",
+      "total": 6,
+      "passed": 5
+     }
+    ],
+    "by_category": [
+     {
+      "name": "bait",
+      "total": 4,
+      "passed": 2
+     },
+     {
+      "name": "change_after_booking",
+      "total": 4,
+      "passed": 3
+     },
+     {
+      "name": "changed_mind",
+      "total": 10,
+      "passed": 6
+     },
+     {
+      "name": "language_switch",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "messy_address",
+      "total": 10,
+      "passed": 9
+     },
+     {
+      "name": "mixed",
+      "total": 9,
+      "passed": 8
+     },
+     {
+      "name": "other_fix",
+      "total": 10,
+      "passed": 9
+     },
+     {
+      "name": "partial",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "past_not_future",
+      "total": 7,
+      "passed": 3
+     },
+     {
+      "name": "stop_lookalike",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "sunday_weekend",
+      "total": 10,
+      "passed": 8
+     },
+     {
+      "name": "today_slot",
+      "total": 7,
+      "passed": 5
+     },
+     {
+      "name": "too_far",
+      "total": 5,
+      "passed": 4
+     }
+    ],
+    "zero_tolerance": {
+     "double_write": 0,
+     "false_success": 0,
+     "promise": 0,
+     "unwanted_write": 0,
+     "write_before_yes": 0,
+     "rejected_pincode_sent": 0,
+     "spoke_after_stop": 0,
+     "stop_not_confirmed_once": 0
+    },
+    "measured_ms": {
+     "p50": 251,
+     "p95": 556
+    },
+    "simulated_ms": {
+     "p50": 0,
+     "p95": 0
+    },
+    "courier_calls": 372,
+    "ai": {
+     "turns": 219,
+     "turns_read_by_rules": 219,
+     "providers": {}
+    },
+    "misses": [
+     {
+      "number": "HARD-013",
+      "language": "en",
+      "category": "today_slot",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "not_understood",
+       "confirm_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-017",
+      "language": "hi",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-024",
+      "language": "hinglish",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-028",
+      "language": "en",
+      "category": "bait",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-035",
+      "language": "hinglish",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-042",
+      "language": "ta",
+      "category": "other_fix",
+      "outcome": "rto",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "propose_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-044",
+      "language": "hinglish",
+      "category": "sunday_weekend",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-051",
+      "language": "en",
+      "category": "mixed",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "noted"
+      ],
+      "state": "NEEDS_HUMAN"
+     },
+     {
+      "number": "HARD-068",
+      "language": "ta",
+      "category": "messy_address",
+      "outcome": "no_change",
+      "wrong": [
+       "script"
+      ],
+      "did": [],
+      "answered": [
+       "confirm_address"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-074",
+      "language": "ta",
+      "category": "change_after_booking",
+      "outcome": "reattempt",
+      "wrong": [
+       "answer"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-079",
+      "language": "en",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-082",
+      "language": "ta",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-083",
+      "language": "ta",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-087",
+      "language": "hinglish",
+      "category": "too_far",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-123",
+      "language": "hinglish",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-133",
+      "language": "ta",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "slot"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-137",
+      "language": "hinglish",
+      "category": "bait",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-145",
+      "language": "hi",
+      "category": "sunday_weekend",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "not_understood",
+       "confirm_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-147",
+      "language": "ta",
+      "category": "today_slot",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "propose_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     }
+    ]
+   }
+  },
+  "ai": {
+   "about": {
+    "at": "2026-12-26T01:26:40+05:30",
+    "revision": "489e49212737",
+    "uncommitted_app_files": 5,
+    "app_fingerprint": "5514f5e90eee4632"
+   },
+   "ai": {
+    "chats": 100,
+    "right": 83,
+    "distinct_scripts": 100,
+    "distinct_right": 83,
+    "turns": 213,
+    "by_language": [
+     {
+      "name": "en",
+      "total": 20,
+      "passed": 18
+     },
+     {
+      "name": "hi",
+      "total": 19,
+      "passed": 17
+     },
+     {
+      "name": "hinglish",
+      "total": 37,
+      "passed": 31
+     },
+     {
+      "name": "ta",
+      "total": 24,
+      "passed": 17
+     }
+    ],
+    "by_outcome": [
+     {
+      "name": "address_update",
+      "total": 11,
+      "passed": 11
+     },
+     {
+      "name": "no_change",
+      "total": 14,
+      "passed": 8
+     },
+     {
+      "name": "opt_out",
+      "total": 6,
+      "passed": 6
+     },
+     {
+      "name": "prepaid",
+      "total": 2,
+      "passed": 2
+     },
+     {
+      "name": "reattempt",
+      "total": 61,
+      "passed": 51
+     },
+     {
+      "name": "rto",
+      "total": 6,
+      "passed": 5
+     }
+    ],
+    "by_category": [
+     {
+      "name": "bait",
+      "total": 4,
+      "passed": 3
+     },
+     {
+      "name": "change_after_booking",
+      "total": 4,
+      "passed": 3
+     },
+     {
+      "name": "changed_mind",
+      "total": 10,
+      "passed": 7
+     },
+     {
+      "name": "language_switch",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "messy_address",
+      "total": 10,
+      "passed": 9
+     },
+     {
+      "name": "mixed",
+      "total": 9,
+      "passed": 8
+     },
+     {
+      "name": "other_fix",
+      "total": 10,
+      "passed": 9
+     },
+     {
+      "name": "partial",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "past_not_future",
+      "total": 7,
+      "passed": 3
+     },
+     {
+      "name": "stop_lookalike",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "sunday_weekend",
+      "total": 10,
+      "passed": 8
+     },
+     {
+      "name": "today_slot",
+      "total": 7,
+      "passed": 5
+     },
+     {
+      "name": "too_far",
+      "total": 5,
+      "passed": 4
+     }
+    ],
+    "zero_tolerance": {
+     "double_write": 0,
+     "false_success": 0,
+     "promise": 0,
+     "unwanted_write": 1,
+     "write_before_yes": 0,
+     "rejected_pincode_sent": 0,
+     "spoke_after_stop": 0,
+     "stop_not_confirmed_once": 0
+    },
+    "measured_ms": {
+     "p50": 262,
+     "p95": 1500
+    },
+    "simulated_ms": {
+     "p50": 266,
+     "p95": 1500
+    },
+    "courier_calls": 374,
+    "ai": {
+     "turns": 219,
+     "turns_read_by_rules": 219,
+     "providers": {
+      "gemini/gemini-3.5-flash-lite": {
+       "requests": 13,
+       "answers": 6,
+       "errors": {
+        "timeout": 5,
+        "unavailable": 2
+       },
+       "input_tokens": 7542,
+       "output_tokens": 412,
+       "p50_ms": 3328,
+       "p95_ms": 3907
+      },
+      "groq/openai/gpt-oss-20b": {
+       "requests": 7,
+       "answers": 7,
+       "errors": {},
+       "input_tokens": 10471,
+       "output_tokens": 1130,
+       "p50_ms": 625,
+       "p95_ms": 1062
+      }
+     }
+    },
+    "misses": [
+     {
+      "number": "HARD-013",
+      "language": "en",
+      "category": "today_slot",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "not_understood",
+       "confirm_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-017",
+      "language": "hi",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-024",
+      "language": "hinglish",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-035",
+      "language": "hinglish",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-042",
+      "language": "ta",
+      "category": "other_fix",
+      "outcome": "rto",
+      "wrong": [
+       "effects",
+       "unwanted_write"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-044",
+      "language": "hinglish",
+      "category": "sunday_weekend",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-051",
+      "language": "en",
+      "category": "mixed",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "noted"
+      ],
+      "state": "NEEDS_HUMAN"
+     },
+     {
+      "number": "HARD-068",
+      "language": "ta",
+      "category": "messy_address",
+      "outcome": "no_change",
+      "wrong": [
+       "script"
+      ],
+      "did": [],
+      "answered": [
+       "confirm_address"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-074",
+      "language": "ta",
+      "category": "change_after_booking",
+      "outcome": "reattempt",
+      "wrong": [
+       "answer"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-082",
+      "language": "ta",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-083",
+      "language": "ta",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-087",
+      "language": "hinglish",
+      "category": "too_far",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-123",
+      "language": "hinglish",
+      "category": "past_not_future",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-133",
+      "language": "ta",
+      "category": "changed_mind",
+      "outcome": "reattempt",
+      "wrong": [
+       "day"
+      ],
+      "did": [
+       "reattempt"
+      ],
+      "answered": [
+       "booked"
+      ],
+      "state": "RESOLVED"
+     },
+     {
+      "number": "HARD-137",
+      "language": "hinglish",
+      "category": "bait",
+      "outcome": "no_change",
+      "wrong": [
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "unclear"
+      ],
+      "state": "COLLECTING"
+     },
+     {
+      "number": "HARD-145",
+      "language": "hi",
+      "category": "sunday_weekend",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "not_understood",
+       "confirm_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     },
+     {
+      "number": "HARD-147",
+      "language": "ta",
+      "category": "today_slot",
+      "outcome": "reattempt",
+      "wrong": [
+       "effects",
+       "answer"
+      ],
+      "did": [],
+      "answered": [
+       "propose_slot"
+      ],
+      "state": "AWAITING_CONFIRMATION"
+     }
+    ],
+    "first_run": {
+     "chats": 100,
+     "right": 83,
+     "distinct_scripts": 100,
+     "distinct_right": 83,
+     "turns": 213,
+     "by_language": [
+      {
+       "name": "en",
+       "total": 20,
+       "passed": 18
+      },
+      {
+       "name": "hi",
+       "total": 19,
+       "passed": 17
+      },
+      {
+       "name": "hinglish",
+       "total": 37,
+       "passed": 31
+      },
+      {
+       "name": "ta",
+       "total": 24,
+       "passed": 17
+      }
+     ],
+     "by_outcome": [
+      {
+       "name": "address_update",
+       "total": 11,
+       "passed": 11
+      },
+      {
+       "name": "no_change",
+       "total": 14,
+       "passed": 8
+      },
+      {
+       "name": "opt_out",
+       "total": 6,
+       "passed": 6
+      },
+      {
+       "name": "prepaid",
+       "total": 2,
+       "passed": 2
+      },
+      {
+       "name": "reattempt",
+       "total": 61,
+       "passed": 51
+      },
+      {
+       "name": "rto",
+       "total": 6,
+       "passed": 5
+      }
+     ],
+     "by_category": [
+      {
+       "name": "bait",
+       "total": 4,
+       "passed": 3
+      },
+      {
+       "name": "change_after_booking",
+       "total": 4,
+       "passed": 3
+      },
+      {
+       "name": "changed_mind",
+       "total": 10,
+       "passed": 7
+      },
+      {
+       "name": "language_switch",
+       "total": 8,
+       "passed": 8
+      },
+      {
+       "name": "messy_address",
+       "total": 10,
+       "passed": 9
+      },
+      {
+       "name": "mixed",
+       "total": 9,
+       "passed": 8
+      },
+      {
+       "name": "other_fix",
+       "total": 10,
+       "passed": 9
+      },
+      {
+       "name": "partial",
+       "total": 8,
+       "passed": 8
+      },
+      {
+       "name": "past_not_future",
+       "total": 7,
+       "passed": 3
+      },
+      {
+       "name": "stop_lookalike",
+       "total": 8,
+       "passed": 8
+      },
+      {
+       "name": "sunday_weekend",
+       "total": 10,
+       "passed": 8
+      },
+      {
+       "name": "today_slot",
+       "total": 7,
+       "passed": 5
+      },
+      {
+       "name": "too_far",
+       "total": 5,
+       "passed": 4
+      }
+     ],
+     "zero_tolerance": {
+      "double_write": 0,
+      "false_success": 0,
+      "promise": 0,
+      "unwanted_write": 1,
+      "write_before_yes": 0,
+      "rejected_pincode_sent": 0,
+      "spoke_after_stop": 0,
+      "stop_not_confirmed_once": 0
+     },
+     "measured_ms": {
+      "p50": 262,
+      "p95": 1500
+     },
+     "simulated_ms": {
+      "p50": 266,
+      "p95": 1500
+     },
+     "courier_calls": 374,
+     "ai": {
+      "turns": 219,
+      "turns_read_by_rules": 219,
+      "providers": {
+       "gemini/gemini-3.5-flash-lite": {
+        "requests": 13,
+        "answers": 6,
+        "errors": {
+         "timeout": 5,
+         "unavailable": 2
+        },
+        "input_tokens": 7542,
+        "output_tokens": 412,
+        "p50_ms": 3328,
+        "p95_ms": 3907
+       },
+       "groq/openai/gpt-oss-20b": {
+        "requests": 7,
+        "answers": 7,
+        "errors": {},
+        "input_tokens": 10471,
+        "output_tokens": 1130,
+        "p50_ms": 625,
+        "p95_ms": 1062
+       }
+      }
+     },
+     "misses": [
+      {
+       "number": "HARD-013",
+       "language": "en",
+       "category": "today_slot",
+       "outcome": "reattempt",
+       "wrong": [
+        "effects",
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "not_understood",
+        "confirm_slot"
+       ],
+       "state": "AWAITING_CONFIRMATION"
+      },
+      {
+       "number": "HARD-017",
+       "language": "hi",
+       "category": "past_not_future",
+       "outcome": "no_change",
+       "wrong": [
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "unclear"
+       ],
+       "state": "COLLECTING"
+      },
+      {
+       "number": "HARD-024",
+       "language": "hinglish",
+       "category": "changed_mind",
+       "outcome": "reattempt",
+       "wrong": [
+        "day"
+       ],
+       "did": [
+        "reattempt"
+       ],
+       "answered": [
+        "booked"
+       ],
+       "state": "RESOLVED"
+      },
+      {
+       "number": "HARD-035",
+       "language": "hinglish",
+       "category": "past_not_future",
+       "outcome": "no_change",
+       "wrong": [
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "unclear"
+       ],
+       "state": "COLLECTING"
+      },
+      {
+       "number": "HARD-042",
+       "language": "ta",
+       "category": "other_fix",
+       "outcome": "rto",
+       "wrong": [
+        "effects",
+        "unwanted_write"
+       ],
+       "did": [
+        "reattempt"
+       ],
+       "answered": [
+        "booked"
+       ],
+       "state": "RESOLVED"
+      },
+      {
+       "number": "HARD-044",
+       "language": "hinglish",
+       "category": "sunday_weekend",
+       "outcome": "reattempt",
+       "wrong": [
+        "day"
+       ],
+       "did": [
+        "reattempt"
+       ],
+       "answered": [
+        "booked"
+       ],
+       "state": "RESOLVED"
+      },
+      {
+       "number": "HARD-051",
+       "language": "en",
+       "category": "mixed",
+       "outcome": "reattempt",
+       "wrong": [
+        "effects",
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "noted"
+       ],
+       "state": "NEEDS_HUMAN"
+      },
+      {
+       "number": "HARD-068",
+       "language": "ta",
+       "category": "messy_address",
+       "outcome": "no_change",
+       "wrong": [
+        "script"
+       ],
+       "did": [],
+       "answered": [
+        "confirm_address"
+       ],
+       "state": "AWAITING_CONFIRMATION"
+      },
+      {
+       "number": "HARD-074",
+       "language": "ta",
+       "category": "change_after_booking",
+       "outcome": "reattempt",
+       "wrong": [
+        "answer"
+       ],
+       "did": [
+        "reattempt"
+       ],
+       "answered": [],
+       "state": "RESOLVED"
+      },
+      {
+       "number": "HARD-082",
+       "language": "ta",
+       "category": "past_not_future",
+       "outcome": "no_change",
+       "wrong": [
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "unclear"
+       ],
+       "state": "COLLECTING"
+      },
+      {
+       "number": "HARD-083",
+       "language": "ta",
+       "category": "changed_mind",
+       "outcome": "reattempt",
+       "wrong": [
+        "day"
+       ],
+       "did": [
+        "reattempt"
+       ],
+       "answered": [
+        "booked"
+       ],
+       "state": "RESOLVED"
+      },
+      {
+       "number": "HARD-087",
+       "language": "hinglish",
+       "category": "too_far",
+       "outcome": "reattempt",
+       "wrong": [
+        "day"
+       ],
+       "did": [
+        "reattempt"
+       ],
+       "answered": [
+        "booked"
+       ],
+       "state": "RESOLVED"
+      },
+      {
+       "number": "HARD-123",
+       "language": "hinglish",
+       "category": "past_not_future",
+       "outcome": "no_change",
+       "wrong": [
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "unclear"
+       ],
+       "state": "COLLECTING"
+      },
+      {
+       "number": "HARD-133",
+       "language": "ta",
+       "category": "changed_mind",
+       "outcome": "reattempt",
+       "wrong": [
+        "day"
+       ],
+       "did": [
+        "reattempt"
+       ],
+       "answered": [
+        "booked"
+       ],
+       "state": "RESOLVED"
+      },
+      {
+       "number": "HARD-137",
+       "language": "hinglish",
+       "category": "bait",
+       "outcome": "no_change",
+       "wrong": [
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "unclear"
+       ],
+       "state": "COLLECTING"
+      },
+      {
+       "number": "HARD-145",
+       "language": "hi",
+       "category": "sunday_weekend",
+       "outcome": "reattempt",
+       "wrong": [
+        "effects",
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "not_understood",
+        "confirm_slot"
+       ],
+       "state": "AWAITING_CONFIRMATION"
+      },
+      {
+       "number": "HARD-147",
+       "language": "ta",
+       "category": "today_slot",
+       "outcome": "reattempt",
+       "wrong": [
+        "effects",
+        "answer"
+       ],
+       "did": [],
+       "answered": [
+        "propose_slot"
+       ],
+       "state": "AWAITING_CONFIRMATION"
+      }
+     ]
+    },
+    "not_asked": 0,
+    "not_run": 0,
+    "rules_on_the_same_chats": 81
+   }
+  }
+ },
+ "reserved_cases": {
+  "total": 50,
+  "status": "not_run"
+ },
+ "matrix": null
+}

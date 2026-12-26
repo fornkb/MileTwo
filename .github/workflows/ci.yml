@@ -42,6 +42,13 @@ jobs:
           uv run --frozen ruff format --check .
           uv run --frozen mypy
           uv run --frozen python -m tools.tasks leak-test --made-up-only
+      - if: matrix.part == 'checks'
+        name: Hard cases, rules only
+        run: |
+          uv run --frozen python -m tools.tasks eval-dev
+          # The contest's sample chats are private. Without them the replay says NOT RUN (code 2).
+          uv run --frozen python -m tools.tasks eval || test $? -eq 2
+          echo "::notice::NOT RUN here: the 300 private sample chats and the 50 reserved cases"
       - if: contains(matrix.part, '/')
         run: uv run --frozen python -m tools.tasks test --part=${{ matrix.part }}
       - if: matrix.part == 'faults'

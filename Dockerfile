@@ -25,6 +25,7 @@ WORKDIR /srv
 COPY --from=packages /srv/.venv ./.venv
 COPY --chmod=0755 docker/entrypoint.sh ./entrypoint.sh
 COPY app ./app
+COPY results/latest.json ./results/latest.json
 COPY --from=web /web/dist ./web/dist
 USER 10001
 EXPOSE 8000

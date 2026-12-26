@@ -21,7 +21,7 @@ PYTHON = str(_VENV_PYTHON) if _VENV_PYTHON.exists() else sys.executable
 LOCAL_DATABASE_URL = "postgresql://recovery:local_only@127.0.0.1:55432/recovery"
 LOCAL_TEST_DATABASE_URL = "postgresql://recovery_test:local_only@127.0.0.1:55433/postgres"
 
-TEST_PROCESSES = 8
+TEST_PROCESSES = 6  # with eight, the local Postgres became too slow for its own time limits
 E2E_WORKERS = 2  # each has a server and a database of its own
 E2E_PORT = 8201  # the next worker's server is ten ports further
 
@@ -229,6 +229,19 @@ def evaluate(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.replay", *extra, env=_test_database())
 
 
+def eval_dev(extra: list[str]) -> None:
+    """The open hard cases. Rules only, and with --ai also the real free providers."""
+    run(PYTHON, "-m", "tools.hard_eval", *extra, env=_test_database())
+
+
+def matrix(extra: list[str]) -> None:
+    run(PYTHON, "-m", "tools.matrix", *extra, env=_test_database())
+
+
+def report(extra: list[str]) -> None:
+    run(PYTHON, "-m", "tools.eval_report", *extra)
+
+
 def leak_test(extra: list[str]) -> None:
     """Synthetic canaries always, and the private files too when they are on this machine."""
     run(PYTHON, "-m", "tools.leak_test", *extra, env=_test_database())
@@ -260,6 +273,9 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "e2e": (e2e, "the built pages in a real Chrome. Extra arguments go to Playwright"),
     "faults": (faults, "1,000 bookings with random faults, a killed process, real time limits"),
     "eval": (evaluate, "replay the private sample conversations with local rules only"),
+    "eval-dev": (eval_dev, "play the open hard cases with rules only. --ai asks the free AI too"),
+    "matrix": (matrix, "T1 to T16 and the extra checks, with what was measured"),
+    "report": (report, "write docs/eval-report.md and results/ from the stored results"),
     "leak-test": (leak_test, "search AI requests, logs and tables for personal data"),
     "build": (build, "web build, image build and image inspection"),
     "smoke": (smoke, "boot the image and check it, or --url for a deployed one"),
