@@ -492,3 +492,13 @@ The first version of this rule had holes, and two more reviews with 433 new sent
 The four reviews had about 1,050 sentences. With the final rules, 20 of them act although the reviewer wanted a question, for example "yes, I will return it then" and "yes, I will pay". We read those as a yes. About 40 lead to one question too many, for example "yess confirm". We accept that. The lists themselves are working files and not in this repository. The expected readings are the reviewer's judgement, and the reviewer was an AI. No native speaker of Hindi or Tamil has checked them. The sentences that failed are now tests.
 
 An independent check of the report found no wrong number, but a weak rule: the hard cases compared only the script of an answer, so Hinglish instead of English counted as right. The new check showed one real error. "Hmm" stood in the Hinglish list, so an English "hmm, hold on" was answered in Hinglish. Words that everybody writes show no language now.
+
+### 89. Short replies and refused times (phase 6)
+
+We shortened a run of three identical letters but missed two at the end. With an offer open, a single Latin word with a doubled ending can now match an unambiguous yes or no in the dictionary. Known words keep their meanings. We leave questions and longer messages alone, so a condition cannot disappear. The usual checks still bind a confirmation to the exact offer the customer saw.
+
+A model sometimes supplied just a slot after the customer said no. The remembered date then produced the same offer again. Compare the full proposed time with the refused time and check explicitly refused dates. On conflict keep the local response asking for a change. A genuinely different time still needs its own confirmation.
+
+### 90. Groq request budget (phase 6)
+
+One fallback used 1,720 tokens. Five similar requests would use 8,600 tokens in a minute. The default is now four, or 6,880 tokens at that size. This is a request cap. Token usage varies and other clients can share the provider quota, so the existing cooldown and local fallback still apply. An explicit `GROQ_MAX_PER_MINUTE` overrides the default. The courier limit is unchanged.

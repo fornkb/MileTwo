@@ -30,6 +30,7 @@ _BREAKS = set(",.!?;:।…()\n")
 _NOISE = set("\"'’‘“”`*_-–—/\\~^|+=<>[]{}#&•·") | {chr(c) for c in range(0x1F3FB, 0x1F400)}
 _FOLD = str.maketrans({"\u093c": None, "\u0901": "\u0902", "'": None, "’": None, ".": None})
 _THRICE = re.compile(r"(.)\1{2,}")
+_DOUBLED_END = re.compile(r"([a-z]+([a-z]))\2[.!]*")
 _LAST_DAY = 31
 _MONTHS = 12
 _FARTHEST = 30
@@ -131,6 +132,23 @@ def _known_spelling(word: str) -> str:
         if shorter in LANGUAGES_OF_WORD:
             return shorter
     return word
+
+
+def reply_spelling(text: str) -> str:
+    """Only a standalone yes or no can lose a doubled final letter. Keep questions intact."""
+    match = _DOUBLED_END.fullmatch(text.strip().lower())
+    if not match:
+        return text
+    shorter = match[1]
+    if shorter + match[2] in LANGUAGES_OF_WORD:
+        return text
+    word = _known_spelling(shorter)
+    meanings = _PHRASES.get((word,), ())
+    if len(meanings) != 1 or len(meanings[0]) != 1:
+        return text
+    if meanings[0][0].kind in (Kind.YES, Kind.AGREE, Kind.NO, Kind.NAHI):
+        return word
+    return text
 
 
 _TAMIL_TIMES = {

@@ -7,7 +7,7 @@ The customer and the operator see the same receipt. It shows **what the customer
 ## How a reattempt works
 
 1. **Choose a slot.** The customer types a preference or taps a reply. The chat shows the exact day and slot for confirmation.
-2. **Confirm the details.** If the customer changes the day, the earlier offer expires. Only a yes to the latest offer can authorize the booking.
+2. **Confirm the details.** A standalone “Hann” or “yess” can confirm the latest offer. A question or condition needs clarification. If the customer changes the day, the earlier offer expires.
 3. **Check the courier's answer.** The receipt shows **Checked** when the courier provides evidence. If the connection drops after the request, the case stays unresolved. An operator can check the courier's record again without placing another booking.
 
 Address changes, payment changes and returns each require their own confirmation. **STOP** works even during a handover. The service records the opt-out, acknowledges it once and stops messaging. If a request is already in flight, the service checks its outcome silently.

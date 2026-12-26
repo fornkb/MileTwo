@@ -54,6 +54,29 @@ def books(kind: str, text: str) -> bool:
     return isinstance(step, Book)
 
 
+@pytest.mark.parametrize("kind", OFFERS)
+@pytest.mark.parametrize(
+    "text", ["Hann", "haann", "yess", "jii", "yupp", "okayy", "theekk", "confirmm"]
+)
+def test_doubled_final_letter_in_a_reply(kind: str, text: str) -> None:
+    assert books(kind, text)
+    for extra in ("?", " but wait", " nahi", " if free", " par subah", " 👎"):
+        assert not books(kind, text + extra)
+
+
+@pytest.mark.parametrize("text", ["noo", "nopee", "nahinn", "illaii"])
+def test_a_stretched_no_is_still_a_refusal(text: str) -> None:
+    for _, action in OFFERS.values():
+        heard = understand(text, offered=action)
+        assert heard.no
+        assert not heard.plain_yes
+
+
+def test_a_doubled_ending_cannot_turn_any_word_into_agreement() -> None:
+    for text in ("yy", "hmm", "hann maybe", "not yess", "confirmm?", "noo yess", "yess if paid"):
+        assert not books("time", text)
+
+
 @pytest.mark.parametrize(
     "text",
     [

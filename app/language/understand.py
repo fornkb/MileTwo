@@ -9,7 +9,15 @@ from itertools import pairwise
 from app.core.rules import SLOT_ENDS, Slot
 from app.language.lexicon import Hint, Kind
 from app.language.normalize import normalize
-from app.language.reader import LANGUAGES_OF_WORD, Mark, Reading, fold, read, readings_of
+from app.language.reader import (
+    LANGUAGES_OF_WORD,
+    Mark,
+    Reading,
+    fold,
+    read,
+    readings_of,
+    reply_spelling,
+)
 from app.language.stop import TAMIL_DO_NOT, asks_to_stop, may_ask_to_stop
 from app.language.types import DayWords, Language, Note, Understood, Want
 from app.tms.types import Action
@@ -188,6 +196,8 @@ _PINCODE = {5, 6}  # five digits: one was forgotten, and the wish is still clear
 
 def understand(text: str, *, offered: Action | None = None) -> Understood:
     """`offered` is the offer that the customer is looking at, which a short answer refers to."""
+    if offered is not None:
+        text = reply_spelling(text)
     reading = read(text)
     if all(token.type == "sign" and token.word in ",.!?;:।…()" for token in reading.tokens):
         return Understood(empty=True)

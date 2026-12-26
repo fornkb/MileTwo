@@ -349,6 +349,18 @@ async def test_text_that_was_never_masked_is_not_sent(
 # --- Limits
 
 
+async def test_groq_default_minute_budget(
+    build: Build, providers: Providers, fake_clock: FakeClock
+) -> None:
+    classifier = build(gemini_api_key=None)
+    for _ in range(4):
+        assert (await classifier.classify(SAFE, 2000)).result is not None
+    assert (await classifier.classify(SAFE, 2000)).reason == "own_cap"
+    assert providers.asked == ["groq"] * 4
+    fake_clock.advance(61)
+    assert (await classifier.classify(SAFE, 2000)).result is not None
+
+
 async def test_own_caps_move_on_and_then_stop(build: Build, providers: Providers) -> None:
     classifier = build(gemini_max_per_minute=1, groq_max_per_day=1)
     first = await classifier.classify(SAFE, 2000)

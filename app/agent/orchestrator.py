@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agent.buttons import BOUND, BUTTONS
 from app.agent.gate import STALE, still_the_same_chat
-from app.agent.guess import from_model, worth_asking
+from app.agent.guess import from_model, repeats_refusal, worth_asking
 from app.agent.opening import Openings
 from app.agent.policy import (
     PAUSED_REASON,
@@ -527,8 +527,9 @@ class Orchestrator:
         if worth_asking(chat, heard, step):
             guess = await self._ask_model(turn, chat, words, heard)
             if guess is not None:
-                via, heard = "ai", guess
-                step = decide(chat, guess, saw=turn.saw, received=turn.received, now=now)
+                proposed = decide(chat, guess, saw=turn.saw, received=turn.received, now=now)
+                if not repeats_refusal(chat, heard, proposed, turn.received):
+                    via, heard, step = "ai", guess, proposed
         if isinstance(step, CheckPincode):
             step = await self._check_pincode(turn, chat, step)
         if isinstance(step, Silence):

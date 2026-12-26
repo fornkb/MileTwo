@@ -5,13 +5,14 @@ know and had no better answer than a question. Its answer becomes the same facts
 rules produce, marked as guessed. So it can lead to an offer, but never to a yes or a STOP.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from app.agent.policy import asked_for
 from app.agent.states import State
 from app.agent.steps import NewOffer, Reply, Situation, Step
 from app.ai.types import Classified, Intent
-from app.core.rules import AddressChange, Slot
+from app.core.rules import AddressChange, Reattempt, Slot
+from app.language.dates import resolve_day
 from app.language.types import DayWords, Language, Note, Understood, Want
 
 _OFFSETS = {"today": 0, "tomorrow": 1, "day_after_tomorrow": 2, "in_3_days": 3}
@@ -50,6 +51,17 @@ def worth_asking(chat: Situation, heard: Understood, step: Step) -> bool:
     if chat.finished or chat.state is State.NEEDS_HUMAN or isinstance(step, NewOffer):
         return False
     return isinstance(step, Reply) and step.reason in (None, "unclear")
+
+
+def repeats_refusal(chat: Situation, heard: Understood, proposed: Step, received: datetime) -> bool:
+    """Compare the resolved offer, including any day or slot carried over from the draft."""
+    if not isinstance(proposed, NewOffer) or not isinstance(proposed.payload, Reattempt):
+        return False
+    new = proposed.payload
+    if any(resolve_day(day, received) == new.date for day in heard.refused_days):
+        return True
+    old = chat.offer.payload if chat.offer else None
+    return heard.no and isinstance(old, Reattempt) and old.date == new.date and old.slot == new.slot
 
 
 def from_model(said: Classified, heard: Understood, shown_day: date | None) -> Understood:
