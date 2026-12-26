@@ -11,7 +11,8 @@ from app.core.events import record_event
 from app.core.proposals import Ended
 from app.core.rules import AddressChange, PaymentChange, Reattempt, Return, Slot
 from app.db.models import Conversation, Proposal
-from tests.desk_world import DeskWorld
+from app.tms.types import Lane
+from tests.desk_world import PILOT_KEY, DeskWorld
 from tests.test_console_case import BROKEN, Desk, steps
 
 
@@ -109,14 +110,19 @@ async def test_offers_of_a_person_and_of_an_address(desk: Desk) -> None:
     version = (await actions.take_over(*who, version=version)).version
     day = desk.world.clock.now().date().replace(day=22)
     parts = {"landmark": "Clock Tower", "city": "Testville", "pincode": "999001"}
+    [awb] = desk.world.tms.tenants[PILOT_KEY].shipments
+    original = desk.world.parcel(awb, PILOT_KEY).ndr["address"]["line1"]
     for payload in (
         Reattempt(date=day, slot=Slot.EVENING),
         Reattempt(date=day, slot=Slot.EVENING, note="CALL BEFORE ARRIVAL"),
         AddressChange(line1="Flat 12B", **parts),
-        AddressChange(line1="Flat 12B Sentinel", **parts),
+        AddressChange(line1=original, **parts),
         PaymentChange(),
     ):
         version = (await actions.offer(*who, payload, version=version)).version
+    # A refresh after both operator offers must not rewrite the history of either.
+    desk.world.parcel(awb, PILOT_KEY).ndr["address"]["line1"] = "Flat 12B"
+    await desk.world.services.hints.read_parcel(desk.pilot.id, awb, lane=Lane.START, by="direct")
     await desk.say("yes")
     case = await desk.look(case_id)  # also proves that no address value is in it
     _, note, moved, corrected, paid = case["offers"]
@@ -126,6 +132,7 @@ async def test_offers_of_a_person_and_of_an_address(desk: Desk) -> None:
     ]
     assert moved["what_changed"] == [{"field": "action", "before": "reattempt", "after": "address"}]
     assert moved["change"]["changed_fields"] == ["house and street", "landmark"]
+    assert corrected["change"]["changed_fields"] == ["landmark"]
     assert corrected["what_changed"] == [
         {"field": "house and street", "before": None, "after": None}
     ]

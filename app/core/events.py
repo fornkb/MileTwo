@@ -14,6 +14,7 @@ _ALLOWED_DATA: Final = frozenset(
     {
         "action",
         "attempt_no",
+        "changed_parts",
         "code",
         "count",
         "digits",

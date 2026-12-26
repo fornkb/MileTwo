@@ -27,6 +27,7 @@ from app.agent.records import (
     final_write,
     is_same_request,
     note,
+    offer_details,
     proven_writes,
     remember,
     request_digest,
@@ -322,7 +323,7 @@ class Desk:
             message_id = await self._speak(
                 connection, chat, said, client_id, digest, template=step.template
             )
-            await put_proposal(
+            proposal_id, _ = await put_proposal(
                 connection,
                 self._keyring,
                 now,
@@ -340,6 +341,7 @@ class Desk:
                 actor=_actor(operator),
                 action=action.value,
                 code=step.template,
+                **await offer_details(connection, self._keyring, chat, proposal_id, payload),
             )
 
         return await self._do(conversation_id, once)

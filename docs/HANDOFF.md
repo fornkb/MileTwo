@@ -3,6 +3,20 @@
 Newest first.
 
 ```text
+Phase 6 CI follow-up | 26 Dec 2026 IST | PARTIAL, deployment pending | app fingerprint 03b835207b5a13bf
+Fixed address history after courier refresh and corrected the AI attribution test. See decision 91.
+Scope: app/agent/{desk,records,store}, app/console/{case,timeline}, app/core/events, console case and offer tests.
+Contract: offer events use correlation_id and changed_parts. No migration, public route or config change.
+Checks: check passed, local Postgres suite for console cases, changes, offers, operator offers and agent model passed 110 tests.
+Full run remains on 316f8e4. Latest rules replays were on 9d2c700. See docs/eval-report.md for exact revisions.
+Live: no deployment in this follow-up. Verify deployed console, report and costs before Phase 7.
+Risk: legacy offers lack the comparison at proposal time. We cannot reconstruct old differences after a sync.
+Next: see docs/runbook.md for deployment and the Phase 7 entry gate. Reserved set remains unopened in this follow-up.
+Walkthrough: forced refresh reproduced the race. The offer now retains field names only. Rejected model replies keep local attribution.
+Codex wrote and tested the changes. Owner review pending.
+```
+
+```text
 Phase 6 review | 26 Dec 2026 IST | PARTIAL, deployment pending | app 9d2c700, fingerprint 1340bffb82b93bad
 Standalone stretched replies, rejected slots and Groq defaults. See decisions 89-90.
 Changed app/language, app/agent, app/config.py, .env.example, tests, README and reports. No schema or API change.

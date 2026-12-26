@@ -237,7 +237,8 @@ def describe(action: Action, payload: Payload, changed: Iterable[str] = ()) -> s
         note = f", note: {payload.note.lower()}" if payload.note else ""
         return f"new delivery on {day}, {say_slot(payload.slot, Language.ENGLISH)}{note}"
     if isinstance(payload, AddressChange):
-        return f"address change ({', '.join(changed)})"
+        fields = ", ".join(changed) or "no fields changed"
+        return f"address change ({fields})"
     if isinstance(payload, Return):
         return f"return of the order ({payload.reason.lower().replace('_', ' ')})"
     return "opt-out" if action is Action.OPT_OUT else "switch to online payment"

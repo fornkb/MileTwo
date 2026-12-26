@@ -64,7 +64,7 @@ One private schema, `recovery`, revision 0006. Every table that belongs to a ten
 | `desk_sessions` | Digest of the cookie, who it is, which tenant, when it ends | Never the cookie itself |
 | `sync_runs` | Progress of "Sync now" | One open run per tenant |
 | `jobs`, `tms_scans`, `tms_calls` | Timers, reading progress, used call slots | One job per purpose |
-| `events` | Masked history | Append only |
+| `events` | Masked history | Append only. Offer events link to the proposal ID and record only field names for address differences. |
 
 ## One customer message
 

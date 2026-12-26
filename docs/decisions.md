@@ -502,3 +502,9 @@ A model sometimes supplied just a slot after the customer said no. The remembere
 ### 90. Groq request budget (phase 6)
 
 One fallback used 1,720 tokens. Five similar requests would use 8,600 tokens in a minute. The default is now four, or 6,880 tokens at that size. This is a request cap. Token usage varies and other clients can share the provider quota, so the existing cooldown and local fallback still apply. An explicit `GROQ_MAX_PER_MINUTE` overrides the default. The courier limit is unchanged.
+
+### 91. Keep the history of an offer stable (phase 6)
+
+A courier refresh after an address correction replaced the comparison address. The desk compared the new address to itself, then listed every field. A test reproduced this by forcing a refresh before reading the case. Under the existing shipment lock, offer events now record the names of changed parts and use the proposal ID as their correlation ID. That distinguishes multiple operator offers on one turn. The write uses the same comparison as the offer. Older events keep the previous comparison because their original differences cannot be recovered reliably.
+
+Calling a classifier and accepting its reading are separate facts. The original timeline test proposed the day just refused. It now checks a real alternative as well as the rejected answer. Both calls show masked input, and only the accepted interpretation gets AI credit.

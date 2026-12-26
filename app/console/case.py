@@ -613,7 +613,6 @@ def _offer(
 ) -> Offer:
     action = Action(row.action)
     payload = parse_payload(action, keyring.open(row.payload, f"proposals.payload:{row.id}"))
-    changed = _changed(payload, before)
     shown = next((each for each in stored.messages if each.id == row.shown_message_id), None)
     said = [
         each.display_text
@@ -624,10 +623,27 @@ def _offer(
         (
             each
             for each in stored.events
-            if each.type == "offer_shown" and each.data.get("turn") == row.shown_turn
+            if each.type in ("offer_shown", "offer_made") and each.correlation_id == row.id
         ),
         None,
     )
+    if event is None:  # Earlier offers did not record the proposal id or changed parts.
+        event = next(
+            (
+                each
+                for each in stored.events
+                if each.type == "offer_shown"
+                and each.correlation_id is None
+                and each.data.get("turn") == row.shown_turn
+            ),
+            None,
+        )
+    parts = event.data.get("changed_parts") if event is not None else None
+    if isinstance(payload, AddressChange) and parts is not None:
+        fields = parts.split(".")
+        changed = [name for key, name in _PARTS.items() if key in fields]
+    else:
+        changed = _changed(payload, before)
     by_ai = event is not None and event.data.get("via") == "ai"
     return Offer(
         id=row.id,
@@ -654,7 +670,8 @@ def _write(
 ) -> Write:
     action = Action(row.action)
     payload = payload_of(keyring, row) or OptOutRequest()
-    changed = _changed(payload, before)
+    offer = offers.get(row.proposal_id)
+    changed = list(offer.changed) if offer is not None else _changed(payload, before)
     return Write(
         id=row.id,
         action=action,
@@ -673,7 +690,7 @@ def _write(
         updated_at=row.updated_at,
         last_dispatched_at=row.last_dispatched_at,
         verified_at=row.verified_at,
-        offer=offers.get(row.proposal_id) if row.proposal_id is not None else None,
+        offer=offer,
     )
 
 

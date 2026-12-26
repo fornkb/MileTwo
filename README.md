@@ -16,6 +16,8 @@ Address changes, payment changes and returns each require their own confirmation
 
 The queue helps staff find parcels that still need a slot, disputed delivery attempts and cases waiting for a person. Opening a case shows the conversation, previous offers, customer decisions and the courier's responses in order.
 
+For new address corrections, the timeline keeps the names of the fields that changed even after the courier refreshes the order. It hides the address values. The timeline also distinguishes a model call from a decision that actually used the model’s answer.
+
 An operator can take over, ask a question and propose a change. Automated replies pause during takeover. The operator still needs the customer's confirmation to submit the change.
 
 Results distinguish recovery actions from final delivery. Delivery and cost remain **Unknown** when the necessary evidence is missing.

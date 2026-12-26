@@ -220,12 +220,23 @@ async def test_a_refused_write_goes_to_a_person_with_its_reason(desk: Desk) -> N
     assert card["tried"] == [write["why"]]
 
 
-async def test_an_address_change_names_the_parts_and_never_the_values(desk: Desk) -> None:
+@pytest.mark.parametrize("refresh", [False, True])
+async def test_an_address_change_names_the_parts_and_never_the_values(
+    desk: Desk, refresh: bool
+) -> None:
     text = "Flat 12B, landmark Clock Tower, pincode 999001"
-    case = await desk.look(await desk.chat(text, "yes", reason="ADDRESS_ISSUE"))
+    case_id = await desk.chat(text, "yes", reason="ADDRESS_ISSUE")
+    if refresh:
+        # The courier now returns the updated address when the worker reads the parcel.
+        [awb] = desk.world.tms.tenants[PILOT_KEY].shipments
+        await desk.world.services.hints.read_parcel(
+            desk.pilot.id, awb, lane=Lane.START, by="direct"
+        )
+    case = await desk.look(case_id)
     [write] = case["writes"]
     assert write["state"] == "SUCCEEDED"
     assert write["change"]["changed_fields"] == ["house and street", "landmark"]
+    assert case["offers"][0]["change"]["changed_fields"] == write["change"]["changed_fields"]
     assert "address change (house and street, landmark)" in write["why"]
     [first, _] = [each for each in case["messages"] if each["sender"] == "customer"]
     assert first["ai_saw"]["sent"] is False
@@ -444,8 +455,15 @@ class SilentModel:
         return Answer(None, "daily_cap")
 
 
-async def test_what_the_ai_saw_is_the_masked_text_or_the_reason(database: URL) -> None:
-    model = StubModel(said("reschedule", day="tomorrow"))
+@pytest.mark.parametrize(
+    ("day", "reader"),
+    [("relative_to_proposal", "Read by the AI"), ("tomorrow", "Read by our rules")],
+)
+async def test_what_the_ai_saw_is_the_masked_text_or_the_reason(
+    database: URL, day: str, reader: str
+) -> None:
+    # A call was made either way. Only an answer that respects the refusal is used.
+    model = StubModel(said("reschedule", day=day))
     async with DeskWorld.running(database, classifier=model) as world:
         desk = Desk(world, await world.staff(), await world.pilot())
         text = "arre nahi, us din nahi, uske agle din 9812345678 pe call karke"
@@ -462,7 +480,7 @@ async def test_what_the_ai_saw_is_the_masked_text_or_the_reason(database: URL) -
     assert "9812345678" not in json.dumps(case)
     assert [entry["title"] for entry in steps(case, "understood")] == [
         "Read by our rules",
-        "Read by the AI",
+        reader,
     ]
 
 
