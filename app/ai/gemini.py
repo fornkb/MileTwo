@@ -2,8 +2,9 @@
 
 Checked against the official reference in December 2026:
 - `responseMimeType` with `responseJsonSchema` asks for JSON that follows our schema.
-- `thinkingLevel` needs Gemini 3 or newer. "low" is the least that every 3.x Flash accepts,
-  and thinking counts towards `maxOutputTokens`.
+- `thinkingLevel` needs Gemini 3 or newer, and thinking counts towards `maxOutputTokens`.
+  Filling in our form needs little of it, so we ask for the least that the model accepts:
+  "minimal" for Flash-Lite, "low" for the other Flash models.
 - Gemini 3.6 Flash and newer accept `temperature` but ignore it.
 - A blocked prompt has `promptFeedback.blockReason` and no candidate.
 """
@@ -67,7 +68,7 @@ class Gemini:
         reply = await post(
             self._http,
             f"/v1beta/models/{quote(self.model, safe='')}:generateContent",
-            _request(system, user),
+            _request(self.model, system, user),
             key_header="x-goog-api-key",
             key=self._key,
             seconds=seconds,
@@ -79,7 +80,11 @@ class Gemini:
         await self._http.aclose()
 
 
-def _request(system: str, user: str) -> dict[str, Any]:
+def least_thinking(model: str) -> str:
+    return "minimal" if "flash-lite" in model else "low"
+
+
+def _request(model: str, system: str, user: str) -> dict[str, Any]:
     return {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -88,7 +93,7 @@ def _request(system: str, user: str) -> dict[str, Any]:
             "responseJsonSchema": GEMINI_SCHEMA,
             "temperature": 0,
             "maxOutputTokens": MAX_OUTPUT_TOKENS,
-            "thinkingConfig": {"thinkingLevel": "low"},
+            "thinkingConfig": {"thinkingLevel": least_thinking(model)},
         },
     }
 

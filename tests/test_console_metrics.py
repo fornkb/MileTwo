@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import insert, select, text, update
 
+from app.console.costs import read_usage
 from app.console.metrics import Metrics, Parcel, never_allowed, read_parcels, summarize
 from app.console.scope import Kind, Scope
 from app.core.locks import lock_conversation, lock_shipment
@@ -531,7 +532,11 @@ async def test_a_large_cohort_is_read_in_time(world: World, fake_clock: FakeCloc
     result = await numbers(world, tenant)
     assert result.shipments.value == 5001
     assert result.contacted.numerator == 5001
-    assert perf_counter() - started < 3
+    async with short_transaction(world.engine) as connection:
+        day = date(2026, 12, 22)
+        parcels = await read_parcels(connection, staff_of(tenant), None, day, day)
+        assert (await read_usage(connection, parcels)).openers == 5001
+    assert perf_counter() - started < 5
 
 
 async def copy_rows(connection: Any, table: str, changed: dict[str, str]) -> None:

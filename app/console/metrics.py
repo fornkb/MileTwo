@@ -425,7 +425,9 @@ def summarize(
     *,
     quiet: QuietHours | None = None,
     suppressed: Collection[UUID] = frozenset(),
+    cost: Metric | None = None,
 ) -> Metrics:
+    """`cost` comes from app/console/costs.py, because it needs more than the parcels."""
     contacted = [parcel for parcel in parcels if parcel.contacted_at is not None]
     resolved = [parcel for parcel in parcels if parcel.resolved]
     written = [parcel for parcel in resolved if parcel.written_at is not None]
@@ -469,7 +471,7 @@ def summarize(
             "shipments",
             "The courier has not reported a delivery. We do not guess it from bookings.",
         ),
-        cost=_unavailable("INR", "Not measured yet. Above ₹10 it needs a reason."),
+        cost=cost or _unavailable("INR", "Not measured yet. Above ₹10 it needs a reason."),
         by_reason=_breakdown(parcels, lambda parcel: parcel.reason),
         by_language=_breakdown(parcels, lambda parcel: parcel.language or "unknown"),
     )

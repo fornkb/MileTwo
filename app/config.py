@@ -6,12 +6,22 @@ Error text names the variable and the problem, never the value.
 import base64
 import binascii
 import re
+from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 from app.db.url import parse_database_url
@@ -39,6 +49,63 @@ class AppEnv(StrEnum):
 
 class ConfigurationRefused(Exception):
     """Safe to print."""
+
+
+_Rupees = Annotated[Decimal, Field(ge=0, le=100)]
+_PerMillion = Annotated[Decimal, Field(ge=0, le=10_000)]
+_Count = Annotated[int, Field(ge=0, le=10_000_000)]
+
+
+class _Assumed(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True, hide_input_in_errors=True)
+
+
+class ModelPrice(_Assumed):
+    model: Annotated[str, Field(min_length=1, max_length=64)]
+    input_per_million: _PerMillion
+    output_per_million: _PerMillion
+
+
+class CostAssumptions(_Assumed):
+    """What the operator says that things cost. A field that is missing is unknown, not zero."""
+
+    source: Annotated[str, Field(min_length=3, max_length=200, pattern=r"^[^\r\n]*\S$")] | None = (
+        None
+    )
+    as_of: Annotated[date, Field(ge=date(2020, 1, 1))] | None = None
+
+    # WhatsApp, in ₹ for each message.
+    inr_per_opener: _Rupees | None = None
+    inr_per_reminder: _Rupees | None = None
+    inr_per_reply: _Rupees | None = None
+    # What is still free on the account, in ₹ for all messages together. 0: nothing.
+    allowance_left_inr: Annotated[Decimal, Field(ge=0, le=10_000_000)] | None = None
+    # Used in place of the counted messages.
+    openers: _Count | None = None
+    reminders: _Count | None = None
+    replies: _Count | None = None
+
+    # The models. `currency` is the one of the prices, `inr_per_unit` its rate.
+    model_prices: Annotated[tuple[ModelPrice, ...], Field(max_length=20, strict=False)] = ()
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] | None = None
+    inr_per_unit: Annotated[Decimal, Field(gt=0, le=10_000)] | None = None
+    # For a call that ended without telling us its tokens, for example after a timeout.
+    input_tokens_if_not_reported: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
+    output_tokens_if_not_reported: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
+
+    # People.
+    staff_minutes_per_chat: Annotated[Decimal, Field(ge=0, le=480)] | None = None
+    staff_inr_per_minute: Annotated[Decimal, Field(ge=0, le=1_000)] | None = None
+
+    @model_validator(mode="after")
+    def _says_where_it_comes_from(self) -> Self:
+        if self.model_fields_set - {"source", "as_of"} and not (self.source and self.as_of):
+            raise ValueError("source and as_of are needed beside any other value")
+        if self.model_prices and self.currency is None:
+            raise ValueError("model_prices needs a currency")
+        if len({price.model for price in self.model_prices}) < len(self.model_prices):
+            raise ValueError("a model appears twice in model_prices")
+        return self
 
 
 class Settings(BaseSettings):
@@ -88,6 +155,8 @@ class Settings(BaseSettings):
     # Write first to customers of our own TMS key. Off until the owner wants real openers.
     openers_enabled: bool = False
     ops_contact: str | None = None
+    # One JSON object with the prices behind "Cost for each rescue". Empty: the cost is unknown.
+    cost_assumptions: Annotated[CostAssumptions | None, NoDecode] = None
 
     # AI. A missing key skips that provider. Nothing here can enable a paid one.
     ai_enabled: bool = True
@@ -95,7 +164,7 @@ class Settings(BaseSettings):
     ai_provider: Literal["gemini"] = "gemini"
     ai_fallback: Literal["groq"] = "groq"
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: SecretStr | None = None
     openai_compat_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "openai/gpt-oss-20b"
@@ -103,7 +172,7 @@ class Settings(BaseSettings):
     ai_timeout_seconds: Annotated[float, Field(gt=0, le=6)] = 6
     ai_max_concurrent: Annotated[int, Field(ge=1, le=10)] = 2
     gemini_max_per_minute: Annotated[int, Field(ge=1)] = 8
-    gemini_max_per_day: Annotated[int, Field(ge=1)] = 200
+    gemini_max_per_day: Annotated[int, Field(ge=1)] = 450
     groq_max_per_minute: Annotated[int, Field(ge=1)] = 5
     groq_max_per_day: Annotated[int, Field(ge=1)] = 90
 
@@ -171,6 +240,24 @@ class Settings(BaseSettings):
         if not all(strong) or len(set(codes)) < len(codes):
             raise ValueError("every code must be different, random and at least 24 characters")
         return value
+
+    @field_validator("cost_assumptions", mode="before")
+    @classmethod
+    def _cost_json(cls, value: object) -> object:
+        """Read as JSON here, so that a mistake is named without repeating the text."""
+        if not isinstance(value, str):
+            return value
+        try:
+            return CostAssumptions.model_validate_json(value)
+        except ValidationError as exc:
+            problems = (
+                f"{'.'.join(str(part) for part in error['loc'])} "
+                f"{error['msg'].removeprefix('Value error, ')}".strip()
+                for error in exc.errors(
+                    include_input=False, include_context=False, include_url=False
+                )
+            )
+            raise ValueError("; ".join(problems)) from None
 
     @field_validator("quiet_hours")
     @classmethod

@@ -133,3 +133,12 @@ it("writes a real table, with the reason beside a number we do not have", () => 
   expect(html.match(/scope="row"/g)).toHaveLength(10);
   expect(html).toContain("The courier has not reported a delivery to us.");
 });
+
+it("shows the cost of a rescue with the server's own words", () => {
+  const cost = (value: number | null) =>
+    fact("Cost for each rescue", metrics({ cost: metric({ value, numerator: 8, denominator: 20, unit: "INR", note: "An estimate." }) }));
+  expect(cost(0.77625)).toEqual({ name: "Cost for each rescue", value: "₹0.78", base: "An estimate." });
+  expect(cost(0.001)?.value).toBe("Under ₹0.01");
+  expect(cost(0)?.value).toBe("₹0.00");
+  expect(cost(null)?.value).toBe("N/A");
+});
