@@ -13,7 +13,14 @@ import pytest
 from app.agent.guess import from_model
 from app.agent.policy import decide
 from app.agent.states import State
-from app.agent.steps import Book, PendingOffer, Reply, ShowOutcome, Situation
+from app.agent.steps import (
+    Book,
+    PendingOffer,
+    Reply,
+    ShowOutcome,
+    Situation,
+    known_details,
+)
 from app.ai.types import Classified, Intent
 from app.clock import IST
 from app.core.rules import AddressChange, Payload, PaymentChange, Reattempt, Return, Slot
@@ -159,6 +166,44 @@ def test_a_yes_about_the_delivery_confirms_nothing_else(kind: str, text: str) ->
         ("address", "yes new house"),
         ("address", "haan pin galat hai"),
         ("address", "aama aana landmark thappu"),
+        # They name the offer, and still want something else.
+        ("return", "yes i havent cancelled"),
+        ("return", "aama naan cancel pannala"),
+        ("return", "ஆமா நான் கேன்சல் பண்ணல"),
+        ("return", "ok cancel the return"),
+        ("return", "haan return cancel karo"),
+        ("return", "haan return ko cancel karo"),
+        ("return", "haan return nahi chahiye"),
+        ("return", "yes return should be cancelled"),
+        ("return", "aama return a cancel pannunga"),
+        ("return", "haan mujhe wapas bhej do"),
+        ("return", "yes send it back to me"),
+        ("return", "haan wapas mere ko"),
+        ("return", "हां मुझे वापस भेज दो"),
+        ("return", "ஆமா எனக்கு திருப்பி அனுப்புங்க"),
+        ("return", "yes can i return it"),
+        ("return", "haan main hoon"),
+        ("return", "yes i am"),
+        ("payment", "yes could it be online"),
+        ("address", "yes would the address be this"),
+        ("return", "yes cancel later"),
+        ("return", "yes return only after refund"),
+        ("return", "haan mera hai"),
+        ("return", "yes its mine"),
+        ("return", "haan mujhe dena"),
+        ("return", "हां मेरा है"),
+        ("return", "aama enakku dhan"),
+        ("return", "ஆமா என்னோட தான்"),
+        ("payment", "yes i didnt pay online"),
+        ("payment", "haan baad mein online"),
+        ("payment", "ok half online"),
+        ("payment", "yes discount milega online"),
+        ("payment", "ghar pe online kar dunga ok"),
+        ("address", "haan dusra address"),
+        ("address", "yes different address"),
+        ("address", "ஆமா வேற முகவரி"),
+        ("address", "ok address change karo"),
+        ("address", "ok change it"),
     ],
 )
 def test_a_yes_that_may_mean_the_opposite(kind: str, text: str) -> None:
@@ -182,6 +227,29 @@ def test_a_bare_yes_confirms_every_offer(kind: str, text: str) -> None:
     [
         ("return", "yes return it"),
         ("return", "haan wapas bhej do"),
+        ("return", "yes, cancel the delivery and return the order"),
+        ("return", "haan delivery cancel karke order wapas bhej do"),
+        ("return", "हां डिलीवरी रद्द करके ऑर्डर वापस भेज दो"),
+        ("return", "ஆமா டெலிவரியை ரத்து செய்து ஆர்டரைத் திருப்பி அனுப்புங்க"),
+        ("return", "yes return my order"),
+        ("return", "haan nahi chahiye"),
+        ("return", "haan mujhe nahi chahiye"),
+        ("return", "हां नहीं चाहिए"),
+        ("return", "yes dont want it"),
+        ("return", "haan wapas bhej dein"),
+        ("return", "हां वापस भेज दें"),
+        ("return", "haan mujhe return karna hai"),
+        ("return", "yes i want to return it"),
+        ("return", "yes i am sure"),
+        ("return", "ஆம், ரத்து செய்து திருப்பி அனுப்புங்கள்"),
+        ("return", "ஆமா திருப்பி அனுப்பலாம்"),
+        ("payment", "haan main online pay karunga"),
+        ("payment", "yes i want to pay online"),
+        ("payment", "ஆமா மாத்தலாம்"),
+        ("payment", "aama maathunga"),
+        ("address", "haan yehi sahi hai"),
+        ("payment", "yes switch it"),
+        ("payment", "हां बदल दो"),
         ("payment", "ok i will pay online"),
         ("payment", "haan link bhej do"),
         ("address", "yes this address is right"),
@@ -320,6 +388,21 @@ def test_a_refused_day_does_not_come_back_with_the_next_slot() -> None:
     assert payload is None or payload.date != TOMORROW, step
 
 
+def test_a_repeated_wish_does_not_bring_the_same_question_without_end() -> None:
+    offer = PendingOffer(UUID(int=1), "digest", 1, Return(reason="CUSTOMER REQUESTED RETURN"))
+    chat = Situation(
+        version=1, state=State.AWAITING_CONFIRMATION, language=Language.ENGLISH, offer=offer
+    )
+    first = decide(chat, understand("cancel it"), saw=1, received=NOW, now=NOW)
+    assert isinstance(first, Reply)
+    assert (first.template, first.unclear) == ("confirm_rto", True)
+    second = decide(
+        replace(chat, unclear_turns=1), understand("cancel it"), saw=2, received=NOW, now=NOW
+    )
+    assert isinstance(second, Reply)
+    assert second.state is State.NEEDS_HUMAN
+
+
 @pytest.mark.parametrize("text", ["not tomorrow", "kal nahi", "im out tomorrow"])
 def test_a_refused_day_stays_refused_in_the_next_message(text: str) -> None:
     offer = PendingOffer(UUID(int=1), "digest", 1, Reattempt(date=TOMORROW, slot=Slot.EVENING))
@@ -337,6 +420,36 @@ def test_a_refused_day_stays_refused_in_the_next_message(text: str) -> None:
     assert second.template == "ask_when"
     assert second.draft is not None
     assert second.draft.slot is Slot.MORNING
+
+
+NO_DAY = (
+    *(
+        "not tomorrow",
+        "kal nahi hoga shaam ko",
+        "tomorrow not possible, morning",
+        "im out tomorrow",
+    ),
+    *("tomorrow or wednesday", "kal exam hai parso shaam", "not wednesday", "yes", "any day"),
+)
+
+
+@pytest.mark.parametrize("first", NO_DAY)
+@pytest.mark.parametrize("second", NO_DAY)
+def test_nobody_is_asked_for_the_day_without_end(first: str, second: str) -> None:
+    """Two messages in turn, eight times. An offer or a person must come soon."""
+    chat = Situation(version=1, state=State.OPENED, language=Language.ENGLISH)
+    for asked, text in enumerate((first, second) * 4, start=1):
+        step = decide(chat, understand(text), saw=99, received=NOW, now=NOW)
+        if not isinstance(step, Reply) or step.state is State.NEEDS_HUMAN:
+            return
+        assert asked <= 4, (first, second)
+        chat = replace(  # as the store keeps it
+            chat,
+            state=step.state,
+            last_question=step.template,
+            draft=step.draft or known_details(chat),
+            unclear_turns=chat.unclear_turns + 1 if step.unclear else 0,
+        )
 
 
 @pytest.mark.parametrize(

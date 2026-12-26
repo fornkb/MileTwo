@@ -135,7 +135,7 @@ def test_a_day_that_is_not_clear_never_brings_the_old_one_back() -> None:
     assert isinstance(said, Reply), "two days were named, so we ask and do not pick one"
     assert (said.template, said.unclear) == ("ask_when", True)
     assert said.draft == Draft(slot=Slot.MORNING)
-    again = step(chat(draft=said.draft, unclear_turns=1, last_question="ask_when"), heard)
+    again = step(chat(draft=said.draft, unclear_turns=2, last_question="ask_when"), heard)
     assert isinstance(again, Reply)
     assert (again.state, again.reason) == (State.NEEDS_HUMAN, "unclear")
 

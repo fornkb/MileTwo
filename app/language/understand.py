@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from app.core.rules import SLOT_ENDS, Slot
 from app.language.lexicon import Hint, Kind
@@ -142,32 +143,42 @@ _NOT_SHOPPING = _word_set(  # "phone karke batao", "accha phone number batao"
     "number no kar karo karna karke karein kijiye krke kro pe par time call नंबर कर करो करना करके पर "
     "पे நம்பர் எண் பண்ணுங்க பண்ணு செய்யுங்கள் pannunga pannu panni"
 )
-# A return, a payment and an address need a bare yes. "Ok, I am at home" is none, because it
-# speaks of a delivery. Only these words may stand beside the yes. Any other one, and we ask again.
+# A return, a payment and an address need a bare yes, or one that names exactly this offer. "Ok, I
+# am at home" is none, because it speaks of a delivery. Only these small words may stand beside the
+# yes. With any other word we ask again.
+_NEEDS_A_BARE_YES = {Action.RTO, Action.PAYMENT_MODE, Action.ADDRESS}
 _ADDS_NOTHING = _word_set(
-    "please pls plz plss sir madam maam hi hello hey dear kindly i im ill we my me mine our "
-    "you your it its is are be will would can could shall should the a an to this that thats "
-    "do does just also so well team for hai h hain he ho hoon hun hu ka ki ke ko mein "
-    "main mai mujhe mera meri mere hum hame hamara hamari aap ap aapka ye yeh yah wo woh toh "
-    "bhi kar karo karna kr kro krna karein kare karen kariye kijiye kijiyega de dena dijiye "
-    "dijiyega dein den hoga hogi yaar yar saab sahab sahib namaste namaskar pranam accha acha "
-    "achha achcha kripya krupya yahi wahi bas है हैं हो हूं का की के को में मैं मुझे मेरा "
-    "मेरी मेरे हम हमें हमारा हमारी आप आपका यह ये वह वो तो ही भी कर करो करना करें कीजिए दे "
-    "देना दीजिए दें होगा होगी यार साहब नमस्ते नमस्कार अच्छा कृपया प्लीज सर मैडम यही वही बस "
-    "naan nan en enakku enaku ennoda indha intha idhu ithu adhu athu dhan than thaan daan um "
-    "nga da pa ya mattum vanakkam vanakam dhayavu thayavu seidhu seithu anna akka நான் என் "
-    "எனக்கு என்னோட என்னுடைய இந்த இது அது தான் மட்டும் வணக்கம் தயவு செய்து ப்ளீஸ் பிளீஸ் சார் "
-    "மேடம்"
+    "करके செய்து பண்ணி please pls plz plss sir madam maam hi hello hey dear kindly you your "
+    "it its is are be will would can could shall should the a an to this that thats do does "
+    "just also so well team hai h hain he ho ka ki ke ko mein aap ap aapka ye yeh yah wo woh "
+    "toh bhi kar karo karna kr kro krna karein kare karen kariye kijiye kijiyega hoga hogi "
+    "yaar yar saab sahab sahib namaste namaskar pranam accha acha achha achcha kripya krupya "
+    "yahi wahi bas है हैं हो का की के को में आप आपका यह ये वह वो तो ही भी कर करो करना करें "
+    "कीजिए होगा होगी यार साहब नमस्ते नमस्कार अच्छा कृपया प्लीज सर मैडम यही वही बस indha intha "
+    "idhu ithu adhu athu dhan than thaan daan um nga da pa ya mattum vanakkam vanakam dhayavu "
+    "thayavu seidhu seithu anna akka இந்த இது அது தான் மட்டும் வணக்கம் தயவு ப்ளீஸ் பிளீஸ் "
+    "சார் மேடம் sure then mam by with se से karke chalo चलो thambi அண்ணா அக்கா 😊 🙂 yehi"
+)
+# "Haan, mera hai" and "yes, I am" say too little. "Yes, I will return my order" is clear.
+_WHEN_NAMED = _word_set(
+    "le lo lijiye jao jaiye ले लो लीजिए जाओ जाइए my mine our mera meri mere hum hamara hamari "
+    "मेरा मेरी मेरे हम हमारा हमारी en ennoda என் என்னோட என்னுடைய i im ill am we main mai मैं "
+    "naan nan நான் hoon hun hu हूं dein दें dijiye dijiyega दीजिए want need to karunga "
+    "karungi karenge dunga dungi denge करूंगा करूंगी करेंगे ku கு"
+)
+# "Haan, mujhe wapas bhej do" can mean "send it to me again". "Mujhe return karna hai" cannot.
+_TO_ME = _word_set("me mujhe hame enakku enaku मुझे हमें எனக்கு mujhko मुझको")
+_TO_DO = _word_set("karna करना krna want")
+_ASKS_FIRST = _word_set("can could would will shall should")  # "yes, can I return it"
+_ASKS_ABOUT = _word_set("i we you it that this the")
+_CANCELS = _word_set("cancel cancelled canceled cancellation रद्द कैंसिल कैंसल ரத்து கேன்சல்")
+_JOINS = _word_set("karke kar ke krke करके செய்து பண்ணி pannitu pannittu")
+_CHANGES = _word_set(  # "yes, change it" to online payment
+    "change it update switch badal badlo do kar dein बदल बदलो दो दें maathunga mathunga maathalam "
+    "மாத்துங்க மாற்றுங்கள் மாத்தலாம் மாற்றலாம்"
 )
 _KEEPS = _word_set("rakh रख")  # "haan rakh lo" may mean that they keep it
 _AT_THE_DOOR = _word_set("delivery deliver courier boy डिलीवरी डिलिवरी कूरियर டெலிவரி கூரியர்")
-_NAMES_ADDRESS = _word_set("address addres adress pata पता एड्रेस முகவரி அட்ரஸ் விலாசம் mugavari")
-_OLD = _word_set("old purana purane purani puraana पुराना पुराने पुरानी pazhaya palaya பழைய")
-_WISH_OF = {
-    Action.RTO: _REFUSALS,
-    Action.PAYMENT_MODE: {Want.PAY_ONLINE},
-    Action.ADDRESS: {Want.ADDRESS},
-}
 _EXACTNESS = ("beyond", "month_end", "day", "offset", "weekday")
 _PHONE_DIGITS = 9
 _CLOCK_HOURS = 12
@@ -481,39 +492,83 @@ class _Message:
 
     def _is_no_bare_yes(self) -> bool:
         """ "Ok, I am at home" when we offer a return, a payment or an address: we ask again."""
-        if self._offered not in _WISH_OF:
+        if self._offered not in _NEEDS_A_BARE_YES:
             return False
-        wish = _WISH_OF[self._offered]
-        named = any(_wants(clause, self._offered) & wish for clause in self._clauses)
-        subject = _SUBJECT.get(self._offered, set())
-        for mark in self._marks:
-            words = set(self._reading.words(mark).split())
-            if self._offered is Action.ADDRESS and (
-                mark.kind is Kind.WRONG
-                or words & _OLD
-                or (mark.value is Want.ADDRESS and not words & _NAMES_ADDRESS)
-            ):
-                return True  # "yes, the pin is wrong", "yes, the old address"
-            if self._offered is Action.PAYMENT_MODE and words & _AT_THE_DOOR:
-                return True  # "ok, GPay to the delivery boy"
-            if named or mark.kind in subject or mark.kind in (Kind.YES, Kind.CHANGE):
-                continue
-            if mark.kind is Kind.AGREE:
-                if self._offered is Action.RTO and words & _KEEPS:
-                    return True
-            elif mark.kind not in _SMALL_TALK or (
-                mark.kind in (Kind.FILLER, Kind.TO) and not words <= _ADDS_NOTHING
-            ):
-                return True
-        return False
+        named = any(self._names_offer(mark) for mark in self._marks)
+        said = [word for mark in self._marks for word in self._reading.words(mark).split()]
+        pairs = list(pairwise(said))
+        asks = any(one in _ASKS_FIRST and other in _ASKS_ABOUT for one, other in pairs)
+        if self._offered is Action.RTO and ("mere", "ko") in pairs:
+            return True  # "haan wapas mere ko": back to me
+        return (
+            asks
+            or self._cancels_the_return()
+            or not all(
+                self._names_offer(mark) or self._fits_a_yes(mark, named=named)
+                for mark in self._marks
+            )
+        )
+
+    def _names_offer(self, mark: Mark) -> bool:
+        if self._offered is Action.RTO:
+            return mark.value in _REFUSALS or self._refuses_parcel(mark)
+        if self._offered is Action.PAYMENT_MODE:
+            return mark.kind in (Kind.PAY, Kind.ONLINE) or mark.value is Want.PAY_ONLINE
+        return mark.kind is Kind.ADDRESS
+
+    def _refuses_parcel(self, negation: Mark) -> bool:
+        """The "nahi" of "nahi chahiye", which is one phrase and asks for the return."""
+        return negation.kind in _NEGATIONS and any(
+            mark.start == negation.start and mark.value in _REFUSALS for mark in self._marks
+        )
+
+    def _fits_a_yes(self, mark: Mark, *, named: bool) -> bool:
+        words = set(self._reading.words(mark).split())
+        returns = self._offered is Action.RTO
+        if mark.kind is Kind.AGREE:
+            return not (returns and words & _KEEPS)
+        if mark.kind in (Kind.FILLER, Kind.TO):
+            fits = _ADDS_NOTHING
+            if named or sum(other.kind is Kind.YES for other in self._marks) > 1:
+                fits = fits | _WHEN_NAMED  # "yes, I am sure"
+            clear = any(self._words(clause) & _TO_DO for clause in self._clauses) or any(
+                self._refuses_parcel(other) for other in self._marks
+            )
+            if named and (clear or not returns):
+                fits = fits | _TO_ME
+            return words <= fits
+        if mark.kind in (Kind.CHANGE, Kind.VAGUE):
+            # We ask "shall we switch to online payment?", but "is this address correct?"
+            return self._offered is Action.PAYMENT_MODE and words <= _CHANGES | _ADDS_NOTHING
+        if mark.value is Hint.PARCEL:  # "yes, cancel my order", but not "GPay to the delivery boy"
+            return named and (returns or not words & _AT_THE_DOOR)
+        return mark.kind in (Kind.YES, Kind.AND) or mark.kind in _SMALL_TALK
+
+    def _cancels_the_return(self) -> bool:
+        """ "Cancel the return" and "return nahi chahiye", but not "cancel karke return karo"."""
+        wishes = [i for i, mark in enumerate(self._marks) if mark.value is Want.RETURN]
+        if self._offered is not Action.RTO or len(wishes) < 2:
+            return False
+        between = self._marks[wishes[0] : wishes[-1] + 1]
+        said = [set(self._reading.words(mark).split()) for mark in between]
+        joined = any(mark.kind in (Kind.AND, Kind.BREAK) for mark in between)
+        joined = joined or any(words & _JOINS for words in said)
+        opposite = any(words & _CANCELS for words in said) or any(
+            map(self._refuses_parcel, between)
+        )
+        return opposite and not joined
 
     def _yes(self) -> bool:
         for clause in self._clauses:
             if clause.approves:
                 continue
             for position, mark in enumerate(clause.marks):
-                if mark.kind is Kind.YES and position not in clause.negated:
-                    return True
+                if mark.kind is not Kind.YES:
+                    continue
+                following = clause.marks[position + 1 :]
+                agrees = self._offered is Action.RTO and any(map(self._refuses_parcel, following))
+                if agrees or position not in clause.negated:
+                    return True  # "haan, nahi chahiye" is a yes to the return
         return self._has(Kind.AGREE) and all(
             mark.kind in _SMALL_TALK | {Kind.AGREE} for mark in self._marks
         )
@@ -529,6 +584,8 @@ class _Message:
             if clause.past:
                 continue
             for position, mark in enumerate(clause.marks):
+                if self._offered is Action.RTO and self._refuses_parcel(mark):
+                    continue  # "haan, nahi chahiye" is no no to the return
                 if mark.kind is Kind.NO or (
                     mark.kind is Kind.WRONG and not clause.has(Kind.ADDRESS)
                 ):
@@ -781,6 +838,8 @@ class _Message:
             if clause.past and not settled:
                 return True
             for position, mark in enumerate(clause.marks):
+                if mark.kind in (Kind.CHANGE, Kind.VAGUE) and self._fits_a_yes(mark, named=True):
+                    continue  # "yes, change it" is what we offer
                 if mark.kind in placed | subject or (
                     placed and self._reading.may_be(mark, Kind.SPOT)
                 ):

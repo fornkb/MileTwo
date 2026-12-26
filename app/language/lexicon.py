@@ -233,7 +233,8 @@ _NEUTRAL: Phrases = {
     _YES: "yes, y, yeah, yep, yup, ok, okay, okk, okey, okie, oky, kk, sure, confirm, confirmed, "
     "done, correct, right, fine, 👍, 👌, ✅, ✔, ☑, 💯, 🆗",
     _one(Kind.NO): "no, nope, 👎, ❌",
-    _FILLER: "please, pls, plz, plss, plese, pleas, sir, madam, maam, hi, hello, hey, helo, 😊, "
+    _FILLER: "please, pls, plz, plss, plese, pleas, sir, madam, maam, mam, hi, hello, hey, helo, "
+    "😊, "
     "🙂, 😀, 😃, 😄, 😁",
     _AGREE: "ji, k",
     _FILLER + _FILLER: "good morning, good evening, good afternoon, good night, gud morning, gm",
@@ -318,7 +319,8 @@ _ENGLISH: Phrases = {
     _month(12): "december, dec",
     _MORNING: "early morning",
     _EVENING: "late evening, evenings, nights",
-    _YES: "yes yes, agreed, perfect, great, thats fine, thats right, thats correct, sounds good, "
+    _YES: "yes yes, of course, yes of course, proceed, please proceed, "
+    "agreed, perfect, great, thats fine, thats right, thats correct, sounds good, "
     "works for me, that works, this works, it works, go ahead, please do, all good, yes it is, "
     "good, absolutely, definitely, okay fine",
     _NOT: "not, dont, do not, cant, can not, cannot, wont, will not, never, wouldnt, couldnt, "
@@ -431,7 +433,8 @@ _ENGLISH: Phrases = {
     "worthless, donkey, donkeys, are you mad, you mad, lazy fellows, "
     "waste company, cheating company, cheater, cheats, fcuk, fuk",
     _WRONG: "wrong, incorrect",
-    _CHANGE: "change, changed, new, update, updated, modify, different, moved, shifted, edit",
+    _CHANGE: "switch, switch it, "
+    "change, changed, new, update, updated, modify, different, moved, shifted, edit",
     _MOVED: "new house, new home, moved house, shifted house, shifted home, old address",
     _HUMAN: "talk to a person, talk to person, talk to someone, talk to somebody, talk to a human, "
     "talk to human, speak to a person, speak to someone, speak to somebody, speak to a human, "
@@ -605,7 +608,8 @@ _HINGLISH: Phrases = {
     _QUESTION: "kya, kyun, kyu, kyon, kiyu, kab, kaise, kaisa, kaun, kon, kahan, kaha par, "
     "kidhar, kitna, kitne, kitni, kaunsa, konsa, kaunse, kis, kisne",
     _IF: "agar, agr, yadi, warna, varna, nahi to, nahi toh, nahin to, shayad, jab tak, jab, agar",
-    _FILLER: "maine, itne, bar bar, baar baar, payega, payegi, paega, payenge, paunga, paungi, "
+    _FILLER: "karunga, karungi, karenge, kar dunga, kar dungi, kar denge, "
+    "maine, itne, bar bar, baar baar, payega, payegi, paega, payenge, paunga, paungi, "
     "karao, dete, deta, hai, h, hain, he, ho, hoon, hun, hu, ka, ki, ke, "
     "k, se, mein, me, main, mai, "
     "mujhe, mujhko, muje, mera, meri, mere, hum, hame, humein, hamein, hamara, hamare, hamari, "
@@ -619,7 +623,7 @@ _HINGLISH: Phrases = {
     "namaste, namaskar, namaskaar, pranam, achha, acha, accha, achcha, kripya, krupya, kripaya, "
     "meherbani, koi baat nahi, koi baat nhi, koi dikkat nahi, koi dikat nahi, "
     "koi problem nahi, koi, kisi, kuch, kabhi, kabhi bhi, kisi bhi, aas paas, karib, kareeb, "
-    "lagbhag, pe, dono, sab, log, hota, hoti, hote, wahi, yahi, wahin, yahin, yahan, yaha, "
+    "lagbhag, pe, dono, sab, log, hota, hoti, hote, wahi, yahi, yehi, wahin, yahin, yahan, yaha, "
     "wahan, waha, agle, agla, is baar, khud, sun lo, suno, suniye, sun bhai, sun na, dekho, "
     "dekhiye, bolo, bola, boliye, bol, bataya, kaha, "
     "shubh prabhat, suprabhat, theek se, der, tarah, apna, apne, apni, ne, baje tak, zara, jara, "
@@ -723,7 +727,8 @@ _HINGLISH: Phrases = {
     _FILLER + _VAGUE: "pata nahi, pata nahin, pata nhi",
     _WRONG: "galat, glt, sahi nahi, sahi nahi hai, theek nahi, theek nahi hai, thik nahi, "
     "thik nahi hai, sahi nhi, theek nhi, galat hai, sahi nhi hai, thik nhi",
-    _CHANGE: "naya, nayi, naye, badal, badal do, badlo pata, badalna, badal gaya, badal gya, "
+    _CHANGE: "badal dein, "
+    "naya, nayi, naye, badal, badal do, badlo pata, badalna, badal gaya, badal gya, "
     "badla, badla hai, badal dijiye, shift ho gaya, shift ho gaye, shift, change karna, "
     "change karo, change kar do, change ho gaya, change karna hai, dusra, doosra, dusre, doosre, "
     "update kar do, update karo, update karna",
@@ -806,6 +811,7 @@ _HINGLISH: Phrases = {
     "baat karwaiye, aadmi se baat, kisi insaan, baat krni hai, baat krna hai, kisi aadmi se baat, "
     "kisi insaan se baat, kisi se baat karni hai, customer care se baat",
     _RETURN: "delivery band karo, delivery band kar do, delivery rok do, delivery roko, "
+    "wapas bhej dein, wapas bhej den, wapas kar dein, wapis bhej dein, vapas bhej dein, "
     "wapas kar do, wapas karo, wapas karna, wapas karna hai, wapas le jao, wapas le lo, "
     "wapas bhej do, wapas bhejo, wapis kar do, wapis karo, wapis karna hai, wapis le jao, "
     "wapis bhej do, wapis bhejo, wapas kar dijiye, wapas kardo, wapas bhej dijiye, wapas krdo, "
@@ -969,13 +975,14 @@ _HINDI: Phrases = {
     _ADDRESS: "पता, एड्रेस, पते, अड्रेस, लोकेशन, पिनकोड, पिन कोड",
     _FILLER + _VAGUE: "पता नहीं, पता नही",
     _WRONG: "गलत, गलत है, सही नहीं, सही नहीं है, ठीक नहीं, ठीक नहीं है",
-    _CHANGE: "नया, नई, नये, नए, बदल, बदलना, बदलो, बदल दो, बदल गया, बदला, बदल दीजिए, बदलें, "
+    _CHANGE: "बदल दें, नया, नई, नये, नए, बदल, बदलना, बदलो, बदल दो, बदल गया, बदला, बदल दीजिए, बदलें, "
     "बदलना है, चेंज, दूसरा, दूसरे, अपडेट",
     _AGENT: "एजेंट, मैनेजर",
     _HUMAN: "इंसान से बात, किसी से बात, बात कराओ, बात करवाओ, बात करनी है, बात करना है, "
     "कस्टमर केयर, एजेंट से बात, बात करवा दो, बात करा दो, बात कराइए, बात करवाइए, "
     "किसी इंसान से बात, आदमी से बात, बात करना चाहता, बात करना चाहती, किसी व्यक्ति से बात",
-    _RETURN: "रद्द, कैंसिल, कैंसल, रद्द कर दो, रद्द कर दीजिए, कैंसिल कर दो, कैंसिल कर दीजिए, वापस, "
+    _RETURN: "वापस भेज दें, वापस कर दें, रद्द कर दें, "
+    "रद्द, कैंसिल, कैंसल, रद्द कर दो, रद्द कर दीजिए, कैंसिल कर दो, कैंसिल कर दीजिए, वापस, "
     "वापिस, रिटर्न, जरूरत नहीं, नहीं लेना, वापस ले जाओ, वापस कर दो, वापस भेज दो, "
     "वापस ले जाइए, वापस कर दीजिए, वापस भेज दीजिए, नहीं लूंगा, नहीं लूंगी, लेना नहीं है",
     _NOT_ORDERED: "ऑर्डर नहीं किया, आर्डर नहीं किया, ऑर्डर ही नहीं किया, आर्डर ही नहीं किया, "
@@ -1077,7 +1084,8 @@ _ROMAN_TAMIL: Phrases = {
     "sayangaalam, saayangaalam, sayanthram, saayandhram, saayanthram, sayandhiram, "
     "saayangalathula, iravu, raathiri, rathiri, raatri, nightu, eveningla",
     _MORNING + _FILLER: "morningla",
-    _YES: "seri, sari, serii, seringa, saringa, seri seri, aama, aamaa, aamam, aam, ama, amaam, "
+    _YES: "kandippa, "
+    "seri, sari, serii, seringa, saringa, seri seri, aama, aamaa, aamam, aam, ama, amaam, "
     "aamanga, amanga, okva seri, ok seri, seri pa, seri da, sariyana, sariyaa irukku, "
     "seriya irukku, sari dhan, seri than, seri dhan",
     _AGREE: "pannunga, pannidunga, pannirunga, seiyunga, senjidunga",
@@ -1179,7 +1187,8 @@ _ROMAN_TAMIL: Phrases = {
     _ADDRESS: "mugavari, mukavari, vilasam",
     _WRONG: "thappu, thavaru, thappa irukku, thapa iruku, sariyilla, seri illa, sari illa, "
     "sari illai, seriya illa, thavarana, thappana",
-    _CHANGE: "maathanum, mathanum, maatha, maatra, puthu, pudhu, pudhiya, maariduchu, maarudhu, "
+    _CHANGE: "maathalam, maatralam, "
+    "maathanum, mathanum, maatha, maatra, puthu, pudhu, pudhiya, maariduchu, maarudhu, "
     "maarirukku, maththanum, change pannanum, change pannunga, maaththanum, maathidunga",
     _HUMAN: "yaarkittayavadhu pesanum, yaaravadhu kitta pesanum, pesanum, pesa vendum, "
     "pesa mudiyuma, manushan kitta, aalu kitta pesanum, agent kitta pesanum, "
@@ -1190,6 +1199,7 @@ _ROMAN_TAMIL: Phrases = {
     "thirupi eduthutu ponga, return eduthukonga, "
     "order venda, order vendam, order vendaam, parcel venda, parcel vendam, "
     "delivery venda, delivery vendam, cancel pannunga, cancel pannidunga, cancel panidunga, "
+    "thiruppi anuppalam, return pannalam, cancel pannalam, "
     "return pannunga, return pannidunga, thiruppi anuppunga, thiruppi edunga, "
     "enakku venda, enakku vendam, enaku venda, enaku vendam, idhu venda, ithu vendam, ithu venda, "
     "cancel pannanum, return pannanum",
@@ -1348,7 +1358,7 @@ _TAMIL: Phrases = {
     _ARRIVES: "வரும்",
     _WILL_IT: "வருமா, வந்துடுமா, வந்துவிடுமா, வந்திடுமா, வந்து சேருமா",
     _WILL_I_GET: "கிடைக்குமா",
-    _PARCEL: "டெலிவரி, டெலிவர், ஆர்டர், ஆர்டரை, பார்சல், பார்சலை, கூரியர், பொருள், பொருளை, "
+    _PARCEL: "டெலிவரி, டெலிவரியை, டெலிவர், ஆர்டர், ஆர்டரை, ஆர்டரைத், பார்சல், பார்சலை, கூரியர், பொருள், பொருளை, "
     "டெலிவரி பாய், டெலிவரி ஆள், டெலிவரி பையன்",
     _MOVE: "வரலாம், வரலாமா, வருவீங்களா, வருவீர்களா, வருவீங்க, வர, அனுப்பி, அனுப்ப, கொண்டு, வீடு, "
     "வீட்டில், வீட்டுல, வீட்ல, வீட்டுக்கு, வீட்டிற்கு, இருப்பேன், இருப்போம், இருக்கேன், "
@@ -1389,7 +1399,8 @@ _TAMIL: Phrases = {
     _ADDRESS: "முகவரி, முகவரியை, அட்ரஸ், விலாசம், முகவரிக்கு, பின்கோடு, அட்ரஸை, முகவரியில்",
     _WRONG: "தவறு, தவறான, தப்பு, தப்பா, தவறாக, தப்பான, சரியில்லை, சரி இல்லை, சரியாக இல்லை, "
     "சரியில்ல, சரி இல்ல, தப்பா இருக்கு",
-    _CHANGE: "மாற்ற, மாற்றவும், மாற்றுங்கள், மாத்தணும், மாத்த, மாற்றம், மாறிடுச்சு, மாறிவிட்டது, "
+    _CHANGE: "மாற்றலாம், மாத்தலாம், "
+    "மாற்ற, மாற்றவும், மாற்றுங்கள், மாத்தணும், மாத்த, மாற்றம், மாறிடுச்சு, மாறிவிட்டது, "
     "புதிய, புது, மாற்றணும், மாற்ற வேண்டும், வேறு, வேற, மாறியுள்ளது",
     _AGENT: "ஏஜெண்ட், ஏஜென்ட், எஜெண்ட், மேனேஜர்",
     _HUMAN: "மனிதரிடம், மனிதருடன், யாரிடமாவது பேச, யாரிடமாவது பேசணும், பேசணும், பேச வேண்டும், "
@@ -1397,7 +1408,8 @@ _TAMIL: Phrases = {
     "மனிதரிடம் பேச வேண்டும், யார்கிட்டயாவது பேசணும், யாரிடமாவது பேச வேண்டும், வாடிக்கையாளர் சேவை",
     _RETURN: "திரும்ப எடுத்துக்கோங்க, திரும்ப எடுத்துக்கங்க, திரும்ப எடுத்துட்டு போங்க, "
     "திருப்பி எடுத்துட்டு போங்க, ரிட்டர்ன் எடுத்துக்கோங்க, "
-    "ரத்து, ரத்து செய்யுங்கள், ரத்து செய்யவும், ரத்து பண்ணுங்க, கேன்சல், "
+    "திருப்பி அனுப்பலாம், ரத்து செய்யலாம், "
+    "ரத்து, ரத்து செய்து, ரத்து செய்யுங்கள், ரத்து செய்யவும், ரத்து பண்ணுங்க, கேன்சல், "
     "கேன்சல் பண்ணுங்க, கேன்சல் பண்ணிடுங்க, கேன்சல் செய்யுங்கள், ரிட்டர்ன், திருப்பி அனுப்பு, "
     "திருப்பி அனுப்புங்கள், திருப்பி அனுப்புங்க, திருப்பி எடுத்துக்கோங்க, ரத்து செய்",
     _NOT_ORDERED: "ஆர்டர் செய்யவில்லை, ஆர்டர் பண்ணல, ஆர்டர் பண்ணலை, ஆர்டர் பண்ணவே இல்லை, "
@@ -1467,7 +1479,7 @@ _TAMIL: Phrases = {
     "தங்கம் விலை, பெட்ரோல் விலை, ரீசார்ஜ், டிக்கெட் புக்",
     _one(Kind.UNKNOWN): "மெசேஜ் வரவில்லை, மெசேஜ் வரல, மெசேஜ் வரலை, ஓடிபி வரவில்லை, ஓடிபி வரல, "
     "லிங்க் வரவில்லை, லிங்க் வரல, நான் வரவில்லை, நான் வரல",
-    _PAY: "பணம், காசு, பேமெண்ட், கட்டணம்",
+    _PAY: "பணம், காசு, பேமெண்ட், கட்டணம், கட்டணத்திற்கு, கட்டணத்துக்கு",
     _ONLINE: "ஆன்லைன், ஆன்லைனில், ஆன்லைன்ல",
     _DISCOUNT: "தள்ளுபடி, டிஸ்கவுண்ட், விலை குறை, பணம் திரும்ப, ரீஃபண்ட், ரீபண்ட், ஆஃபர், "
     "இலவச டெலிவரி, குறைத்து, விலை குறைக்க, விலையை குறைக்க, விலை குறைப்பு, கேஷ்பேக்",
