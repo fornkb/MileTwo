@@ -6,6 +6,7 @@ FAULT_REAL_WAIT=1 waits for the leases of the dead process instead of ending the
 import asyncio
 import contextlib
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -41,7 +42,10 @@ async def until_started(judge: JudgeClient, awb: str, since: float) -> tuple[Rep
 
 
 async def test_t2_kill_between_the_booking_and_the_receipt(
-    engine: AsyncEngine, database: URL, tmp_path: Path
+    engine: AsyncEngine,
+    database: URL,
+    tmp_path: Path,
+    record_property: Callable[[str, object], None],
 ) -> None:
     world = World.build(engine, SystemClock())
     world.tms.create_tenant(KEY)
@@ -90,6 +94,9 @@ async def test_t2_kill_between_the_booking_and_the_receipt(
     attempt = world.tms.tenants[KEY].shipments[awb].next_attempt
     assert attempt is not None
     assert str(int(attempt["date"][-2:])) in receipt.text
+    record_property("bookings", world.tms.bookings(awb))
+    record_property("duplicate_bookings", max(0, world.tms.bookings(awb) - 1))
+    record_property("new_process_first_answer_seconds", round(seconds["restart_receipt"], 1))
     assert world.tms.bookings(awb) == 1
     assert world.traffic(awb).count("reattempt") == 1
     assert await world.count(Message, Message.kind == "outcome") == 1

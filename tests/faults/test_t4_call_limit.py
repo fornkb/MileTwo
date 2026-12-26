@@ -5,6 +5,7 @@ tests/test_tms_limiter.py checks the limiter by itself. Here the fake TMS counts
 
 import asyncio
 from collections import Counter
+from collections.abc import Callable
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -15,7 +16,9 @@ from tests.world import World
 
 
 async def test_t4_100_requests_at_once_for_each_of_two_keys(
-    engine: AsyncEngine, fake_clock: FakeClock
+    engine: AsyncEngine,
+    fake_clock: FakeClock,
+    record_property: Callable[[str, object], None],
 ) -> None:
     world = World.build(engine, fake_clock)
     other_process = world.restarted()
@@ -44,6 +47,7 @@ async def test_t4_100_requests_at_once_for_each_of_two_keys(
         at = sorted(call.at for call in world.tms.calls_log if call.awb == awb)
         assert len(at) == 100
         worst[key] = max(sum(start <= t < start + 60 for t in at) for start in at)
+        record_property("most_calls_in_60_seconds", worst[key])
         assert worst[key] <= 30
     refused = sum(call.status == 429 for call in world.tms.calls_log)
     assert refused == 0

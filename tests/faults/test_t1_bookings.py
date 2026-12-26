@@ -13,6 +13,7 @@ FAULT_KEYS=4 makes one part do all 1,000 in one database, with four keys. That t
 import asyncio
 import os
 from collections import Counter
+from collections.abc import Callable
 from uuid import uuid4
 
 import pytest
@@ -34,7 +35,10 @@ SEED = int(os.environ.get("FAULT_SEED", "20261223"))
 
 @pytest.mark.parametrize("part", range(1, PARTS + 1), ids=lambda part: f"part{part}")
 async def test_t1_bookings_with_random_faults(
-    engine: AsyncEngine, fake_clock: FakeClock, part: int
+    engine: AsyncEngine,
+    fake_clock: FakeClock,
+    part: int,
+    record_property: Callable[[str, object], None],
 ) -> None:
     seed = SEED + part
     world = World.build(engine, fake_clock, seeded=PARCELS_PER_KEY)
@@ -79,6 +83,9 @@ async def test_t1_bookings_with_random_faults(
 
     # On the TMS side, which is what matters: one booking each.
     bookings = Counter(world.tms.bookings(chat.awb) for chat in chats)
+    record_property("bookings", sum(count * parcels for count, parcels in bookings.items()))
+    record_property("duplicate_bookings", sum((c - 1) * n for c, n in bookings.items() if c))
+    record_property("faults", sum(call.fault is not None for call in world.tms.calls_log))
     assert bookings == {1: BOOKINGS}
     keys: dict[str | None, set[str | None]] = {}
     for call in world.tms.calls_log:
