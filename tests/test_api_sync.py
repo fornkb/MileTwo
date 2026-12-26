@@ -186,21 +186,23 @@ async def test_a_crash_in_the_middle_continues_where_it_stopped(
     visitor, _, own = await visitor_with(desk, 5)
     desk.clock.advance(61)  # the openers used up calls, and a wait for a call is a try as well
     await desk.app.state.worker.tick()
-    hints, seen = desk.services.hints, list[str]()
+    hints, tried, read = desk.services.hints, list[str](), list[str]()
     real = hints.read_parcel
 
     async def breaks_once(tenant: UUID, awb: str, **options: Any) -> Any:
-        seen.append(awb)
-        if len(seen) == 4:
+        tried.append(awb)
+        if len(tried) == 4:
             raise RuntimeError("the process has a bug")
-        return await real(tenant, awb, **options)
+        result = await real(tenant, awb, **options)  # no free call raises, and it is tried again
+        read.append(awb)
+        return result
 
     monkeypatch.setattr(hints, "read_parcel", breaks_once)
     job = (await visitor.post(PATH)).body["job_id"]
     result = await ended(desk, visitor, job, step=5)
     assert (result["state"], result["done"], result["failed"]) == ("done", len(own), 0)
-    assert sorted(set(seen)) == sorted(own)
-    assert len(seen) == len(own) + 1, "only the parcel that broke was read again"
+    assert tried[3] == tried[4], "it goes on with the parcel that broke"
+    assert sorted(read) == sorted(own), "nothing that was read before the crash is read again"
     assert await desk.count(Job, Job.kind == DEMO_SYNC, Job.done_at.is_(None)) == 0
 
 

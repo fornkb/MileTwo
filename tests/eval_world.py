@@ -92,6 +92,10 @@ class RunningClock:
         self._shift += timedelta(seconds=seconds)
         self._skipped += seconds
 
+    def jump_to(self, moment: datetime) -> None:
+        """Another date and hour. Waiting times and deadlines do not notice it."""
+        self._shift = moment - datetime.now(UTC)
+
     async def sleep(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
 
@@ -418,6 +422,13 @@ class JudgeWorld:
             assert reply.retry_after is not None
             self.clock.advance(reply.retry_after)
         raise AssertionError("still 503 after ten tries")
+
+    async def waiting(self, conversation_id: str, messages: int) -> None:
+        """Until this many messages of the chat are in the queue, however slow the machine is."""
+        lines = self.app.state.services.agent._queue._lines
+        async with asyncio.timeout(20):
+            while len(lines.get(UUID(conversation_id), ())) < messages:
+                await asyncio.sleep(0.01)
 
     async def until(self, condition: Callable[[], Awaitable[bool]], what: str) -> None:
         """Let a minute pass and run the background worker, until the condition holds."""
