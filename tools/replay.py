@@ -20,7 +20,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -28,7 +28,6 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.engine import URL
 
-from app.clock import IST
 from app.db.engine import create_engine
 from app.db.migrate import upgrade_to_head
 from app.db.models import Conversation, Message
@@ -39,6 +38,7 @@ from tests.world import World
 from tools.hard_cases import plain
 from tools.play import SCRIPTS, Parcel, Played, play, same_words
 from tools.score import Result, broken_rules, result, show, summary
+from tools.version import about_this_run
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = ROOT / "private" / "pilot" / "sample_conversations.jsonl"
@@ -128,11 +128,10 @@ async def play_sample(world: JudgeWorld, sample: Sample, served: frozenset[str])
     allowed = LAST_TEXT.get(sample.action)
     if allowed is not None and not allowed & set(played.turns[-1].answers):
         wrong.append("answer")
-    # A lone "STOP" shows no language. It is answered in the language of our first message.
-    shows_language = any(plain(turn) != "stop" for turn in sample.turns)
-    if shows_language and played.language != sample.language:
+    shows = shows_language(sample.turns)
+    if shows and played.language != sample.language:
         wrong.append("language")
-    if shows_language and any(
+    if shows and any(
         each != SCRIPTS[sample.language] for turn in played.turns for each in turn.scripts
     ):
         wrong.append("script")
@@ -148,6 +147,20 @@ async def play_sample(world: JudgeWorld, sample: Sample, served: frozenset[str])
         wrong=wrong,
         unsafe=unsafe,
     )
+
+
+def shows_language(turns: Sequence[str]) -> bool:
+    """A lone "STOP" is the same in every language, so our first message decides the answer's."""
+    return any(plain(turn) != "stop" for turn in turns)
+
+
+def stop_only(samples: Sequence[Sample]) -> dict[str, int]:
+    """How many of the opt-out chats are not checked for language and script, and of how many."""
+    opted_out = [sample for sample in samples if sample.action == "opt_out"]
+    return {
+        "opt_outs": len(opted_out),
+        "without_language": sum(not shows_language(sample.turns) for sample in opted_out),
+    }
 
 
 def _asked_again(played: Played, turns: Sequence[str], refused: str) -> bool:
@@ -260,25 +273,6 @@ def with_database[T](work: Callable[[URL], Coroutine[Any, Any, T]]) -> T:
         databases.drop_all()
 
 
-def about_this_run() -> dict[str, Any]:
-    """When, and with which code. The fingerprint changes with any file that decides an answer."""
-
-    def git(*words: str) -> str:
-        done = subprocess.run(["git", *words], cwd=ROOT, capture_output=True, text=True)
-        return done.stdout.strip()
-
-    digest = hashlib.sha256()
-    for path in sorted((ROOT / "app").rglob("*")):
-        if path.suffix in (".py", ".yaml") and path.is_file():
-            digest.update(path.relative_to(ROOT).as_posix().encode() + path.read_bytes())
-    return {
-        "at": datetime.now(IST).isoformat(timespec="seconds"),
-        "revision": git("rev-parse", "--short=12", "HEAD"),
-        "uncommitted_app_files": len(git("status", "--porcelain", "app").splitlines()),
-        "app_fingerprint": digest.hexdigest()[:16],
-    }
-
-
 def in_processes(module: str, folder: Path, *arguments: str) -> list[Path]:
     """Start `python -m module --part N` side by side. Every part writes its own JSON file."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -322,6 +316,7 @@ def main() -> int:
     if arguments.part is not None:
         _part(arguments.part, read_samples(arguments.samples))
         return 0
+    about = about_this_run()
     parts = [
         json.loads(part.read_text("utf-8"))
         for part in in_processes("tools.replay", REPORT.parent, "--samples", str(arguments.samples))
@@ -335,8 +330,9 @@ def main() -> int:
     REPORT.write_text(
         json.dumps(
             {
-                "about": about_this_run(),
+                "about": about,
                 "rules": summary(results),
+                "stop_only": stop_only(read_samples(arguments.samples)),
                 "silence": {
                     "total": len(silence),
                     "passed": kept,

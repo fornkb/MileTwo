@@ -10,6 +10,8 @@ phase 7, with the frozen candidate.
 An AI run costs quota. It is stored after every chat and goes on where it stopped. The first
 result of a chat is kept, also when a provider failed in it. A chat that no provider could be
 asked about, because our own cap or a quota was reached, is not counted as an AI result.
+
+New app code or --fresh starts a new run. What the old one had stays as one line in history.json.
 """
 
 import argparse
@@ -40,18 +42,26 @@ from tools.play import SCRIPTS, Parcel, Played, play, same_words
 from tools.replay import (
     PROCESSES,
     ROOT,
-    about_this_run,
     in_processes,
     script_of,
     with_database,
 )
-from tools.score import Result, broken_rules, result, show, summary
+from tools.score import (
+    NOT_ASKED,
+    Result,
+    against_rules,
+    broken_rules,
+    in_short,
+    result,
+    show,
+    summary,
+)
+from tools.version import about_this_run
 
 type Stored = dict[str, list[dict[str, Any]]]
 
 FOLDER = ROOT / "private" / "runs" / "eval-dev"
-# These ended without any model reading the message, so they say nothing about the models.
-NOT_ASKED = {"own_cap", "cooling_down", "circuit_open", "busy", "quota"}
+HISTORY = "history.json"
 
 # What each of our texts does, in the words of tools/hard_cases.py.
 DOES: dict[str, set[str]] = {
@@ -243,13 +253,33 @@ def ai_results(store: Path) -> tuple[list[Result], list[Result], int]:
     return counted, first, len(latest) - len(counted)
 
 
+def history(folder: Path) -> list[dict[str, Any]]:
+    """The AI runs whose results are gone, oldest first."""
+    path = folder / HISTORY
+    runs: list[dict[str, Any]] = json.loads(path.read_text("utf-8")) if path.exists() else []
+    return runs
+
+
+def remember(store: Path, cases: int) -> None:
+    """Keep one line about the stored AI run. Called before anything replaces its results."""
+    if not store.exists():
+        return
+    stored = json.loads(store.read_text("utf-8"))
+    if not stored["results"]["first"]:
+        return
+    line = in_short(stored["about"], summary(ai_results(store)[0]), cases=cases)
+    others = [run for run in history(store.parent) if run["at"] != line["at"]]
+    runs = sorted([*others, line], key=lambda run: str(run["at"]))
+    (store.parent / HISTORY).write_text(json.dumps(runs, indent=1), "utf-8")
+
+
 def _same_code(store: Path, fingerprint: str) -> bool:
     """AI results of another version of the app never stand beside today's rules."""
     if not store.exists():
         return False
     if json.loads(store.read_text("utf-8")).get("app_fingerprint") == fingerprint:
         return True
-    print("The stored AI results belong to another version of the app and are left out.")
+    print("The stored AI results belong to another version of the app. history.json keeps a line.")
     return False
 
 
@@ -270,42 +300,51 @@ def main() -> int:
     if problems := verify() if reserved else verify_open():
         print(*problems, sep="\n")
         return 1
+    about = about_this_run()
     name = "Reserved cases" if reserved else "Open hard cases"
     rules = run_rules(folder, *(["--release-reserved"] if reserved else []))
     show(f"{name}, local rules only", rules, given.failures)
     report: dict[str, Any] = {
-        "about": about_this_run(),
+        "about": about,
         "cases": len(cases),
         "rules": summary(rules),
         "results": [each.store() for each in rules],
     }
     unsafe = any(each.unsafe for each in rules)
     store = folder / "ai.json"
-    if given.fresh:
-        store.unlink(missing_ok=True)
-    usable = _same_code(store, report["about"]["app_fingerprint"])
+    usable = not given.fresh and _same_code(store, about["app_fingerprint"])
+    if not usable:
+        remember(store, len(cases))
+        if store.exists():
+            store.replace(store.with_name(f"ai-until-{about['at'][:19].replace(':', '')}.json"))
+    ai_about = json.loads(store.read_text("utf-8"))["about"] if usable else about
     if given.ai:
         stored: Stored = {"first": [], "again": []}
         if usable:
             stored = json.loads(store.read_text("utf-8"))["results"]
 
         def keep() -> None:
-            of = report["about"]["app_fingerprint"]
-            store.write_text(json.dumps({"app_fingerprint": of, "results": stored}), "utf-8")
+            kept = {"app_fingerprint": about["app_fingerprint"], "about": ai_about}
+            store.write_text(json.dumps({**kept, "results": stored}), "utf-8")
 
         with_database(lambda url: _play_with_ai(url, cases, stored, keep))
+    report["ai_runs"] = history(folder)
     if usable or given.ai:
         counted, first, waiting = ai_results(store)
         show(f"{name}, rules and free AI", counted, given.failures)
         print(f"  not counted, because no provider could be asked: {waiting}")
         same = {each.number for each in counted}
         report["ai"] = {
+            "about": ai_about,
             **summary(counted),
+            "against_rules": against_rules(rules, counted),
             "first_run": summary(first),
             "not_asked": waiting,
             "not_run": len(cases) - len(first),
             "rules_on_the_same_chats": summary([r for r in rules if r.number in same])["right"],
         }
+        older = [run for run in report["ai_runs"] if run["at"] != ai_about["at"]]
+        report["ai_runs"] = [*older, in_short(ai_about, report["ai"], cases=len(cases))]
         unsafe = unsafe or any(each.unsafe for each in counted)
     (folder / "report.json").write_text(json.dumps(report, indent=1), "utf-8")
     return 1 if unsafe else 0

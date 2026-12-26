@@ -75,6 +75,9 @@ def test_rows_from_elsewhere_need_their_file(tmp_path: Path) -> None:
         (["expected", "unexpected"], "failed"),
         (["expected", "flaky"], "failed"),
         (["skipped"], "not_run"),
+        (["skipped", "skipped"], "not_run"),
+        (["expected", "skipped"], "passed"),
+        (["unexpected", "skipped"], "failed"),
     ):
         inner = {"specs": [spec("two", *second)]}
         body = {"suites": [{"specs": [spec("one", "expected")], "suites": [inner]}]}
@@ -148,5 +151,29 @@ def test_a_second_booking_counts_unless_the_delivery_failed_again() -> None:
 def test_every_test_is_in_exactly_one_process() -> None:
     nodes = [node for row in ROWS for node in row.tests]
     groups = matrix.in_groups(nodes)
-    assert sorted(node for group in groups for node in group) == sorted(set(nodes))
+    # A test that one row names whole and another by one case runs once, as a whole.
+    once = {node for node in nodes if "[" not in node or node.partition("[")[0] not in nodes}
+    assert once < set(nodes)
+    assert sorted(node for group in groups for node in group) == sorted(once)
     assert all(len(group) == 1 for group in groups[: -matrix.PROCESSES]), "long ones run alone"
+
+
+def test_the_zero_table_knows_how_many_tests_looked() -> None:
+    rows = [{"id": row.id, "status": "passed"} for row in ROWS]
+    results = [
+        result("a", false_promises=0, conversations=20, seen_bookings=3, seen_duplicate_bookings=0),
+        result("b", false_promises=0, seen_bookings=0, seen_duplicate_bookings=0),
+        result("c", conversations=7),
+    ]
+    item = matrix.zero_tolerance(rows, results)["false_promises"]
+    assert (item["counted_in_tests"], item["conversations"], item["watched_in_tests"]) == (2, 20, 0)
+    item = matrix.zero_tolerance(rows, results)["duplicate_bookings"]
+    assert (item["counted_in_tests"], item["watched_in_tests"]) == (0, 1), "only where one booked"
+
+
+def test_the_map_states_the_tolerance_of_the_real_clock() -> None:
+    for name in ("test_eval_real_time.py", "test_real_time.py"):
+        assert "BUDGET + 0.5" in (ROOT / "tests" / "faults" / name).read_text("utf-8")
+    conditions = {row.id: row.condition for row in ROWS}
+    assert "15.5" in conditions["X20"]
+    assert "15.5" in conditions["X3"]

@@ -28,18 +28,18 @@ from collections import Counter, defaultdict
 from collections.abc import Generator, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
 import pytest
 
-from app.clock import IST
 from fake_tms.app import FakeTms, Tenant
 from tools.tasks import LOCAL_TEST_DATABASE_URL, PYTHON, ROOT
+from tools.version import about_this_run
 
 FOLDER = ROOT / "private" / "runs" / "matrix"
 PROCESSES = 3
+CHATS = "conversations"  # what a test calls the number of whole chats that it played
 
 type Status = Literal["passed", "failed", "not_run"]
 
@@ -275,7 +275,8 @@ ROWS: tuple[Row, ...] = (
     Row(
         "X3",
         "A reply that takes 10 seconds",
-        "One booking. If every reply is that slow, an honest 503 within the limit",
+        "One booking. If every reply is that slow, an honest 503. The limit is 15 seconds, and the "
+        "test allows 15.5",
         (f"{_SETTLED}[slow]", f"{_REAL_TIME}[all_slow]"),
         zero=(DUPLICATES,),
     ),
@@ -443,7 +444,8 @@ ROWS: tuple[Row, ...] = (
     Row(
         "X20",
         "The 15-second ceiling, with a real clock and real sockets",
-        "An answer or an honest 503 in time, whatever the TMS does",
+        "An answer or an honest 503 in time, whatever the TMS does. The test allows 15.5 seconds, "
+        "because it measures with a real clock from outside",
         (
             _REAL_TIME,
             "faults/test_real_time.py::test_an_answer_or_an_honest_unknown_within_15_seconds",
@@ -592,7 +594,10 @@ def in_groups(nodes: Iterable[str]) -> list[list[str]]:
     """Long tests alone, the rest in bundles, so that no process waits for another."""
     alone: list[tuple[int, str]] = []
     short: list[str] = []
-    for node in dict.fromkeys(nodes):
+    wanted = dict.fromkeys(nodes)
+    for node in wanted:
+        if "[" in node and node.partition("[")[0] in wanted:
+            continue  # another row runs all cases of this test, and once is enough
         weight = next((s for name, s in _SLOW.items() if node.startswith(name)), 0)
         if weight:
             alone.append((weight, node))
@@ -656,7 +661,11 @@ def read_junit(path: Path) -> list[Result]:
 
 
 def read_e2e(path: Path) -> dict[str, list[Status]]:
-    """Titles in Playwright's JSON report, with one result for each browser window size."""
+    """Titles in Playwright's JSON report, with one result for each browser window size.
+
+    A test may skip one size on purpose, for example keys that a phone does not have. That
+    counts for nothing if it ran in the other size. Skipped everywhere means not run.
+    """
     found: dict[str, list[Status]] = defaultdict(list)
 
     def walk(suite: dict[str, Any]) -> None:
@@ -669,7 +678,10 @@ def read_e2e(path: Path) -> dict[str, list[Status]]:
 
     text = path.read_text("utf-8-sig")
     walk(json.loads(text[text.index("{") :]))  # the task runner prints a line before it
-    return found
+    return {
+        title: [status for status in each if status != "not_run"] or each
+        for title, each in found.items()
+    }
 
 
 def matching(node: str, results: Iterable[Result]) -> list[Result]:
@@ -734,6 +746,10 @@ def evaluate(
     }
 
 
+def _booked(result: Result) -> bool:
+    return dict(result.numbers).get("seen_bookings", 0) > 0
+
+
 def zero_tolerance(rows: Sequence[dict[str, Any]], results: Sequence[Result]) -> dict[str, Any]:
     """What was counted, and whether the rows that guard an item all passed.
 
@@ -743,6 +759,8 @@ def zero_tolerance(rows: Sequence[dict[str, Any]], results: Sequence[Result]) ->
     items = {}
     for name, title in ZERO_TOLERANCE.items():
         counting = [r for r in results if name in dict(r.numbers)]
+        # The plugin looks for these in every test in which something was booked.
+        watched = [r for r in results if f"seen_{name}" in dict(r.numbers) and _booked(r)]
         # What a test counted itself, or what the plugin saw. The same event may be in both.
         counts = [
             sum(int(v) for r in results for n, v in r.numbers if n == each)
@@ -757,15 +775,11 @@ def zero_tolerance(rows: Sequence[dict[str, Any]], results: Sequence[Result]) ->
             "count": count if counting else None,
             "status": status,
             "counted_in_tests": len(counting),
+            "conversations": sum(int(v) for r in counting for n, v in r.numbers if n == CHATS),
+            "watched_in_tests": len(watched),
             "guarded_by": guards,
         }
     return items
-
-
-def _revision() -> str:
-    command = ["git", "describe", "--always", "--dirty", "--exclude=*"]
-    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    return done.stdout.strip() or "unknown"
 
 
 def _load_samples(path: Path | None) -> list[dict[str, Any]] | None:
@@ -799,7 +813,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if unknown := wanted - {row.id for row in ROWS}:
         parser.error(f"unknown rows: {', '.join(sorted(unknown))}")
 
-    started, clock = datetime.now(IST), time.monotonic()
+    about, clock = about_this_run(), time.monotonic()
     results = run((n for row in ROWS if row.id in wanted for n in row.tests), given.processes)
     e2e, samples = read_e2e(given.e2e) if given.e2e else None, _load_samples(given.eval)
     # A row that was not asked for stays "not run", also if some of its tests ran for another.
@@ -807,8 +821,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     zero = zero_tolerance(rows, results)
     seen = numbers_of(results)
     report = {
-        "started_at": started.isoformat(timespec="seconds"),
-        "revision": _revision(),
+        "about": about,
         "seconds": round(time.monotonic() - clock),
         "tests": len(results),
         "failed_tests": sum(r.status == "failed" for r in results),

@@ -79,7 +79,7 @@ class Played:
     address: dict[str, str | None] = field(repr=False)
     offered: tuple[str, str] | None  # the open offer of a day and a time, if there is one
     sent_pincodes: frozenset[str] = field(repr=False)
-    read_by: tuple[str, ...]
+    read_by: tuple[str, ...]  # rules, ai, or no_answer: a model was needed and none answered
     ai: tuple[AiCall, ...]
     tms_calls: dict[str, int]
     promise: bool  # one of our texts promised money
@@ -273,11 +273,18 @@ async def _usage(world: JudgeWorld, chat: str) -> tuple[list[str], list[AiCall]]
         for row in rows
         if row.provider is not None
     ]
+    return readers_of(rows), calls
+
+
+def readers_of(rows: Sequence[Any]) -> list[str]:
+    """Who read each message. A message that went to a model is not one that the rules read."""
+    needed = {row.turn for row in rows if row.provider is not None}
     answered = {row.turn for row in rows if row.provider is not None and not row.error_category}
-    readers = [
-        "ai" if row.turn in answered else row.understood_by for row in rows if row.provider is None
+    return [
+        "ai" if row.turn in answered else "no_answer" if row.turn in needed else row.understood_by
+        for row in rows
+        if row.provider is None
     ]
-    return readers, calls
 
 
 # --- Shared arithmetic

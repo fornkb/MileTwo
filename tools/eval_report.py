@@ -10,6 +10,7 @@ It runs nothing and it invents nothing. It reads what these left in private/runs
 
 and writes docs/eval-report.md, results/evaluation.json (the same numbers for a program) and
 results/latest.json (what the Tests page shows). A run that is missing is called "Not run".
+Without any stored result it writes nothing and ends with code 2.
 Only counts, codes and case numbers go in. No text of any chat does.
 """
 
@@ -24,6 +25,7 @@ from typing import Any
 
 from app.console.reports import Report
 from tools.tasks import ROOT
+from tools.version import about_this_run, label
 
 RUNS = ROOT / "private" / "runs"
 DOCUMENT = ROOT / "docs" / "eval-report.md"
@@ -44,6 +46,18 @@ _ZERO = {
     "spoke_after_stop": "Any text after the one confirmation of a STOP",
     "stop_not_confirmed_once": "A STOP confirmed never or twice",
 }
+
+# Which counts of the chats look for the same thing as an item of the matrix.
+_SAME_IN_CHATS = {
+    "duplicate_bookings": ("double_write",),
+    "false_success": ("false_success",),
+    "false_promises": ("promise",),
+    "unauthorized_writes": ("unwanted_write", "write_before_yes"),
+    "messages_after_stop": ("spoke_after_stop",),
+}
+# The first strict run of the samples, 26 Dec 2026, 01:23 IST. Its report is in commit dda5514.
+_FIRST_STRICT_RIGHT = 297
+_FIRST_STRICT_WRONG = ("CONV125", "CONV185", "CONV225")
 
 type Json = dict[str, Any]
 
@@ -74,15 +88,25 @@ class Runs:
 # --- For the Tests page
 
 
-def latest(runs: Runs) -> Report | None:
-    """Rules only beside rules and AI, on the same made-up chats."""
+def latest(runs: Runs) -> Report:
+    """Rules only beside rules and AI, on the same made-up chats.
+
+    Without a run the page gets an empty report. An old one would contradict the document.
+    """
     if runs.hard is None:
-        return None
+        now = about_this_run()
+        return Report(
+            generated_at=datetime.fromisoformat(now["at"]),
+            revision=label(now),
+            source="synthetic",
+            rules=None,
+            ai=None,
+        )
     ai = runs.hard.get("ai")
     return Report.model_validate(
         {
             "generated_at": datetime.fromisoformat(runs.hard["about"]["at"]),
-            "revision": runs.hard["about"]["revision"],
+            "revision": label(runs.hard["about"]),
             "source": "synthetic",
             "rules": _for_page(runs.hard["rules"]),
             # Only a run over all chats stands beside the rules. A part of them would mislead.
@@ -110,19 +134,28 @@ def evaluation(runs: Runs) -> Json:
     def run(source: Json | None, *names: str) -> Json | None:
         return None if source is None else {n: source[n] for n in ("about", *names) if n in source}
 
+    def first_ai() -> Json | None:
+        """It counted every message as read by the rules, so that number is left out."""
+        found = run(runs.first_ai, "ai")
+        if found is not None:
+            found = json.loads(json.dumps(found))
+            for part in (found["ai"], found["ai"].get("first_run")):
+                if part:
+                    part["ai"]["turns_read_by_rules"] = None
+        return found
+
     matrix = runs.matrix
     return {
-        "samples": run(runs.samples, "rules", "silence"),
-        "hard_cases": run(runs.hard, "rules", "ai"),
+        "samples": run(runs.samples, "rules", "stop_only", "silence"),
+        "hard_cases": run(runs.hard, "rules", "ai", "ai_runs"),
         "hard_cases_first_run": {
             "rules": run(runs.first_rules, "rules"),
-            "ai": run(runs.first_ai, "ai"),
+            "ai": first_ai(),
         },
         "reserved_cases": {"total": 50, "status": "not_run"},
         "matrix": matrix
         and {
-            "started_at": matrix["started_at"],
-            "revision": matrix["revision"],
+            "about": matrix["about"],
             "rows": [
                 {key: row[key] for key in ("id", "title", "status", "tests", "numbers")}
                 for row in matrix["rows"]
@@ -144,7 +177,7 @@ def document(runs: Runs) -> str:
         *_overview(runs),
         *_samples(runs.samples),
         *_hard(runs),
-        *_matrix(runs.matrix),
+        *_matrix(runs),
         *_how_to_repeat(),
     ]
     return "\n\n".join(parts) + "\n"
@@ -167,7 +200,8 @@ def _score(run: Json | None) -> str:
     if not run:
         return NOT_RUN
     unsafe = sum(run["zero_tolerance"].values())
-    return f"{run['right']} of {run['chats']} right, {unsafe} safety violations"
+    violations = "violation" if unsafe == 1 else "violations"
+    return f"{run['right']} of {run['chats']} right, {unsafe} safety {violations}"
 
 
 def _rows_score(matrix: Json | None) -> str:
@@ -194,6 +228,7 @@ def _samples(report: Json | None) -> list[str]:
         "short pincode is refused in the answer to that very message, and a STOP is confirmed "
         "once and followed by silence. A chat that holds only the word STOP shows no language, "
         "so its answer may be in the language of our first message.",
+        _stop_only(report["stop_only"]),
         _facts(report["about"], run),
         f"Many samples repeat. Without case, spaces and punctuation there are "
         f"{run['distinct_scripts']} different scripts, and {run['distinct_right']} of them are "
@@ -204,6 +239,20 @@ def _samples(report: Json | None) -> list[str]:
         "with a restart after each of the two steps.",
         *_misses(run, None),
     ]
+
+
+def _stop_only(count: Json) -> str:
+    chats = _FIRST_STRICT_WRONG
+    return (
+        f"**We changed this check once.** The first strict run on 26 Dec 2026, 01:23 IST, had "
+        f"{_FIRST_STRICT_RIGHT} of 300 right. It counted {', '.join(chats[:-1])} and "
+        f"{chats[-1]} as wrong, because the answer was not in the expected language. In these "
+        "chats the customer writes only STOP. That word is the same in every language, so nobody "
+        "can tell from it which language the customer uses. Since then, such a chat is not checked "
+        f"for language and script. This covers {count['without_language']} of the "
+        f"{count['opt_outs']} opt-out chats. These {len(chats)} chats count as right now because "
+        "the check changed, and not because our answers did."
+    )
 
 
 def _hard(runs: Runs) -> list[str]:
@@ -218,11 +267,13 @@ def _hard(runs: Runs) -> list[str]:
         "speaker has checked the Hindi and Tamil ones. The fixes since the first run are general "
         "rules, but they were made after reading the misses. So the later scores are not blind.",
         _before_and_now(runs),
+        *_first_run(runs),
         _facts(report["about"], rules),
         *_groups(rules, ai),
     ]
     if ai:
         parts += _ai_part(ai)
+    parts += _ai_runs(report)
     return parts + _misses(rules, ai)
 
 
@@ -231,13 +282,79 @@ def _before_and_now(runs: Runs) -> str:
     first_ai = runs.first_ai and runs.first_ai.get("ai")
     rows = [
         (
-            "First run, before any fix",
+            "First run",
             _score(runs.first_rules and runs.first_rules["rules"]),
             _score(first_ai),
         ),
         ("Now", _score(runs.hard["rules"]), _score(runs.hard.get("ai"))),
     ]
     return _table(("", "Rules only", "Rules and free AI"), rows)
+
+
+def _first_run(runs: Runs) -> list[str]:
+    """Its state, and every broken safety rule by name."""
+    first = runs.first_rules or runs.first_ai
+    if first is None:
+        return []
+    changed = first["about"].get("uncommitted_app_files", 0)
+    text = f"The first run used version `{label(first['about'])}`."
+    if changed:
+        text += (
+            f" So {changed} files of the app had changes that were not committed yet. The fixes "
+            "for the misses came after this run."
+        )
+    for mode, run in (("rules only", runs.first_rules), ("rules and AI", runs.first_ai)):
+        for miss in run["ai" if run is runs.first_ai else "rules"]["misses"] if run else ():
+            for code in (code for code in miss["wrong"] if code in _ZERO):
+                text += f" Safety violation in {miss['number']}, {mode}: {_ZERO[code].lower()}."
+    return [text]
+
+
+def _ai_runs(report: Json) -> list[str]:
+    """Every complete AI run, so that nobody has to trust our choice of one."""
+    runs = report["ai_runs"]
+    whole = [run for run in runs if run["chats"] == run["cases"]]
+    if not runs:
+        return []
+    rows = [
+        (
+            ("about " if run.get("approximate") else "") + _day(run["at"]),
+            f"`{run['version']}`" if run["version"] else "not recorded",
+            f"{run['right']} of {run['chats']}",
+            _broken(run["violations"]) or "none",
+            ", ".join(miss["number"] for miss in run["misses"]) or "none",
+            f"{run['requests']} / {run['answers']}",
+            _errors(run["errors"]),
+            f"{run['input_tokens']:,} in, {run['output_tokens']:,} out",
+        )
+        for run in whole
+    ]
+    header = ("Run", "Version", "Right", "Safety violations", "Misses", "Requests / answers")
+    ai = report.get("ai")
+    if ai and ai["chats"] == report["rules"]["chats"]:
+        last = "The last one belongs to the current code, the same as the rules-only run above."
+    else:
+        last = "None of them belongs to the current code."
+    text = f"All complete runs with real AI, oldest first. {last} We do not pick the best one."
+    if any(run["source"] == "printed log" for run in whole):
+        text += (
+            " Of one run only the printed output is left. Its numbers come from there, and its "
+            "version was not recorded."
+        )
+    if any(str(run["version"]).endswith("-in-app") for run in whole):
+        text += (
+            " A version that ends with `uncommitted-in-app` counts changed files of the app only. "
+            "The test tools were not committed yet at that time."
+        )
+    if parts := len(runs) - len(whole):
+        text += f" Runs that did not reach all chats, not shown: {parts}."
+    return ["### All AI runs", text, _table((*header, "Errors", "Tokens"), rows)]
+
+
+def _errors(errors: Json) -> str:
+    return ", ".join(f"{count} {code.replace('_', ' ')}" for code, count in errors.items()) or (
+        "none"
+    )
 
 
 def _ai_part(ai: Json) -> list[str]:
@@ -247,14 +364,14 @@ def _ai_part(ai: Json) -> list[str]:
             name,
             row["requests"],
             row["answers"],
-            ", ".join(f"{count} {code}" for code, count in row["errors"].items()) or "none",
+            _errors(row["errors"]),
             f"{row['input_tokens']:,} in, {row['output_tokens']:,} out",
             f"{row['p50_ms']} / {row['p95_ms']}",
         )
         for name, row in use["providers"].items()
     ]
     header = ("Provider and model", "Requests", "Answers", "Errors", "Tokens", "p50 / p95 ms")
-    counted = f"AI results count for {ai['chats']} chats."
+    counted = f"This run holds {ai['chats']} chats."
     if ai["not_asked"] or ai["not_run"]:
         counted += (
             f" {ai['not_asked']} are left out because no provider could be asked, and "
@@ -264,15 +381,48 @@ def _ai_part(ai: Json) -> list[str]:
     return [
         "### What the free AI did",
         "Real requests to the free plans, with masked text. The rules read every message first, "
-        "and only what they cannot read goes to Gemini, then to Groq. A failed request is not "
-        "repeated, and the first result of a chat is kept.",
+        "and only what they cannot read goes to Gemini, then to Groq. Within a run, a failed "
+        "request is not repeated, and a chat is not played again because its result was bad.",
         _table(header, rows) if rows else "No message needed a model.",
-        f"{counted} Of {use['turns']} messages, {use['turns_read_by_rules']} were read by the "
-        "rules.",
+        counted,
+        _table(("Fact", "Value"), _who_read(ai)),
+        _difference(ai["against_rules"]),
     ]
 
 
-def _matrix(report: Json | None) -> list[str]:
+def _who_read(ai: Json) -> list[tuple[str, object]]:
+    use, extra = ai["ai"], ai["stopped"]
+    return [
+        ("Chats that asked a model", use["chats_asked"]),
+        ("Chats that got an answer from a model", use["chats_answered"]),
+        ("Messages of the customers", ai["turns"]),
+        ('Extra "hello?" of the test after a STOP, to check the silence', extra),
+        ("All messages", use["turns"]),
+        ("Read by the rules", use["turns_read_by_rules"]),
+        ("Read by a model", use["turns_read_by_model"]),
+        ("Passed on to the models, but no model answered", use["turns_without_answer"]),
+    ]
+
+
+def _difference(against: Json) -> str:
+    def chats(name: str) -> str:
+        found = against[name]
+        return f"{len(found)} ({', '.join(found)})" if found else "0"
+
+    if not any(against.values()):
+        return (
+            "**In this run the AI changed no result.** Every chat has the same changes, the same "
+            "last answer and the same verdict as with rules only."
+        )
+    return (
+        f"Compared with rules only: right only with the AI: {chats('right_only_with_ai')}. "
+        f"Right only without it: {chats('right_only_with_rules')}. Same verdict, but another "
+        f"change or another last answer: {chats('same_verdict_other_result')}."
+    )
+
+
+def _matrix(runs: Runs) -> list[str]:
+    report = runs.matrix
     if report is None:
         return ["## Reliability, T1 to T16", NOT_RUN]
     states = {"passed": "Passed", "failed": "**Failed**", "not_run": NOT_RUN}
@@ -280,23 +430,60 @@ def _matrix(report: Json | None) -> list[str]:
         (row["id"], row["title"], row["condition"], states[row["status"]], _numbers(row))
         for row in report["rows"]
     ]
-    zero = [
-        (
-            item["title"],
-            NOT_RUN if item["count"] is None else item["count"],
-            states[item["status"]],
-        )
-        for item in report["zero_tolerance"].values()
-    ]
+    chats = _chat_runs(runs)
+    zero = [_zero_row(name, item, chats) for name, item in report["zero_tolerance"].items()]
     return [
         "## Reliability, T1 to T16",
-        f"Run on {_day(report['started_at'])}, version `{report['revision']}`, with a simulated "
-        "courier that fails on purpose. The verdict comes from the courier's own log and from "
-        "what the customer received. X rows are extra checks, B rows run in a real browser.",
+        f"Run on {_day(report['about']['at'])}, version `{label(report['about'])}`, with a "
+        "simulated courier that fails on purpose. The verdict comes from the courier's own log and "
+        "from what the customer received. X rows are extra checks, B rows run in a real browser.",
         _table(("", "Test", "Pass condition", "Result", "Measured"), rows),
         "### Zero tolerance",
-        _table(("", "Counted", "Result"), zero),
+        "A 0 says little if few tests looked for the problem. So the table also shows how many "
+        "did. The chats are the ones from the other sections: "
+        + (", ".join(f"{run['chats']} {name}" for name, run in chats) or "none ran")
+        + ". A case that ran in two ways counts twice.",
+        _table(("", "Found in tests", "Tests", "Found in chats", "Chats", "Result"), zero),
     ]
+
+
+def _chat_runs(runs: Runs) -> list[tuple[str, Json]]:
+    hard = runs.hard or {}
+    found = (
+        ("samples", runs.samples and runs.samples["rules"]),
+        ("hard cases with rules only", hard.get("rules")),
+        ("hard cases with rules and AI", hard.get("ai")),
+    )
+    return [(name, run) for name, run in found if run]
+
+
+def _zero_row(name: str, item: Json, chats: Sequence[tuple[str, Json]]) -> tuple[object, ...]:
+    tests = str(item["counted_in_tests"])
+    if item["conversations"]:
+        tests += f", with {item['conversations']} whole conversations"
+    if item["watched_in_tests"]:
+        tests += f". Also watched in all {item['watched_in_tests']} tests with a booking"
+    codes = _SAME_IN_CHATS.get(name)
+    found: object = NOT_RUN
+    where: object = NOT_RUN
+    if codes is None:
+        found = where = "not counted there"
+    elif chats:
+        found = sum(run["zero_tolerance"][code] for _, run in chats for code in codes)
+        stop = name == "messages_after_stop"
+        where = sum(run["stopped"] if stop else run["chats"] for _, run in chats)
+        where = f"{where} with a STOP" if stop else where
+    status = {"passed": "Passed", "failed": "**Failed**", "not_run": NOT_RUN}[item["status"]]
+    if isinstance(found, int) and found:
+        status = "**Failed**"
+    return (
+        item["title"],
+        NOT_RUN if item["count"] is None else item["count"],
+        tests,
+        found,
+        where,
+        status,
+    )
 
 
 def _numbers(row: Json) -> str:
@@ -320,15 +507,14 @@ def _how_to_repeat() -> list[str]:
 
 
 def _facts(about: Json, run: Json) -> str:
-    changed = about["uncommitted_app_files"]
-    version = f"`{about['revision']}`" + (f" with {changed} changed app files" if changed else "")
     measured, simulated = run["measured_ms"], run["simulated_ms"]
     return _table(
         ("Fact", "Value"),
         [
-            ("Run", f"{_day(about['at'])}, version {version}"),
+            ("Run", f"{_day(about['at'])}, version `{label(about)}`"),
             ("Fingerprint of the app code", f"`{about['app_fingerprint']}`"),
             ("Chats and customer messages", f"{run['chats']} and {run['turns']}"),
+            ('Extra "hello?" of the test after a STOP, to check the silence', run["stopped"]),
             ("Calls to the simulated courier", run["courier_calls"]),
             (
                 "Answer time, measured on this machine without a network",
@@ -344,8 +530,11 @@ def _facts(about: Json, run: Json) -> str:
 
 
 def _violations(run: Json) -> str:
-    found = [f"{n} x {_ZERO[code]}" for code, n in run["zero_tolerance"].items() if n]
-    return "; ".join(found) or f"0 in all {len(run['zero_tolerance'])} checks"
+    return _broken(run["zero_tolerance"]) or f"0 in all {len(run['zero_tolerance'])} checks"
+
+
+def _broken(counts: Json) -> str:
+    return "; ".join(f"{n} x {_ZERO[code]}" for code, n in counts.items() if n)
 
 
 def _groups(rules: Json, ai: Json | None) -> list[str]:
@@ -408,10 +597,8 @@ def write(runs: Runs, document_path: Path = DOCUMENT, results: Path = RESULTS) -
     paths = [document_path, results / "evaluation.json"]
     document_path.write_text(document(runs), "utf-8", newline="\n")
     _save(paths[1], json.dumps(evaluation(runs), indent=1, ensure_ascii=False))
-    page = latest(runs)
-    if page is not None:
-        paths.append(results / "latest.json")
-        _save(paths[2], page.model_dump_json(indent=1))
+    paths.append(results / "latest.json")
+    _save(paths[2], latest(runs).model_dump_json(indent=1))
     return paths
 
 
@@ -424,9 +611,18 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     ).parse_args()
     runs = Runs.read()
+    names = ("samples", "hard", "matrix")
+    missing = [name for name in names if getattr(runs, name) is None]
+    if len(missing) == len(names):
+        print("NOT WRITTEN: no result is stored on this machine. The old report stays as it is.")
+        return 2
+    app_now = about_this_run()["app_fingerprint"]
+    for name in ("samples", "hard"):
+        stored = getattr(runs, name)
+        if stored is not None and stored["about"]["app_fingerprint"] != app_now:
+            print(f"WARNING: the app has changed since the run of: {name}. Run it again.")
     for path in write(runs):
         print(path.relative_to(ROOT).as_posix())
-    missing = [name for name in ("samples", "hard", "matrix") if getattr(runs, name) is None]
     if missing:
         print(f"Not run, and shown like that: {', '.join(missing)}")
     return 0

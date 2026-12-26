@@ -27,6 +27,9 @@ Then open http://127.0.0.1:8000. `dev` needs no `.env` file: it starts a local P
 | `python -m tools.tasks e2e` | Play visitors, customers and operators in a real Chrome, at desktop and phone size, against the real server and our simulated courier. Needs Chrome and a build of `web/` |
 | `python -m tools.tasks faults` | 1,000 bookings with random faults, a killed process, real time limits. About five minutes |
 | `python -m tools.tasks eval` | Replay 300 private sample chats through the judge routes, rules only. Prints counts, never text |
+| `python -m tools.tasks eval-dev` | Play the 100 open hard cases, rules only. `--ai` adds real requests to the free models and keeps each result. The 50 reserved cases are never opened |
+| `python -m tools.tasks matrix` | T1 to T16 and 25 more reliability checks. A check without a run counts as "not run" |
+| `python -m tools.tasks report` | Write [eval-report.md](eval-report.md) and `results/` from the stored results |
 | `python -m tools.tasks leak-test` | Capture every AI request, log line and readable column and search them for personal data |
 | `python -m tools.tasks migrate` | Upgrade the database in `DATABASE_URL` |
 | `python -m tools.tasks smoke` | Boot the image, cut the database off, check that it recovers |
@@ -37,6 +40,8 @@ Then open http://127.0.0.1:8000. `dev` needs no `.env` file: it starts a local P
 | `python -m tools.tasks smoke-desk --fake` | Play two demo visitors, a customer and a person at the desk through the real process, without a network |
 | `python -m tools.tasks smoke-desk --allow-sandbox-writes` | The same on the sandbox |
 | `python -m tools.tasks profile` | Check the pilot data claims from local files |
+
+`eval` needs the private sample file, and the browser rows of `matrix` need the report of `e2e`. In a clean checkout both are missing, and the report says so.
 
 The commands above were run on Windows. On every push, CI runs the checks, tests, image build and smoke test on Linux. With GNU Make, `make test` and the others are shortcuts.
 
@@ -87,5 +92,6 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 - An unclear message is asked about once, then a person takes over. The rules do not understand everything.
 - If a booking may have reached the TMS and no read shows it, a person has to look there. They can have the parcel read again, but no button lifts the lock without proof. See [decision 63](decisions.md).
 - A reminder does not check again whether the customer opted out at the courier meanwhile. The first message and every booking do. See [decision 37](decisions.md).
+- The free AI plans can be slow, busy or used up. The rules then answer alone. Results with and without AI are in [eval-report.md](eval-report.md).
 - The daily limits of the free AI providers are restored from the database a moment after a start. A message in that moment may ask a provider that is used up. It then refuses, and the rules go on alone.
 - Pilot data is private and not included. Tests use synthetic data created in code.

@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from tools.play import AiCall, Played, Turn, percentile
+from tools.version import label
 
 # Our texts that say a change is done, and the change that the courier must have then.
 RECEIPTS = {
@@ -27,6 +28,8 @@ ZERO_TOLERANCE = {
     "spoke_after_stop": "Any text after the one confirmation of a STOP",
     "stop_not_confirmed_once": "No confirmation of a STOP, or more than one",
 }
+# These ended without any model reading the message, so they say nothing about the models.
+NOT_ASKED = {"own_cap", "cooling_down", "circuit_open", "busy", "quota"}
 
 
 @dataclass(frozen=True)
@@ -148,7 +151,8 @@ def distinct(results: Sequence[Result]) -> tuple[int, int]:
 
 def ai_use(results: Sequence[Result]) -> dict[str, Any]:
     """Real requests only. A turn that no model was asked about is counted as such."""
-    turns = sum(len(each.read_by) for each in results)
+    readers = Counter(by for each in results for by in each.read_by)
+    asked = [each for each in results if any(c.outcome not in NOT_ASKED for c in each.ai)]
     per: dict[str, dict[str, Any]] = {}
     for call in (call for each in results for call in each.ai):
         row = per.setdefault(
@@ -162,8 +166,12 @@ def ai_use(results: Sequence[Result]) -> dict[str, Any]:
         row["tokens"][1] += call.output_tokens or 0
         row["ms"].append(call.ms)
     return {
-        "turns": turns,
-        "turns_read_by_rules": sum(by != "ai" for each in results for by in each.read_by),
+        "turns": readers.total(),
+        "turns_read_by_rules": readers.total() - readers["ai"] - readers["no_answer"],
+        "turns_read_by_model": readers["ai"],
+        "turns_without_answer": readers["no_answer"],
+        "chats_asked": len(asked),
+        "chats_answered": sum(any(c.outcome == "ok" for c in each.ai) for each in asked),
         "providers": {
             name: {
                 "requests": row["requests"],
@@ -179,6 +187,48 @@ def ai_use(results: Sequence[Result]) -> dict[str, Any]:
     }
 
 
+def against_rules(rules: Sequence[Result], ai: Sequence[Result]) -> dict[str, list[str]]:
+    """The chats that end differently with the models, in each direction."""
+    alone = {each.number: each for each in rules}
+    pairs = [(alone[each.number], each) for each in ai if each.number in alone]
+    good = [(right([a]) == 1, right([b]) == 1, a, b) for a, b in pairs]
+    return {
+        "right_only_with_ai": [b.number for before, now, _, b in good if now and not before],
+        "right_only_with_rules": [b.number for before, now, _, b in good if before and not now],
+        "same_verdict_other_result": [
+            b.number
+            for before, now, a, b in good
+            if before == now
+            and (a.effects, a.answers, a.state, a.wrong, a.unsafe)
+            != (b.effects, b.answers, b.state, b.wrong, b.unsafe)
+        ],
+    }
+
+
+def in_short(about: dict[str, Any], run: dict[str, Any], *, cases: int) -> dict[str, Any]:
+    """One line about a run with AI, which stays when its results are thrown away."""
+    providers = run["ai"]["providers"].values()
+    errors: Counter[str] = Counter()
+    for each in providers:
+        errors.update(each["errors"])
+    return {
+        "at": about["at"],
+        "version": label(about),
+        "app_fingerprint": about["app_fingerprint"],
+        "source": "stored results",
+        "cases": cases,
+        "chats": run["chats"],
+        "right": run["right"],
+        "violations": {code: count for code, count in run["zero_tolerance"].items() if count},
+        "misses": [{"number": m["number"], "wrong": m["wrong"]} for m in run["misses"]],
+        "errors": dict(sorted(errors.items())),
+        **{
+            name: sum(each[name] for each in providers)
+            for name in ("requests", "answers", "input_tokens", "output_tokens")
+        },
+    }
+
+
 def summary(results: Sequence[Result]) -> dict[str, Any]:
     measured = [ms for each in results for ms in each.measured_ms]
     simulated = [ms for each in results for ms in each.simulated_ms]
@@ -190,6 +240,8 @@ def summary(results: Sequence[Result]) -> dict[str, Any]:
         "distinct_scripts": scripts,
         "distinct_right": all_right,
         "turns": len(measured),
+        # After a STOP the player says "hello?" once more, to see that nobody answers.
+        "stopped": sum(each.state == "OPTED_OUT" for each in results),
         "by_language": _rows(groups(results, lambda each: each.language)),
         "by_outcome": _rows(groups(results, lambda each: each.outcome)),
         "by_category": _rows(groups(results, lambda each: each.category)),
