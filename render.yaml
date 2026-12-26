@@ -5,6 +5,7 @@ services:
     name: delivery-recovery
     runtime: docker
     plan: free
+    region: singapore # nearest to India. Render cannot change it later
     numInstances: 1
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
