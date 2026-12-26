@@ -10,7 +10,8 @@ from sqlalchemy.engine import URL
 
 from app.core.rules import Payload, PaymentChange
 from app.db.models import Case, Conversation, Outbox, Shipment
-from tests.desk_world import Browser, DeskWorld
+from app.tms.types import Lane
+from tests.desk_world import PILOT_KEY, Browser, DeskWorld
 from tests.test_console_queue import PATH, awbs, change, change_case, chat, rows
 
 ADDRESS = "Flat 12B, landmark Clock Tower, pincode 999001"
@@ -74,12 +75,17 @@ async def test_a_new_address_alone_books_nothing(desk: DeskWorld) -> None:
 
 async def test_a_payment_link_is_never_called_paid(desk: DeskWorld) -> None:
     staff = await desk.staff()
-    awb = await chat(desk, await desk.pilot(), "I want to talk to a person")
+    pilot = await desk.pilot()
+    awb = await chat(desk, pilot, "I want to talk to a person")
     await by_person(desk, staff, awb, PaymentChange())
+    shipment = desk.parcel(awb, PILOT_KEY)
+    assert shipment.payment_mode == "PREPAID_PENDING"
+    await desk.services.hints.read_parcel(pilot.id, awb, lane=Lane.START, by="direct")
     row = await one(staff, awb)
     assert (row["needs_slot"], row["done_so_far"]) == (True, ["payment link sent"])
     assert row["tab"] == "needs_human"
-    await change_case(desk, awb, payment_mode="PREPAID")
+    shipment.payment_mode = "PREPAID"
+    await desk.services.hints.read_parcel(pilot.id, awb, lane=Lane.START, by="direct")
     assert (await one(staff, awb))["done_so_far"] == ["order paid"]
 
 

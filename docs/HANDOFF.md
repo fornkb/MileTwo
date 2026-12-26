@@ -8,6 +8,8 @@ Fixed address history after courier refresh and corrected the AI attribution tes
 Scope: app/agent/{desk,records,store}, app/console/{case,timeline}, app/core/events, console case and offer tests.
 Contract: offer events use correlation_id and changed_parts. No migration, public route or config change.
 Checks: check passed, local Postgres suite for console cases, changes, offers, operator offers and agent model passed 110 tests.
+Follow-up CI exposed a race in test_console_needs_slot. A courier refresh overwrote a test-only database edit.
+The test now reads pending and paid states from the simulated courier. All 36 needs-slot and queue tests passed locally.
 Full run remains on 316f8e4. Latest rules replays were on 9d2c700. See docs/eval-report.md for exact revisions.
 Live: no deployment in this follow-up. Verify deployed console, report and costs before Phase 7.
 Risk: legacy offers lack the comparison at proposal time. We cannot reconstruct old differences after a sync.
