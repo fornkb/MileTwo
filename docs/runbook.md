@@ -1,6 +1,6 @@
 # Runbook
 
-Every command also works as `make <target>`.
+Every command also works as `make <target>`. Options go into `ARGS`, for example `make smoke ARGS="--url https://..."`.
 
 ## Run locally
 
@@ -103,7 +103,7 @@ All of it needs `DEMO_SESSION_SECRET` and the storage secrets.
 | Setting | Effect |
 |---|---|
 | `DEMO_TMS_API_KEY` | A sandbox key only for the public demo. Without it the demo answers 503. It must differ from `TMS_API_KEY` and from any judge key |
-| `STAFF_ACCESS` | `name:code,name:code`, each code at least 24 random characters. Without it nobody can sign in as staff. A new code ends the open sessions of that person |
+| `STAFF_ACCESS` | `name:code,name:code`, each code at least 24 random characters. Without it, or without `TMS_API_KEY`, nobody can sign in as staff. A new code ends the open sessions of that person |
 | `CLIENT_IP_HEADER` | Name of the header in which the host reports a visitor's address. Off by default. See below before you set it |
 
 | Route | Who |
@@ -237,12 +237,14 @@ python -c "import secrets; print(secrets.token_urlsafe(24))"
 | `DATABASE_URL` | The address from step 4 | The app starts, but `/readyz` stays 503 and nothing works |
 | `APP_ENCRYPTION_KEY`, `PHONE_HASH_SECRET`, `TENANT_HASH_SECRET`, `DEMO_SESSION_SECRET` | From step 5 | The app does not start |
 | `DEMO_TMS_API_KEY` | Optional. A sandbox key only for the demo. Not the one in `TMS_API_KEY`, not a judge key | No public demo (503) |
-| `TMS_API_KEY` | Optional. Our own sandbox key | No parcels of our own are read. Demo and judge hooks still work |
+| `TMS_API_KEY` | Optional. Our own sandbox key | No parcels of our own are read, and no staff member can sign in. Demo and judge hooks still work |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | Optional. Keys of accounts without billing | The rules answer alone |
-| `STAFF_ACCESS` | Optional. `name:code,name:code`, names in lower case, codes from step 5 | Nobody can sign in as staff |
+| `STAFF_ACCESS` | Optional. `name:code,name:code`, names in lower case, codes from step 5. It also needs `TMS_API_KEY` | Nobody can sign in as staff |
 | `WEBHOOK_SECRET` | Optional. From step 5 | No webhook. The app still asks the courier regularly |
 | `CLIENT_IP_HEADER` | Leave empty now. See step 11 | No limit of new demos for each address |
 | `COST_ASSUMPTIONS` | Optional. See "What a rescue costs" | The cost stays "Unknown" |
+
+Two more settings are not in `render.yaml`. Add them under **Environment** if you want them: `OPS_CONTACT`, a contact for the polite goodbye, and `OPENERS_ENABLED`. While that one is off, which is the default, we never write first to our own customers.
 
 Render's documentation does not say whether a field may stay empty. The app treats empty as missing. If the form insists on a value, do not invent one: remove that optional line from `render.yaml`, push, and add the setting later on the service.
 

@@ -20,6 +20,19 @@ An operator can take over, ask a question and propose a change. Automated replie
 
 Results distinguish recovery actions from final delivery. Delivery and cost remain **Unknown** when the necessary evidence is missing.
 
+## What works today
+
+| Part | Status |
+|---|---|
+| Chat in English, Hinglish, Hindi and Tamil, with booking, address, payment, return and STOP | Works, tested on this machine with a simulated courier |
+| Operator desk, takeover, results, settings, demo parcels | Works, tested in Chrome |
+| Test with 300 sample chats (rules only) and 100 harder ones (with and without AI) | Done. Scores, misses and method: [test report](docs/eval-report.md) |
+| 50 reserved hard chats | Not run yet. They run once, with the final version |
+| Double bookings, crashes, restarts, call limits, STOP in bad moments | Tested, see the same report |
+| Cost of a rescue | Calculated once prices are entered. No price is set, so it shows **Unknown** |
+| Public deployment | Not done yet. The steps are in the [runbook](docs/runbook.md#deploy-render-free-and-supabase-free) |
+| Sending the chat link by WhatsApp or SMS | Not built |
+
 ## Try both sides
 
 With a sandbox demo key configured, open the home page and select **Try it as the customer**. Choose a slot and confirm it, then open **Operator desk** to compare the receipt with the case history. Each visitor gets five isolated demo parcels. Staff and customer access use separate credentials.
@@ -32,12 +45,12 @@ python -m tools.tasks build
 python -m tools.tasks dev
 ```
 
-Open [the local service](http://127.0.0.1:8000). The server starts without an environment file. To enable the demo, set `DEMO_TMS_API_KEY` in a local `.env` using [.env.example](.env.example) as a guide.
+Open [the local service](http://127.0.0.1:8000). The server starts without an environment file. The demo also needs `DEMO_TMS_API_KEY`, `DEMO_SESSION_SECRET` and the three storage secrets in a local `.env`. [.env.example](.env.example) shows how to make them.
 
 ## Privacy and availability
 
 - A private link opens one customer chat. Issuing a replacement invalidates the old link.
 - Local rules handle messages first. Optional AI can classify unclear text after masking. Masking can miss unfamiliar names or places. Set `AI_ENABLED=false` to keep messages away from external classifiers. Only the service can authorize actions and select replies.
-- The screens have been tested locally in Chrome with a simulated courier. The backend has also been tested against the courier sandbox. A hosted deployment, live AI providers and sending chat links through a messaging channel remain unverified or unavailable.
+- The screens have been tested locally in Chrome with a simulated courier. The backend has also been tested against the courier sandbox. The free AI providers were tested from a developer's machine and are often too slow. There is no hosted deployment yet, and no channel such as WhatsApp that sends the chat links.
 
 [Operations and tests](docs/operations.md) · [Runbook](docs/runbook.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md) · [Courier findings](docs/tms-findings.md) · [AI usage log](docs/ai-usage.md)

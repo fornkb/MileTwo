@@ -8,7 +8,7 @@ Dellivery says 18% of cash on delivery (COD) orders fail the first attempt. Each
 
 The client wants to reach every NDR customer within 30 minutes, on chat, in their language. The service should fix what it can, write the outcome to the transport system (TMS) for the courier's next run, and let the desk take over any chat.
 
-## Who we heard from
+## Who the brief quotes
 
 | Person | What they care about |
 |---|---|
@@ -34,7 +34,7 @@ Preferred language: Hindi 675, not set 613, English 452, Tamil 260. Northern cus
 
 ## What we have measured so far
 
-- **Courier sandbox, 25 Dec:** 10 of 10 judge scenarios passed, with the app on our machine. Details: [tms-findings.md](tms-findings.md).
+- **Courier sandbox, 25 Dec:** 10 of 10 judge scenarios passed, with the app on our machine ([result](HANDOFF.md)). How the sandbox behaves: [tms-findings.md](tms-findings.md).
 - **Simulated courier, 23 Dec:** 1,000 bookings, about 1,200 injected faults, 0 duplicates.
 - **Test chats:** current scores are in the [test report](eval-report.md).
 

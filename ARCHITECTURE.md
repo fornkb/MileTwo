@@ -26,7 +26,7 @@ flowchart LR
   engine -.->|masked text, only when rules cannot read it| ai[Free AI providers, optional]
 ```
 
-Everything in the picture is built. The dotted line is optional: without AI keys the rules work alone. No real AI provider has been called yet, only stubs.
+Everything in the picture is built. The dotted line is optional: without AI keys the rules work alone. Both AI providers were called from a developer's machine on 26 Dec 2026, with made-up chats only. Many requests timed out. See [eval-report.md](docs/eval-report.md).
 
 ## Parts
 
@@ -38,7 +38,7 @@ Everything in the picture is built. The dotted line is optional: without AI keys
 | `app/language/` | Built | What a message means, by local rules, and every text we send, in four languages |
 | `app/agent/` | Built | States, fixed decisions for every outcome, chat transactions, first messages, desk actions, and the turn from message to reply |
 | `app/templates.yaml` | Built | Every text we send, in four languages. Hinglish, Hindi and Tamil still need a native speaker |
-| `app/ai/` | Built, tested with stubs only | Classifier: Gemini, then Groq, then the rules. Fixed answer form, own daily and per-minute caps |
+| `app/ai/` | Built, tested with stubs and with real requests on made-up chats | Classifier: Gemini, then Groq, then the rules. Fixed answer form, own daily and per-minute caps |
 | `app/db/` | Built | Small pool, migrations, readiness, fenced leader lease |
 | `app/core/` | Built | Tenants, business rules, lock order, messages, proposals, masked events |
 | `app/safety/` | Built | The one STOP resolver, masking of all text for a model, and the check for promises of money |

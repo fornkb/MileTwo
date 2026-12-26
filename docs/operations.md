@@ -43,22 +43,24 @@ Then open http://127.0.0.1:8000. `dev` needs no `.env` file: it starts a local P
 
 `eval` needs the private sample file, and the browser rows of `matrix` need the report of `e2e`. In a clean checkout both are missing, and the report says so.
 
-The commands above were run on Windows. On every push, CI runs the checks, tests, image build and smoke test on Linux. With GNU Make, `make test` and the others are shortcuts.
+The browser rows of `matrix` need `--e2e FILE`, the row with the sample chats `--eval FILE`. `python -m tools.matrix --help` explains both. `smoke` needs a finished `build`.
+
+These commands were run on Windows, except `smoke --url`, because nothing is deployed yet. On every push, CI runs the checks, tests, image build and smoke test on Linux. With GNU Make, `make test` and the others are shortcuts, and options go into `ARGS`, for example `make eval-dev ARGS="--ai"`.
 
 ## Access
 
 - `/`, `/healthz`, `/readyz` and `/api/meta` are public and hold no customer data.
 - The judge hooks are off by default. The caller supplies a sandbox key in the request. It is stored encrypted for that chat and never logged. Without a valid conversation ID nobody can read or continue a chat.
 - `POST /hooks/tms/<secret>` exists only when `WEBHOOK_SECRET` is set. Its body is never stored.
-- `POST /api/demo/session` starts a public demo without a login. It needs `DEMO_TMS_API_KEY`, a sandbox key that all visitors share. Each visitor has an own tenant and gets 404 for everything else.
-- `POST /api/staff/session` needs a personal code from `STAFF_ACCESS`. Staff see our own parcels, and demo or judge parcels only when they ask for them. They can act only on our own ones.
+- `POST /api/demo/session` starts a public demo without a login. It needs `DEMO_TMS_API_KEY`, a sandbox key that all visitors share, plus `DEMO_SESSION_SECRET` and the storage secrets. Each visitor has an own tenant and gets 404 for everything else.
+- `POST /api/staff/session` needs a personal code from `STAFF_ACCESS`, and `TMS_API_KEY` must be set. Staff see our own parcels, and demo or judge parcels only when they ask for them. They can act only on our own ones.
 - Both use a cookie that scripts cannot read. Every change also needs a token and a request from our own page.
 - A customer's chat opens with a random link. We store only a digest of it, and a new link ends the old one. Staff cannot make such a link, so nobody at the desk can answer as the customer.
 - Routes and rights: [runbook](runbook.md#demo-staff-and-customer-links).
 
 ## Tests
 
-`test` covers configuration, encryption, the call limit, every write failure we know, reading 2,000 events with a restart in between, a host that slept, competing workers and database outages. It plays customers through the two judge routes: corrections, a changed yes, midnight, Sundays, a refused slot, two quick messages, a change of mind, STOP in every state and during a write, wrong keys and parallel requests. About 480 tests in four languages check how messages are read. `faults` runs the long cases:
+`test` covers configuration, encryption, the call limit, every write failure we know, reading 2,000 events with a restart in between, a host that slept, competing workers and database outages. It plays customers through the two judge routes: corrections, a changed yes, midnight, Sundays, a refused slot, two quick messages, a change of mind, STOP in every state and during a write, wrong keys and parallel requests. About 4,600 small tests in four languages check how messages are read. `faults` runs the long cases:
 
 | Test | Result on 23 Dec 2026, local, fake TMS |
 |---|---|
@@ -73,7 +75,7 @@ The commands above were run on Windows. On every push, CI runs the checks, tests
 
 `e2e` plays the screens in a real Chrome at desktop and phone size, each test with its own people and its own parcels: the way from the start page to the stamp, four languages by typing only, a courier that gives no clear answer, STOP in bad moments, two operators who take over at the same time, two visitors who must not see each other's parcels, and every page by keyboard. Any error in the console and any request to another server fails the test. Safari, Firefox, real phones and screen readers have not been tried.
 
-Database tests need a real Postgres. If it is missing they fail, they do not skip. Current results are in [docs/HANDOFF.md](HANDOFF.md).
+Database tests need a real Postgres. If it is missing they fail, they do not skip. The latest results of the evaluation are in [eval-report.md](eval-report.md), those of each phase in [HANDOFF.md](HANDOFF.md).
 
 ## Limits
 
@@ -89,7 +91,7 @@ Database tests need a real Postgres. If it is missing they fail, they do not ski
 - There is no way yet to send a real customer their link. That needs a channel such as WhatsApp. Demo and judge chats do not need one.
 - New demos are limited for everybody together. A limit for each network address is built but off, because it needs a check on the deployed host first. Until then somebody could use up the places for ten minutes.
 - A demo ends when its visitor leaves. It stores at most 300 messages.
-- An unclear message is asked about once, then a person takes over. The rules do not understand everything.
+- An unclear message is asked about once, then a person takes over. If somebody only refuses days, we ask up to three times which day suits. The rules do not understand everything.
 - If a booking may have reached the TMS and no read shows it, a person has to look there. They can have the parcel read again, but no button lifts the lock without proof. See [decision 63](decisions.md).
 - A reminder does not check again whether the customer opted out at the courier meanwhile. The first message and every booking do. See [decision 37](decisions.md).
 - The free AI plans can be slow, busy or used up. The rules then answer alone. Results with and without AI are in [eval-report.md](eval-report.md).
