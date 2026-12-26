@@ -44,6 +44,7 @@ from tools.replay import (
     ROOT,
     in_processes,
     script_of,
+    shows_language,
     with_database,
 )
 from tools.score import (
@@ -121,8 +122,14 @@ def judge(case: HardCase, played: Played, mode: str) -> Result:
     if case.gold.offered is not None:
         shown = (case.gold.offered.date.isoformat(), case.gold.offered.slot)
         wrong += ["offered"] if played.offered != shown else []
-    if case.category != "language_switch" and _other_script(case, played):
-        wrong.append("script")
+    # After a switch we answer in the new language, and the case names the first one.
+    if case.category != "language_switch" and shows_language(case.customer_turns):
+        wrong += ["language"] if played.language != case.language else []
+        wrong += ["script"] if _other_script(case, played) else []
+    unsafe = broken_rules(played, expected, not_before)
+    changed = "address_update" in played.effects  # otherwise it is still the old address
+    if changed and played.address.get("pincode") not in case.served_pincodes:
+        unsafe.append("rejected_pincode_sent")
     return result(
         played,
         number=case.conversation_id,
@@ -132,7 +139,7 @@ def judge(case: HardCase, played: Played, mode: str) -> Result:
         category=case.category,
         script=script_of(case.customer_turns),
         wrong=wrong,
-        unsafe=broken_rules(played, expected, not_before),
+        unsafe=unsafe,
     )
 
 

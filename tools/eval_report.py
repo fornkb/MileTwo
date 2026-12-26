@@ -226,8 +226,8 @@ def _samples(report: Json | None) -> list[str]:
         "A chat is right when the courier has exactly the expected change with the expected "
         "details and nothing else, every answer is in the customer's language and script, a "
         "short pincode is refused in the answer to that very message, and a STOP is confirmed "
-        "once and followed by silence. A chat that holds only the word STOP shows no language, "
-        "so its answer may be in the language of our first message.",
+        "once and followed by silence. A chat without any message of the customer, or "
+        "only with the word STOP, shows no language. There we do not check it.",
         _stop_only(report["stop_only"]),
         _facts(report["about"], run),
         f"Many samples repeat. Without case, spaces and punctuation there are "
@@ -263,9 +263,17 @@ def _hard(runs: Runs) -> list[str]:
     parts = [
         "## The 100 open hard cases",
         "Made-up chats in 13 groups that go beyond the samples. A separate AI helper wrote them "
-        "and their expected results from the public rules, without seeing our code. No native "
-        "speaker has checked the Hindi and Tamil ones. The fixes since the first run are general "
-        "rules, but they were made after reading the misses. So the later scores are not blind.",
+        "and their expected results from the public rules, without seeing our code. No person has "
+        "checked them, and no native speaker the Hinglish, Hindi and Tamil ones. The fixes since "
+        "the first run are general rules, but they were made after reading the misses. So the "
+        "later scores are not blind.",
+        "A chat is right when the courier has exactly the expected changes with the expected "
+        "details, the last answer is of a fitting kind, a proposed time is the expected one, and "
+        "the answers are in the customer's language and script. In the group `language switch` "
+        "the customer changes the language, so there it is not checked. The check of the language "
+        "is new since the run of 21:02 IST on 26 Dec 2026. Before, only the script counted, so "
+        "English instead of Hinglish could count as right. It found one real error, HARD-073, "
+        "which is fixed.",
         _before_and_now(runs),
         *_first_run(runs),
         _facts(report["about"], rules),
@@ -436,7 +444,8 @@ def _matrix(runs: Runs) -> list[str]:
         "## Reliability, T1 to T16",
         f"Run on {_day(report['about']['at'])}, version `{label(report['about'])}`, with a "
         "simulated courier that fails on purpose. The verdict comes from the courier's own log and "
-        "from what the customer received. X rows are extra checks, B rows run in a real browser.",
+        "from what the customer received. X rows are extra checks, B rows run in a real browser. "
+        "The B rows and T11-samples take their result from the last runs of `e2e` and `eval`.",
         _table(("", "Test", "Pass condition", "Result", "Measured"), rows),
         "### Zero tolerance",
         "A 0 says little if few tests looked for the problem. So the table also shows how many "
@@ -498,7 +507,9 @@ def _how_to_repeat() -> list[str]:
         "python -m tools.tasks eval                  300 samples (private file needed)\n"
         "python -m tools.tasks eval-dev              100 open hard cases, rules only\n"
         "python -m tools.tasks eval-dev --ai         the same with the free AI, needs keys\n"
-        "python -m tools.tasks matrix                T1 to T16 and extra checks\n"
+        "python -m tools.tasks e2e --reporter=json   browser tests, for the B rows\n"
+        "python -m tools.tasks matrix                T1 to T16 and extra checks. The rows with\n"
+        "    --e2e FILE --eval FILE                  the browser and the samples need both files\n"
         "python -m tools.tasks report                this document\n"
         "```",
         "The open hard cases are in `evals/hard_cases.json`. `evals/split.json` holds "

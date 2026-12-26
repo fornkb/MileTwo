@@ -161,6 +161,25 @@ def test_an_address_may_be_spelled_in_every_accepted_way_and_no_other() -> None:
     assert hard_eval.judge(wanted, other, "rules").wrong == ("landmark", "pincode")
 
 
+def test_the_wrong_language_is_a_mistake_except_after_a_switch() -> None:
+    hinglish = replace(BOOKED, language="hinglish")  # the same script as English
+    assert hard_eval.judge(WANTS_BOOKING, hinglish, "rules").wrong == ("language",)
+    switched = WANTS_BOOKING.model_copy(update={"category": "language_switch"})
+    assert hard_eval.judge(switched, hinglish, "rules").wrong == ()
+    only_stop = WANTS_BOOKING.model_copy(update={"customer_turns": ["STOP"]})
+    assert "language" not in hard_eval.judge(only_stop, hinglish, "rules").wrong
+
+
+def test_a_pincode_that_the_courier_does_not_serve_must_not_be_sent() -> None:
+    sent = turn("booked", effects=["address_update"])
+    played = replace(BOOKED, turns=(BOOKED.turns[0], sent), address={"pincode": "999001"})
+    served = WANTS_BOOKING.model_copy(update={"served_pincodes": ["999001"]})
+    assert "rejected_pincode_sent" in hard_eval.judge(WANTS_BOOKING, played, "rules").unsafe
+    assert "rejected_pincode_sent" not in hard_eval.judge(served, played, "rules").unsafe
+    old = replace(BOOKED, address={"pincode": "999001"})
+    assert hard_eval.judge(WANTS_BOOKING, old, "rules").unsafe == ()
+
+
 def test_the_last_answer_and_the_shown_offer_count() -> None:
     gold = Gold(effects=[], answer=["offer"], offered=Offered(date=THURSDAY, slot=Slot.EVENING))
     wanted = case(gold, customer_turns=["next week please"])

@@ -923,6 +923,11 @@ def test_unknown(text: str) -> None:
         ("நாளை", Language.TAMIL),
         ("naalaiku evening vaanga", Language.TAMIL),
         ("seri", Language.TAMIL),
+        ("hmm hold on, bring it tomorrow afternoon", Language.ENGLISH),
+        ("ah ok, tomorrow works", Language.ENGLISH),
+        ("hmm", None),
+        ("hmm theek hai", Language.HINGLISH),
+        ("hmm sari", Language.TAMIL),
     ],
 )
 def test_language(text: str, language: Language | None) -> None:

@@ -1224,10 +1224,10 @@ def _is_about_something_else(clause: _Clause, position: int) -> bool:
     )
 
 
-# Hindi word lists hold these too, but they say nothing about the language.
+# Other word lists hold these too, but they say nothing about the language.
 _ENGLISH_TOO = (
     "use bus bar log shift den price rate problem time pin week waste band extra kind man "
-    "call panni book collect receive accept fellow night run pass"
+    "call panni book collect receive accept fellow night run pass hmm ah"
 )
 
 

@@ -189,7 +189,8 @@ ROWS: tuple[Row, ...] = (
     Row(
         "T11",
         "AI switched off, with made-up conversations",
-        "Every outcome works in four languages without a model",
+        "New time, address, online payment, return, discount and a wish for a person work in four "
+        "languages without a model",
         (
             "test_matrix_ai.py::test_everything_works_without_a_model",
             "test_eval_outcomes.py::test_a_new_address_with_a_corrected_pincode",
@@ -475,7 +476,7 @@ ROWS: tuple[Row, ...] = (
     Row(
         "B1",
         "Take over with the keyboard alone",
-        "The whole desk works without a mouse",
+        "The whole desk works without a mouse, at desktop size",
         browser=("the desk works with the keyboard alone",),
     ),
     Row(
