@@ -3,6 +3,23 @@
 Newest first.
 
 ```text
+Phase 6 live verification | 27 Dec 2026 IST | PASS for Phase 7 entry | bfe1eb31dd93
+https://phirse-ai.onrender.com | Render dep-dco1tbt6e07s739dtqc0 | EVAL_HOOKS_ENABLED=true
+Scope: deployment verification only. README, runbook, courier findings, AI log and handoff updated.
+CI 11/11. Hosted smoke-desk 27/27. Local smoke-eval 10/10. Hosted smoke-eval 8/8 with a fresh tenant.
+Final smoke --hooks-enabled 14/14. Both judge routes rejected empty requests with 422. Database, schema and worker ready.
+Demo: Hindi asked for a corrected pin, Tamil requested payment confirmation, Hinglish accepted a stretched yes once, English declined a discount.
+Hosted Gemini used once on ambiguous text. Groq returned a valid classification locally in 906 ms. Hosted failover unverified.
+Tests screen showed rules 98/100 from 9d2c70094b3b. No new full evaluation. Reserved 50 remain sealed.
+Results: zero rescues showed N/A. Five contacted and one rescue had no estimate without prices. Local cost tests 22/22.
+Before enabling hooks, readiness took 30.969 s after 18 min idle and 0.093 s warm. Pending handover visible 0.7 s later, one reminder, zero writes.
+Probe cleanup read the wrong settings field. Its isolated demo retains AI off and a 17-minute handover until expiry. No shared defaults changed.
+Risk: a Blueprint sync can disable judge routes. Recheck after changes. Cold starts may exceed the judge's timeout.
+Next: Phase 7. Verify the release revision, hosting budget and model settings before freezing and opening reserved cases.
+Codex configured and tested the service. Owner review, release verification, walkthrough and submission remain.
+```
+
+```text
 Phase 6 deployment | 27 Dec 2026 IST | PARTIAL
 Render refused the initial PUBLIC_URL at startup on 8701b68. The Blueprint now sets the HTTPS origin and names the service phirse-ai.
 Display name defaults to PhirSe in the app and browser. No schema or API changes.

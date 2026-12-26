@@ -161,7 +161,9 @@ With `--url https://YOUR-SERVICE.onrender.com` the second one tests the deployed
 
 ## Deploy (Render Free and Supabase Free)
 
-Not done yet. The owner creates both accounts and types every secret. Do not add a payment method and do not accept an upgrade. All facts about the hosts were read in their documentation on 26 Dec 2026.
+[PhirSe](https://phirse-ai.onrender.com) was deployed on 27 Dec 2026. See the [handoff](HANDOFF.md) for the verified revision. Keep secrets in the service environment. Do not add a payment method or accept an upgrade. Host documentation was checked on 26 Dec 2026.
+
+**Existing service.** The hosted judge routes are enabled in the Render environment. The Blueprint still defaults to `EVAL_HOOKS_ENABLED=false` for a fresh install. Check this setting after every Blueprint sync. If it changes, repeat step 12 below. The read-only smoke command with `--hooks-enabled` skips the disabled-route checks. Only the judge smoke test exercises the complete conversation and verifies the courier record.
 
 ### Free limits
 

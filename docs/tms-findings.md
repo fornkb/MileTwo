@@ -121,3 +121,9 @@ New here: the TMS refuses a made-up key when we read a shipment with it. Until n
 - What `payment_mode` becomes once a customer pays.
 
 `fake_tms/` reproduces these observations. The parts it had to guess are marked `Provisional` in the code: the status and body for a wrong key, and the 429 body.
+
+## Hosted judge check on 27 December 2026
+
+At 01:43 IST the hosted run on `bfe1eb31dd93` completed with 8 of 8 scenarios passing. The test tool made 28 sandbox calls using a fresh tenant. The two judge routes handled a corrected booking, a repeated start, STOP before and after booking, error responses, a corrected pincode, online payment and a return. The final shipment showed one return event and no next attempt. Payment evidence was a pending link. Restart and local log inspection were separate local checks.
+
+On the warm service, eight confirmation requests took a median of 1.00 s and a maximum of 2.11 s. These times exclude waits between scenarios for the sandbox call budget. See the [handoff](HANDOFF.md) for the separate idle test.

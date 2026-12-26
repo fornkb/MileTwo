@@ -1,5 +1,7 @@
 # PhirSe
 
+[Try the live demo](https://phirse-ai.onrender.com) with sample parcels. The first request after 18 minutes idle took about 31 seconds in our test. Please use made-up details.
+
 When a cash-on-delivery attempt fails, the customer can use chat to choose what happens next. They can pick a new delivery day and time slot, correct an address, switch to online payment or request a return. Chat supports English, Hinglish, Hindi and Tamil.
 
 The customer and the operator see the same receipt. It shows **what the customer agreed to**, **what the service sent** and **what the courier confirmed**. A confirmed reattempt means the courier accepted the booking. The parcel may still be in transit.
@@ -32,7 +34,7 @@ Results distinguish recovery actions from final delivery. Delivery and cost rema
 | 50 reserved hard chats | Not run yet. They run once, with the final version |
 | Double bookings, crashes, restarts, call limits, STOP in bad moments | Tested, see the same report |
 | Cost of a rescue | Calculated once prices are entered. No price is set, so it shows **Unknown** |
-| Public deployment | Not done yet. The steps are in the [runbook](docs/runbook.md#deploy-render-free-and-supabase-free) |
+| Public deployment | Both judge endpoints enabled. All 8 hosted sandbox scenarios passed on 27 December 2026. See [deployment evidence](docs/HANDOFF.md). |
 | Sending the chat link by WhatsApp or SMS | Not built |
 
 ## Try both sides
@@ -53,6 +55,6 @@ Open [the local service](http://127.0.0.1:8000). The server starts without an en
 
 - A private link opens one customer chat. Issuing a replacement invalidates the old link.
 - Local rules handle messages first. Optional AI can classify unclear text after masking. Masking can miss unfamiliar names or places. Set `AI_ENABLED=false` to keep messages away from external classifiers. Only the service can authorize actions and select replies.
-- The screens have been tested locally in Chrome with a simulated courier. The backend has also been tested against the courier sandbox. The free AI providers were tested from a developer's machine and are often too slow. There is no hosted deployment yet, and no channel such as WhatsApp that sends the chat links.
+- The screens were tested locally in Chrome. On 27 December 2026 the hosted demo passed 27 checks against the courier sandbox, including booking, takeover and STOP. A hosted chat reached Gemini. A separate local check reached Groq. The app does not distribute chat links through WhatsApp or SMS.
 
 [Operations and tests](docs/operations.md) · [Runbook](docs/runbook.md) · [Architecture](ARCHITECTURE.md) · [Discovery](docs/discovery.md) · [Courier findings](docs/tms-findings.md) · [AI usage log](docs/ai-usage.md)
