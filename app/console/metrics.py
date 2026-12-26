@@ -82,6 +82,7 @@ class Parcel:
     unsettled: bool = False  # a write whose result we do not know
     returned: bool = False  # the parcel's last verified booking or return is a return
     case_id: UUID | None = None
+    range_case_ids: Sequence[UUID] = ()  # every failed attempt in the range, this one too
     conversation_id: UUID | None = None
     awb: str = ""
     brand: str = ""
@@ -356,6 +357,18 @@ def _query(
         .limit(1)
         .scalar_subquery()
     )
+    # What a parcel costs is counted over the same attempts (app/console/costs.py).
+    in_range = aliased(Case)
+    range_case_ids = (
+        select(func.array_agg(in_range.id))
+        .where(
+            in_range.tenant_id == latest.c.tenant_id,
+            in_range.shipment_id == latest.c.shipment_id,
+            in_range.attempted_at >= start,
+            in_range.attempted_at < end,
+        )
+        .scalar_subquery()
+    )
     # A chat can close, open again and close again. Its last way into CLOSED counts, and
     # a later "you are welcome" does not.
     closed_at = (
@@ -403,6 +416,7 @@ def _query(
             writes.c.unsettled,
             func.coalesce(last_final == Action.RTO, False).label("returned"),
             latest.c.id.label("case_id"),
+            range_case_ids.label("range_case_ids"),
             chat.c.id.label("conversation_id"),
             latest.c.awb,
             latest.c.brand,

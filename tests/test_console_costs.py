@@ -321,6 +321,36 @@ async def test_the_cost_of_a_small_day_counted_by_hand(world: World, fake_clock:
     assert detail.per_rescue == Decimal("4.475")
 
 
+async def test_another_attempt_adds_its_cost_and_its_rescue_only_to_its_own_day(
+    world: World, fake_clock: FakeClock
+) -> None:
+    async def day(first: int, last: int) -> tuple[int, int, int, int]:
+        async with short_transaction(world.engine) as connection:
+            parcels = await read_parcels(
+                connection, staff_of(tenant), None, date(2026, 12, first), date(2026, 12, last)
+            )
+            usage = await read_usage(connection, parcels)
+        detail = price(parcels, usage, None)
+        tokens = sum(model.input_tokens for model in usage.models)
+        return detail.rescued, usage.openers, usage.staff_chats, tokens
+
+    tenant = await world.tenant()
+    chat = await talked(world, tenant)
+    await booked(world, chat)
+    await used(world, chat, (1000, 200), None)
+    before = await day(22, 22)
+    assert before == (1, 1, 0, 1000)
+
+    fake_clock.advance(86400)
+    again = await failed_again(world, chat, fake_clock.now())
+    await say(world, again, "ai", "opener")
+    await used(world, again, (30, 5), None)
+    await taken_over(world, again)
+    assert await day(22, 22) == before, "a later attempt"
+    assert await day(23, 23) == (0, 1, 1, 30), "and an earlier one"
+    assert await day(22, 23) == (0, 2, 1, 1030), "all chats, and the latest attempt decides"
+
+
 # --- Over HTTP
 
 

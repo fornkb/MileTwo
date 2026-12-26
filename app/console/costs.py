@@ -1,6 +1,7 @@
 """What a rescue costs: counted from our own rows, priced with what the operator told us.
 
 - The cost of all chats is divided by the rescued parcels, so failed chats count too.
+- Chats and rescues belong to the failed attempts in the range. Another attempt adds neither.
 - A price that nobody gave us is unknown and not zero, and then the total is unknown as well.
 - What we are charged today is something else. It stands apart from the estimate.
 - Everything is a Decimal and nothing is rounded here. Only the page rounds.
@@ -109,10 +110,10 @@ class CostDetail(BaseModel):
 
 
 async def read_usage(connection: AsyncConnection, parcels: Collection[Parcel]) -> Usage:
-    """All chats of these parcels, also those about an earlier failed attempt."""
-    if not parcels:
+    """All chats about the failed attempts of these parcels in the range, not only the latest."""
+    ids = [case_id for parcel in parcels for case_id in parcel.range_case_ids]
+    if not ids:
         return Usage()
-    ids = [parcel.shipment_id for parcel in parcels]
     rows = (await connection.execute(_query(ids))).all()
     counts = {row.what: row.calls for row in rows if row.provider is None}
     models = sorted(
@@ -142,7 +143,7 @@ async def read_usage(connection: AsyncConnection, parcels: Collection[Parcel]) -
 def _query(ids: Sequence[Any]) -> Select[Any]:
     chats = (
         select(Conversation.id)
-        .where(Conversation.shipment_id == any_(literal(ids, ARRAY(Uuid()))))
+        .where(Conversation.case_id == any_(literal(ids, ARRAY(Uuid()))))
         .cte("chats")
         .prefix_with("MATERIALIZED")
     )
