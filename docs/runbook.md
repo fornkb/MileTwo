@@ -227,13 +227,14 @@ python -c "import secrets; print(secrets.token_urlsafe(24))"
 **6. Connect Render.** Sign in to the [Render dashboard](https://dashboard.render.com). Click **New > Blueprint**, then **Connect** beside the repository. Give the Blueprint a name and choose the branch from step 1. ([Render's steps](https://render.com/docs/infrastructure-as-code))
 
 - If the repository is not in the list, Render has no access to it yet. Give it access to this one repository only.
-- Check: Render lists one web service, `delivery-recovery`, on the Free plan, and no database. If it shows an error in the file, a price or a second service, stop.
+- Check that the plan shows one free web service, `phirse-ai`, and no database. If an earlier service exists, keep it inactive so only one worker runs.
 
 **7. Type the values.** Render asks for them [only now](https://render.com/docs/blueprint-spec). Later you change them on the service.
 
 | Setting | Value | Without it |
 |---|---|---|
-| `PUBLIC_URL` | `https://delivery-recovery.onrender.com`. Step 9 corrects it | The app does not start |
+| `DISPLAY_NAME` | The Blueprint sets `PhirSe` | Uses the application default |
+| `PUBLIC_URL` | The Blueprint requests `https://phirse-ai.onrender.com`. Verify the assigned address in step 9 and after each sync | The app does not start |
 | `DATABASE_URL` | The address from step 4 | The app starts, but `/readyz` stays 503 and nothing works |
 | `APP_ENCRYPTION_KEY`, `PHONE_HASH_SECRET`, `TENANT_HASH_SECRET`, `DEMO_SESSION_SECRET` | From step 5 | The app does not start |
 | `DEMO_TMS_API_KEY` | Optional. A sandbox key only for the demo. Not the one in `TMS_API_KEY`, not a judge key | No public demo (503) |

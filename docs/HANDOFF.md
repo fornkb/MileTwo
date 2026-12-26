@@ -3,6 +3,15 @@
 Newest first.
 
 ```text
+Phase 6 deployment | 27 Dec 2026 IST | PARTIAL
+Render refused the initial PUBLIC_URL at startup on 8701b68. The Blueprint now sets the HTTPS origin and names the service phirse-ai.
+Display name defaults to PhirSe in the app and browser. No schema or API changes.
+Local checks passed, including 59 configuration tests, 199 web tests and the web build.
+Next, verify Render's assigned URL, one active service, readiness, demo, evaluation and cost display before Phase 7.
+Live deployment unverified. Codex prepared the configuration. Owner review pending.
+```
+
+```text
 Phase 6 CI follow-up | 26 Dec 2026 IST | PARTIAL, deployment pending | app fingerprint 03b835207b5a13bf
 Fixed address history after courier refresh and corrected the AI attribution test. See decision 91.
 Scope: app/agent/{desk,records,store}, app/console/{case,timeline}, app/core/events, console case and offer tests.

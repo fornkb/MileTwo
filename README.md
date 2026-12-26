@@ -1,4 +1,4 @@
-# Failed-delivery recovery
+# PhirSe
 
 When a cash-on-delivery attempt fails, the customer can use chat to choose what happens next. They can pick a new delivery day and time slot, correct an address, switch to online payment or request a return. Chat supports English, Hinglish, Hindi and Tamil.
 

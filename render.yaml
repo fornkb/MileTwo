@@ -2,7 +2,7 @@
 # Values marked sync: false are typed into the Render dashboard, never stored here.
 services:
   - type: web
-    name: delivery-recovery
+    name: phirse-ai
     runtime: docker
     plan: free
     region: singapore # nearest to India. Render cannot change it later
@@ -14,7 +14,8 @@ services:
       - { key: APP_ENV, value: production }
       - { key: EVAL_HOOKS_ENABLED, value: "false" }
       - { key: FREE_TIER_ONLY, value: "true" }
-      - { key: PUBLIC_URL, sync: false }
+      - { key: DISPLAY_NAME, value: PhirSe }
+      - { key: PUBLIC_URL, value: "https://phirse-ai.onrender.com" }
       - { key: DATABASE_URL, sync: false }
       - { key: APP_ENCRYPTION_KEY, sync: false }
       - { key: PHONE_HASH_SECRET, sync: false }

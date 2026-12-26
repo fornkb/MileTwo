@@ -4,7 +4,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { ApiFailure, get, post, setCsrf } from "./client";
 import type { Meta, Session } from "./types";
 
-export const NAME = "Failed-delivery recovery"; // until the server's one setting is read
+export const NAME = "PhirSe"; // until the server's one setting is read
 
 const read = () => get<Session>("/api/session");
 
