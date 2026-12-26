@@ -62,7 +62,9 @@ These commands were run on Windows, except `smoke --url`, because nothing is dep
 
 `test` covers configuration, encryption, the call limit, every write failure we know, reading 2,000 events with a restart in between, a host that slept, competing workers and database outages. It plays customers through the two judge routes: corrections, a changed yes, midnight, Sundays, a refused slot, two quick messages, a change of mind, STOP in every state and during a write, wrong keys and parallel requests. About 4,600 small tests in four languages check how messages are read. `faults` runs the long cases:
 
-The last full run was on version 316f8e4. After it, one commit (d2d0df6) changed two words in `app/`: "hmm" and "ah" no longer count as Hinglish or Tamil. On that code we ran `check`, `build`, the tests of the language part and of the evaluation tools, the 300 samples and the 100 open hard cases without AI. All of them passed, apart from the two known misses HARD-028 and HARD-137. We did not repeat the rest.
+The last full run was on 316f8e4. After it, d2d0df6 changed language detection for two short replies. That revision passed check, build and 4,688 language and evaluation tests.
+
+On 9d2c700 the service recognizes doubled endings in standalone replies, checks AI offers against refused times and defaults to four Groq requests per minute. The targeted run passed 4,946 tests plus check. Both revisions scored 300/300 samples and 98/100 open cases with rules only. HARD-028 and HARD-137 remain open. The earlier full run and live model results retain their original revision.
 
 | Test | Result on 26 Dec 2026, version 316f8e4, local, fake TMS |
 |---|---|

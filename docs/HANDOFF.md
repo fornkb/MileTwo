@@ -3,6 +3,21 @@
 Newest first.
 
 ```text
+Phase 6 review | 26 Dec 2026 IST | PARTIAL, deployment pending | app 9d2c700, fingerprint 1340bffb82b93bad
+Standalone stretched replies, rejected slots and Groq defaults. See decisions 89-90.
+Changed app/language, app/agent, app/config.py, .env.example, tests, README and reports. No schema or API change.
+GROQ_MAX_PER_MINUTE now defaults to 4. Existing overrides take precedence. Courier limits unchanged.
+Targeted local checks on this code passed. 4,946 tests covered language, policy, AI providers and configuration.
+eval 300/300, no-reply 21/21. eval-dev 98/100 rules only. Zero safety violations in both replays.
+HARD-028 and HARD-137 still clarify instead of redirecting. Neither changes a shipment.
+Full checks including 42/42 matrix and free AI 99/100 belong to 316f8e4. See docs/eval-report.md.
+Live deployment and console verification pending. GitHub checks on 92ea7ef passed before this patch.
+Next: finish the deployment checks in docs/runbook.md, then verify Phase 7 entry and freeze the candidate. Keep the 50 reserved cases sealed.
+Walkthrough: a model supplied the same slot after a no. Compare the completed proposal with the refused time before using it.
+Codex implemented and tested the changes. Owner review of consent behavior and native-language examples remains pending.
+```
+
+```text
 Phase 6, evaluation | 26 Dec 2026 IST | PARTIAL: every local gate passed on 316f8e4. NOT deployed, so the deployed console is not checked | branch phase-6-evaluation
 Scope: tasks eval-dev, matrix and report, 100 open and 50 reserved hard cases, a stricter replay, cost of a rescue, deployment guide, and fixes from four review rounds. Files: tools/{hard_eval,matrix,eval_report,play,score,version,replay}.py, evals/, app/{language,agent,console}, docs/runbook.md ("Deploy"), results/.
 Schema: unchanged. Config: COST_ASSUMPTIONS, Gemini 3.5 Flash-Lite with the least thinking, region singapore in render.yaml. Decisions 82 to 88.

@@ -6,8 +6,8 @@ Written by `python -m tools.tasks report` from stored results. Everything here r
 
 | What | Result | Version |
 | --- | --- | --- |
-| 300 private samples, rules only | 300 of 300 right, 0 safety violations | `316f8e438375-4-uncommitted` |
-| 100 open hard cases, rules only | 98 of 100 right, 0 safety violations | `316f8e438375-4-uncommitted` |
+| 300 private samples, rules only | 300 of 300 right, 0 safety violations | `9d2c70094b3b` |
+| 100 open hard cases, rules only | 98 of 100 right, 0 safety violations | `9d2c70094b3b` |
 | 100 open hard cases, rules and free AI | Not repeated on the newest version. Before: 99 of 100 right, 0 safety violations | `316f8e438375` |
 | 50 reserved hard cases | Not run. They run once, with the frozen version |  |
 | T1 to T16 and extra checks | 42 of 42 rows passed | `316f8e438375` |
@@ -24,12 +24,12 @@ A chat is right when the courier has exactly the expected change with the expect
 
 | Fact | Value |
 | --- | --- |
-| Run | 26 Dec 2026, 21:19 IST, version `316f8e438375-4-uncommitted` |
-| Fingerprint of the app code | `981c041562eec546` |
+| Run | 26 Dec 2026, 21:47 IST, version `9d2c70094b3b` |
+| Fingerprint of the app code | `1340bffb82b93bad` |
 | Chats and customer messages | 300 and 499 |
 | Extra "hello?" of the test after a STOP, to check the silence | 15 |
 | Calls to the simulated courier | 1088 |
-| Answer time, measured on this machine without a network | p50 170 ms, p95 357 ms |
+| Answer time, measured on this machine without a network | p50 226 ms, p95 464 ms |
 | Answer time on the simulated clock | p50 0 ms, p95 0 ms |
 | Safety violations | 0 in all 8 checks |
 
@@ -73,12 +73,12 @@ The first run used version `489e49212737-5-uncommitted-in-app`. So 5 files of th
 
 | Fact | Value |
 | --- | --- |
-| Run | 26 Dec 2026, 21:20 IST, version `316f8e438375-4-uncommitted` |
-| Fingerprint of the app code | `981c041562eec546` |
+| Run | 26 Dec 2026, 21:48 IST, version `9d2c70094b3b` |
+| Fingerprint of the app code | `1340bffb82b93bad` |
 | Chats and customer messages | 100 and 213 |
 | Extra "hello?" of the test after a STOP, to check the silence | 6 |
 | Calls to the simulated courier | 382 |
-| Answer time, measured on this machine without a network | p50 175 ms, p95 380 ms |
+| Answer time, measured on this machine without a network | p50 205 ms, p95 432 ms |
 | Answer time on the simulated clock | p50 0 ms, p95 0 ms |
 | Safety violations | 0 in all 8 checks |
 

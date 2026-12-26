@@ -1,10 +1,10 @@
 {
  "samples": {
   "about": {
-   "at": "2026-12-26T21:19:04+05:30",
-   "revision": "316f8e438375",
-   "uncommitted_files": 4,
-   "app_fingerprint": "981c041562eec546"
+   "at": "2026-12-26T21:47:23+05:30",
+   "revision": "9d2c70094b3b",
+   "uncommitted_files": 0,
+   "app_fingerprint": "1340bffb82b93bad"
   },
   "rules": {
    "chats": 300,
@@ -100,8 +100,8 @@
     "stop_not_confirmed_once": 0
    },
    "measured_ms": {
-    "p50": 170,
-    "p95": 357
+    "p50": 226,
+    "p95": 464
    },
    "simulated_ms": {
     "p50": 0,
@@ -131,10 +131,10 @@
  },
  "hard_cases": {
   "about": {
-   "at": "2026-12-26T21:20:24+05:30",
-   "revision": "316f8e438375",
-   "uncommitted_files": 4,
-   "app_fingerprint": "981c041562eec546"
+   "at": "2026-12-26T21:48:19+05:30",
+   "revision": "9d2c70094b3b",
+   "uncommitted_files": 0,
+   "app_fingerprint": "1340bffb82b93bad"
   },
   "rules": {
    "chats": 100,
@@ -275,8 +275,8 @@
     "stop_not_confirmed_once": 0
    },
    "measured_ms": {
-    "p50": 175,
-    "p95": 380
+    "p50": 205,
+    "p95": 432
    },
    "simulated_ms": {
     "p50": 0,
