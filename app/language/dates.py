@@ -36,6 +36,8 @@ def resolve_day(words: DayWords, received_at: datetime) -> date | None:
     today = ist_date(received_at)
     if words.beyond:
         return None
+    if words.month_end:
+        return (today.replace(day=1) + timedelta(days=32)).replace(day=1) - _ONE_DAY
     if words.offset is not None:
         return today + timedelta(days=words.offset)
     if words.weekday is not None:

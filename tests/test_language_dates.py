@@ -129,3 +129,12 @@ def test_a_named_year_counts() -> None:
     now = datetime(2026, 12, 21, 10, 0, tzinfo=IST)
     assert resolve_day(DayWords(day=22, month=12, year=2027), now) == date(2027, 12, 22)
     assert resolve_day(DayWords(day=31, month=2, year=2027), now) is None
+
+
+@pytest.mark.parametrize(
+    ("today", "last"),
+    [("2026-11-19", "2026-11-30"), ("2026-12-31", "2026-12-31"), ("2028-02-01", "2028-02-29")],
+)
+def test_the_end_of_the_month(today: str, last: str) -> None:
+    received = datetime.fromisoformat(f"{today}T10:00:00+05:30")
+    assert resolve_day(DayWords(month_end=True), received) == date.fromisoformat(last)

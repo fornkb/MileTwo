@@ -207,6 +207,17 @@ def test_how_a_reading_becomes_facts() -> None:
     assert from_model(said("unclear"), rules, None).unknown
 
 
+def test_a_model_cannot_turn_a_refusal_into_a_delivery() -> None:
+    """Groq once read "I do not want it, take it back" as a wish for a delivery."""
+    refused = Understood(no=True, unknown=True)
+    vague = from_model(said("reschedule"), refused, None)
+    assert vague.unknown
+    assert not vague.deliver
+    named = from_model(said("reschedule", day="fri"), refused, None)
+    assert named.deliver, "a day of its own is a wish: not tomorrow, Friday"
+    assert from_model(said("reschedule"), Understood(unknown=True), None).deliver
+
+
 async def catch_up(world: JudgeWorld) -> None:
     """What the background does first after a start. It waits in real time, so we call it."""
     await world.work()

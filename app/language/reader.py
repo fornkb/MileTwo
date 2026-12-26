@@ -71,6 +71,13 @@ class Reading:
         words = tuple(token.word for token in self.tokens[mark.start : mark.end])
         return any(meaning[0].kind is kind for meaning in _PHRASES.get(words, ()))
 
+    def is_place_number(self, mark: Mark) -> bool:
+        """The "no" in "no 19", and the "3rd" in "3rd cross"."""
+        after = self.tokens[mark.end : mark.end + 1]
+        if self.words(mark) == "no":
+            return bool(after) and after[0].type == "number"
+        return mark.kind is Kind.UNKNOWN and self.tokens[mark.start].type == "number"
+
     def is_verb_at(self, at: int) -> bool:
         """Whether "na" before this word means "do not"."""
         word = self.tokens[at].word if at < len(self.tokens) else ""
@@ -126,8 +133,38 @@ def _known_spelling(word: str) -> str:
     return word
 
 
+_TAMIL_TIMES = {
+    words[0]
+    for language, phrase, meaning in entries()
+    if language is Language.TAMIL
+    and meaning[0].kind in (Kind.DAY, Kind.SLOT)
+    and len(words := tuple(token.word for token in tokenize(phrase))) == 1
+}
+# "Today itself", "in the evening": Tamil adds that to the end of the word, so the day or slot
+# stands before it. Each pair is (what is added, what the plain word has there).
+_TAMIL_ENDINGS = (
+    *(("யே", ""), ("ே", "்"), ("ே", "ு"), ("மா", "ம்"), ("மாக", "ம்")),
+    *(("ae", ""), ("ey", ""), ("aa", ""), ("e", "u"), ("ke", "ku"), ("e", ""), ("a", "")),
+    ("", "்"),
+)
+
+
+def _without_ending(word: str) -> str:
+    """Only for words that are in no list, and only when a Tamil day or slot is left."""
+    if word in LANGUAGES_OF_WORD:
+        return word
+    for added, plain in _TAMIL_ENDINGS:
+        shorter = word.removesuffix(added) + plain
+        if word.endswith(added) and shorter in _TAMIL_TIMES:
+            return shorter
+    return word
+
+
 def read(text: str) -> Reading:
-    tokens = [Token(t.text, _known_spelling(t.word), t.type, t.at) for t in tokenize(text)]
+    tokens = [
+        Token(t.text, _without_ending(_known_spelling(t.word)), t.type, t.at)
+        for t in tokenize(text)
+    ]
     return Reading(tokens, _Reader(tokens).marks())
 
 

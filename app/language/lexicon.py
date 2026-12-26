@@ -89,6 +89,8 @@ class Hint(Enum):
     NOT_CAME = auto()  # PAST: the negation is part of it, "varala", "didn't come"
     THING = auto()  # UNKNOWN: "send" is not about the parcel then, "OTP bhejo"
     LET_BE = auto()  # ABUSE: "don't bother me". A time beside it is no wish
+    AWAY = auto()  # VAGUE: "travelling", "office". A day beside it is one that does not suit
+    WAITS = auto()  # UNKNOWN: "waiting". Adds nothing to a yes
 
 
 type Value = DayWords | Slot | Want | Hint | int | None
@@ -131,6 +133,7 @@ _TAMIL_DO_NOT_DO = (
 )
 _MOVED = _one(Kind.WANT, Want.ADDRESS)
 _BEYOND = _one(Kind.DAY, DayWords(beyond=True))
+_MONTH_END = _one(Kind.DAY, DayWords(month_end=True))
 _MORNING = _one(Kind.SLOT, Slot.MORNING)
 _AFTERNOON = _one(Kind.SLOT, Slot.AFTERNOON)
 _EVENING = _one(Kind.SLOT, Slot.EVENING)
@@ -154,6 +157,8 @@ _WILL_IT = (*_ARRIVES, Entry(Kind.QUESTION))
 _WILL_I_GET = (*_GETS, Entry(Kind.QUESTION))
 _HAVE = _one(Kind.FILLER, Hint.HAVE)
 _VAGUE = _one(Kind.VAGUE)
+_AWAY = _one(Kind.VAGUE, Hint.AWAY)
+_WAITS = _one(Kind.UNKNOWN, Hint.WAITS)
 _CALL = _one(Kind.CALL)
 _BEFORE = _one(Kind.BEFORE)
 _KIN = _one(Kind.KIN)
@@ -282,6 +287,7 @@ _ENGLISH: Phrases = {
     (*_day(0), *_EVENING): "tonight, tonite, this evening, 2nite",
     (*_day(0), *_MORNING): "this morning",
     (*_day(0), *_AFTERNOON): "this afternoon",
+    _MONTH_END: "month end, end of the month, end of month, end of this month, monthend",
     _BEYOND: "next week, next month, nxt week, coming week, following week, after next week, "
     "after a week, a week later, "
     "after one week, one week later, after few days, after a few days",
@@ -371,11 +377,15 @@ _ENGLISH: Phrases = {
     _MOVE: "comes, delivering, sent, arrive, reach, home, house, at home, available, "
     "availability, free, works, work, ok to come, try, attempt, collect it, pick up, plan, "
     "book, keep, accept it, receive, work for me",
-    _VAGUE: "sending, messaging, texting, texts, office, next time, same, some time, "
+    _AWAY: "office, out, out of town, out of station, not in town, busy, travelling, traveling, "
+    "in a meeting, in meetings, at work",
+    _ARRIVES: "out for delivery",
+    _WAITS: "waiting, will wait, ill wait",
+    _VAGUE: "sending, messaging, texting, texts, next time, same, some time, "
     "some more time, more time, i will come, ill come, i can come, i will collect, "
     "ill collect, self pickup, self pick up, i will pick, ill pick, "
     "early, earlier, late, later, soon, asap, fast, quickly, quick, urgent, urgently, "
-    "immediately, out, out of town, out of station, until, till, wait, already, only, busy, "
+    "immediately, until, till, wait, already, only, "
     "before that, after, before, change time, "
     "change the time, change date, change the date, change day, change the day, other, another, "
     "another day, different day, some other day, other day, some other time, hold, still",
@@ -507,7 +517,8 @@ _ENGLISH: Phrases = {
     "not matching, on the job, at my job, on leave, taking leave",
     (*_NOT, *_RETURN): "dont want, do not want, not want, dont want it, do not want it, "
     "dont want this, do not want this, dont want the, didnt want",
-    _DISCOUNT: "money back, reduce the price, less price, reduce price, lower price, "
+    _DISCOUNT: "knock off, knock something off, knock some off, knock a bit off, "
+    "money back, reduce the price, less price, reduce price, lower price, "
     "free shipping, best price, price less, extra off, % off, percent off, rupees off, rs off, "
     "% discount, percent discount",
     _one(Kind.ORDINAL): "st, nd, rd, th",
@@ -538,6 +549,8 @@ _HINGLISH: Phrases = {
     _day(1): "kal, kl, kal hi, kall, kal ko",
     _day(2): "parso, parson, parsu, parsoon, parso hi, parsho, parsi ko, parso ko, parson ko",
     (*_day(0), *_EVENING): "aaj raat, aaj raat ko",
+    _MONTH_END: "mahine ke end, mahine ke end me, mahine ke end mein, mahine ke aakhir, "
+    "mahine ke aakhir me, mahine ke akhir, mahine ke akhir me, month ke end, month ke end me",
     _BEYOND: "agle hafte, agle hafta, agla hafta, agle haftey, agle week, agle mahine, "
     "agle maheene, next hafte, agle hafte mein, hafte baad, ek hafte baad, hafte bhar baad",
     _weekday(0): "somwar, somvar, somvaar, somwaar",
@@ -599,7 +612,9 @@ _HINGLISH: Phrases = {
     "wahan, waha, agle, agla, is baar, khud, sun lo, suno, suniye, sun bhai, sun na, dekho, "
     "dekhiye, bolo, bola, boliye, bol, bataya, kaha, "
     "shubh prabhat, suprabhat, theek se, der, tarah, apna, apne, apni, ne, baje tak, zara, jara, "
-    "chalo, matlab, itna, inko, isko, ise, use kar, unka, liye, taraf",
+    "ek kaam karo, ek kaam karna, ek kaam kijiye, "
+    "chutti, chhutti, chuti, holiday, day off, chalo, matlab, itna, inko, isko, ise, use kar, "
+    "unka, liye, taraf",
     _SEND: "aana, ana, aao, aaiye, aaiyega, aiye, aiyega, aa jao, aajao, ajao, aa jana, "
     "aajana, ajana, aa jaiye, aa jaiyega, aaein, aayein, aa sakte, aa jaye, aa jayein, "
     "aa jaana, aajaye, bhej, bhejo, bhejna, bhejiye, bhejiyega, bhejein, bheje, bhej do, "
@@ -632,11 +647,15 @@ _HINGLISH: Phrases = {
     "milunga, milungi, milenge, dobara, dubara, phir se, fir se, hoon ghar",
     _PARCEL: "saman, samaan, delivery wala, delivery wale, delivery vala, delivery waala, "
     "courier wala, courier wale",
+    _AWAY: "daftar, vyast, bahar, bahar jana, bahar ja raha, bahar ja rahi, gaon, gaon ja raha, "
+    "shehar se bahar",
+    _WAITS: "wait kar raha, wait kar rahi, wait kar rahe, wait karunga, wait karungi, intezaar, "
+    "intezar",
     _VAGUE: "main aa jaunga, main aaunga, khud le lunga, khud le jaunga, khud aa jaunga, "
     "khud lene, unko, unhe, usko, ek aur, batao, batana, bata do, "
-    "chhutti, daftar, rehne do, jaldi, jldi, turant, foran, deri, der se, baad, baad mein, "
+    "rehne do, jaldi, jldi, turant, foran, deri, der se, baad, baad mein, "
     "baad me, bad me, ruko, "
-    "rukiye, ruk jao, thoda, thodi, thodi der, busy, vyast, bahar, gaon, badal do din, "
+    "rukiye, ruk jao, thoda, thodi, thodi der, badal do din, "
     "badalna hai, samay badal, time badal, time badal do, din badal do, badlo, doosra din, "
     "dusra din, dusre din, kisi aur din, koi aur din, aur kabhi, badme, jaldi se",
     _CALL_FIRST: "call karke aana, phone karke aana, call kar ke aana, phone kar ke aana, "
@@ -835,6 +854,7 @@ _HINDI: Phrases = {
     _day(1): "कल, कल ही",
     _day(2): "परसों, परसो, परसों ही",
     (*_day(0), *_EVENING): "आज रात, आज रात को",
+    _MONTH_END: "महीने के आखिर, महीने के आखिर में, महीने के अंत, महीने के अंत में, महीने के एंड में",
     _BEYOND: "अगले हफ्ते, अगले सप्ताह, अगले महीने, अगला हफ्ता, अगले हफ्ते में, एक हफ्ते बाद, हफ्ते बाद",
     _weekday(0): "सोमवार, सोम",
     _weekday(1): "मंगलवार, मंगल",
@@ -874,7 +894,8 @@ _HINDI: Phrases = {
     _PAST: "था, थी, थे, गया, गई, गयी, गए, गये, किया, मिला, मिली, मिले, हुआ, हुई, हुए, दिया, लिया",
     _QUESTION: "क्या, क्यों, क्यूं, कब, कैसे, कैसा, कौन, कहां, कितना, कितने, कितनी, कौनसा, किस, किसने, किधर",
     _IF: "अगर, यदि, वरना, नहीं तो, शायद, जब, जब तक",
-    _FILLER: "मैंने, बार बार, पाएगा, पाएगी, पाऊंगा, पाऊंगी, पाएंगे, देने, कराइए, इतने, "
+    _FILLER: "एक काम करो, एक काम कीजिए, छुट्टी, चलो, चलिए, "
+    "मैंने, बार बार, पाएगा, पाएगी, पाऊंगा, पाऊंगी, पाएंगे, देने, कराइए, इतने, "
     "है, हैं, हो, हूं, का, की, के, से, में, मैं, मुझे, मुझको, मेरा, मेरी, मेरे, हम, "
     "हमें, हमारा, हमारे, हमारी, आप, आपका, आपके, आपको, आपकी, तुम, यह, ये, वह, वो, इस, उस, तो, ही, "
     "भी, लो, ले, लेना, लीजिए, करो, कर, करना, करें, करे, करके, कीजिए, कीजिये, कीजिएगा, दे, दो, "
@@ -901,9 +922,11 @@ _HINDI: Phrases = {
     "ऑफिस, दफ्तर, रहूंगा, रहूंगी, रहेगा, रहेगी, रहेंगे, मिलूंगा, मिलूंगी, दोबारा, दुबारा, फिर से",
     _PARCEL: "सामान, डिलीवरी, डिलिवरी, डिलेवरी, पार्सल, ऑर्डर, आर्डर, कूरियर, कुरियर, पैकेट, "
     "डिलीवरी वाला, डिलीवरी वाले, डिलीवरी बॉय, कूरियर वाला",
+    _AWAY: "ऑफिस, आफिस, दफ्तर, व्यस्त, बिजी, बाहर, गांव, शहर से बाहर",
+    _WAITS: "इंतजार, इंतजार कर रहा, इंतजार कर रही, इंतजार करूंगा, इंतजार करूंगी",
     _VAGUE: "उन्हें, उनको, उसे, एक और, बताओ, बताइए, "
-    "जल्दी, तुरंत, देर, देर से, बाद, बाद में, रुको, रुकिए, थोड़ा, थोड़ी, थोड़ी देर, बाहर, "
-    "व्यस्त, दूसरा दिन, दूसरे दिन, किसी और दिन, पहले, से पहले, समय बदल, समय बदलो, दिन बदलो, गांव",
+    "जल्दी, तुरंत, देर, देर से, बाद, बाद में, रुको, रुकिए, थोड़ा, थोड़ी, थोड़ी देर, "
+    "दूसरा दिन, दूसरे दिन, किसी और दिन, पहले, से पहले, समय बदल, समय बदलो, दिन बदलो",
     _CALL_FIRST: "कॉल करके आना, फोन करके आना, कॉल करके आइए, फोन करके आइए, कॉल करके आएं, "
     "फोन करके आएं, पहले कॉल करना, पहले फोन करना, पहले कॉल करें, पहले फोन करें, कॉल करके आइएगा, "
     "फोन करके आइएगा, पहले कॉल, पहले फोन",
@@ -1021,6 +1044,8 @@ _ROMAN_TAMIL: Phrases = {
     "nalaiku marunal, nalaikku marunal, naalai maru naal, nalai maru nal, naalanaiku, "
     "nalanaiku, naalanaikku, nalla naiku, naalannaikku, naalanniku, marunaal, marunal",
     (*_day(0), *_EVENING): "inniku night, iniki night",
+    _MONTH_END: "month endla, month end la, maasa kadaisi, maasa kadaisila, maasa kadasila, "
+    "maasa kadasi",
     _BEYOND: "adutha vaaram, adutha varam, aduthavaaram, aduththa vaaram, adutha week, "
     "adutha maasam, adutha matham",
     _weekday(0): "thingal, thingalkizhamai, thingal kizhamai, thingatkizhamai",
@@ -1060,9 +1085,8 @@ _ROMAN_TAMIL: Phrases = {
     _QUESTION: "enna, yen, yaen, eppo, epo, eppozhudhu, eppadi, epdi, yaar, yaru, yaaru, enga, "
     "engey, evlo, evvalavu, eththanai, entha, endha",
     _IF: "irundha, iruntha, irundhaal, irunthal, vandha, vantha, vandhaal",
-    _FILLER: "ennai, ennaiya, panna, yaarum, yarum, indha, intha, mela, ku mela, romba, pannalama, "
-    "pannalaama, "
-    "naan, "
+    _FILLER: "leavu, ennai, ennaiya, panna, yaarum, yarum, indha, intha, mela, ku mela, romba, "
+    "pannalama, pannalaama, naan, "
     "nan, en, enakku, enaku, ennoda, enga veetla, unga, neenga, ninga, ungal, "
     "ungaluku, ungalukku, avanga, avar, ku, kku, la, le, il, dhan, than, thaan, daan, um, "
     "oru, nga, da, dei, pa, ya, vanakkam, vanakam, dhayavu seidhu, thayavu seithu, "
@@ -1079,7 +1103,11 @@ _ROMAN_TAMIL: Phrases = {
     "eduthuttu vaanga, delivery pannunga, deliver pannunga, delivery pannidunga, "
     "deliver pannidunga, delivery panunga, thirumba vaanga, thirumba vanga, thirumba anuppunga, "
     "marubadiyum anuppunga, marubadiyum vaanga, marupadiyum vaanga, marupadiyum anuppunga, "
-    "anuppa mudiyuma, vara mudiyuma, delivery panna mudiyuma",
+    "anuppa mudiyuma, vara mudiyuma, delivery panna mudiyuma, vandhudunga, vanthudunga, "
+    "vandhidunga, vanthidunga, vandhurunga, vanthurunga, kondu vandhudunga, "
+    # "If you came in the morning, good" is how a wish is said politely.
+    "vandha nalladhu, vandha nallathu, vantha nallathu, vandha nallarkum, vandha nallaarukum, "
+    "vandha nalla irukkum, vandhaal nalladhu",
     _GIVE_ME: "kuduthudunga, kodunga, kudunga, kudu, kodukkavum, tharunga, thaanga, thanga",
     _WILL_IT: "varuma, varumaa, vandhuduma, vanthuduma, vandhudumaa, vandhu seruma, "
     "delivery aaguma, delivery varuma",
@@ -1091,8 +1119,11 @@ _ROMAN_TAMIL: Phrases = {
     "irupen, iruppen, irupom, iruppom, iruken, irukken, irukkom, irukom, iruppaanga, "
     "irupanga, irukkanga, irukanga, delivery panna, deliver panna, marubadiyum, marupadiyum, "
     "thirumba",
-    _VAGUE: "seekiram, sikiram, seekram, sekiram, late ah, udane, velila, veliya, velaiya, "
-    "vera naal, vera nal, apram, munnadi, munadi, mathunga, maathunga, time mathunga, oorla",
+    _AWAY: "velila, veliya, velaiya, oorla, oorla illa, oorla irukka maaten, velila poren, "
+    "veliya poren",
+    _VAGUE: "seekiram, sikiram, seekram, sekiram, late ah, udane, "
+    "vera naal, vera nal, apram, munnadi, munadi, mathunga, maathunga, time mathunga, "
+    "maathi kudunga, mathi kudunga, maathi kodunga, maathidunga, mathidunga",
     _CALL_FIRST: "call pannitu vaanga, call pannitu vanga, phone pannitu vaanga, "
     "phone pannitu vanga, call panni vaanga, phone panni vaanga, call pannittu vaanga, "
     "phone pannittu vaanga, call pannittu vanga, call panitu vanga",
@@ -1138,7 +1169,11 @@ _ROMAN_TAMIL: Phrases = {
     _HUMAN: "yaarkittayavadhu pesanum, yaaravadhu kitta pesanum, pesanum, pesa vendum, "
     "pesa mudiyuma, manushan kitta, aalu kitta pesanum, agent kitta pesanum, "
     "manager kitta pesanum, manithan kitta, oru aal kitta pesanum, yaar kittayavathu pesanum",
-    _RETURN: "order venda, order vendam, order vendaam, parcel venda, parcel vendam, "
+    _RETURN: "thirumba eduthukonga, thirumba eduthukongo, thirumba eduthukko, "
+    "thirumba eduthukkonga, thirumba eduthutu ponga, thirumba eduthuttu ponga, "
+    "thirupi eduthukonga, thiruppi eduthukonga, "
+    "thirupi eduthutu ponga, return eduthukonga, "
+    "order venda, order vendam, order vendaam, parcel venda, parcel vendam, "
     "delivery venda, delivery vendam, cancel pannunga, cancel pannidunga, cancel panidunga, "
     "return pannunga, return pannidunga, thiruppi anuppunga, thiruppi edunga, "
     "enakku venda, enakku vendam, enaku venda, enaku vendam, idhu venda, ithu vendam, ithu venda, "
@@ -1228,6 +1263,7 @@ _TAMIL: Phrases = {
     _day(2): "நாளை மறுநாள், நாளைக்கு மறுநாள், நாளன்னைக்கு, நாளன்னிக்கு, நாளை மறுதினம், மறுநாள், "
     "நாளைக்கழித்து, நாளை மறு நாள், நாளான்னைக்கு, நாளை மறுநாளைக்கு, நாளை கழித்து",
     (*_day(0), *_EVENING): "இன்றிரவு",
+    _MONTH_END: "மாத கடைசி, மாத கடைசியில், மாத இறுதியில், மாசக் கடைசி, மாச கடைசி, மாச கடைசில, மாசக் கடைசில",
     _BEYOND: "அடுத்த வாரம், அடுத்தவாரம், அடுத்த மாதம், அடுத்த வாரத்தில்",
     _weekday(0): "திங்கள், திங்கட்கிழமை, திங்கள்கிழமை, திங்கள் கிழமை, திங்கட் கிழமை, திங்களன்று, திங்கக்கிழமை",
     _weekday(1): "செவ்வாய், செவ்வாய்க்கிழமை, செவ்வாய் கிழமை, செவ்வாய்கிழமை, செவ்வாயன்று, செவ்வாய்க் கிழமை",
@@ -1271,7 +1307,7 @@ _TAMIL: Phrases = {
     "கிடைக்கவில்லை, கிடைக்கல, போனது",
     _QUESTION: "என்ன, ஏன், எப்போ, எப்போது, எப்படி, யார், எங்கே, எங்க, எவ்வளவு, எத்தனை, எந்த, எப்ப, யாரு",
     _IF: "இருந்தால், இருந்தா, வந்தால், வந்தா, ஒருவேளை, முடிந்தால்",
-    _FILLER: "என்னை, எங்களை, பண்ண, செய்ய, யாரும், மேல், மேல, ரொம்ப, கட்டணும், செலுத்தலாமா, "
+    _FILLER: "லீவு, விடுமுறை, என்னை, எங்களை, பண்ண, செய்ய, யாரும், மேல், மேல, ரொம்ப, கட்டணும், செலுத்தலாமா, "
     "பண்ணலாமா, செய்யலாமா, "
     "நான், என், "
     "எனக்கு, என்னோட, என்னுடைய, எங்கள், எங்க வீட்டு, நீங்கள், நீங்க, உங்கள், "
@@ -1282,7 +1318,8 @@ _TAMIL: Phrases = {
     "முடியும், முடியுமா, இருக்கு, இருக்கிறது, இருக்கும், பா, ங்க, போல, வந்து, "
     "அன்று, என்று, உள்ள, க்கு, ஹலோ, ஹாய், பிரச்சனை இல்லை, பிரச்சினை இல்லை, குள்ள, யாராவது",
     _HAVE: "வேண்டும், வேணும், வேண்டுமே",
-    _SEND: "வாங்க, வாருங்கள், வாருங்க, வரவும், வா, வரணும், வர வேண்டும், வர முடியுமா, அனுப்புங்க, "
+    _SEND: "வந்தா நல்லது, வந்தால் நல்லது, வந்தா நல்லா இருக்கும், வந்தா நல்லாருக்கும், வந்துடுங்க, "
+    "வந்திடுங்க, வந்துவிடுங்கள், வாங்க, வாருங்கள், வாருங்க, வரவும், வா, வரணும், வர வேண்டும், வர முடியுமா, அனுப்புங்க, "
     "அனுப்புங்கள், அனுப்பவும், அனுப்பு, அனுப்பிடுங்க, அனுப்பி வைங்க, அனுப்பி வையுங்கள், "
     "அனுப்பிவிடுங்கள், அனுப்பி விடுங்கள், அனுப்ப வேண்டும், அனுப்பணும், அனுப்ப முடியுமா, "
     "கொண்டு வாங்க, கொண்டு வாருங்கள், கொண்டு வரவும், கொண்டுவாங்க, எடுத்துட்டு வாங்க, "
@@ -1300,8 +1337,10 @@ _TAMIL: Phrases = {
     "வீட்டில், வீட்டுல, வீட்ல, வீட்டுக்கு, வீட்டிற்கு, இருப்பேன், இருப்போம், இருக்கேன், "
     "இருக்கிறேன், இருக்கோம், இருப்பாங்க, இருப்பார்கள், மீண்டும், மறுபடியும், திரும்ப, "
     "ஆபீஸ்",
-    _VAGUE: "சீக்கிரம், உடனே, விரைவில், தாமதமாக, வெளியே, வெளியில், பிறகு, வேறு நாள், வேற நாள், "
-    "முன்னாடி, மாத்துங்க, ஊரில், லேட்டா, நேரத்தை மாற்ற",
+    _AWAY: "வெளியே, வெளியில், வெளில, ஊரில், ஊர்ல, ஊர்ல இல்ல, ஊரில் இல்லை, ஆபீஸ், ஆஃபீஸ், பிஸி",
+    _VAGUE: "மாத்தி கொடுங்க, மாத்தி குடுங்க, மாத்திடுங்க, "
+    "சீக்கிரம், உடனே, விரைவில், தாமதமாக, பிறகு, வேறு நாள், வேற நாள், "
+    "முன்னாடி, மாத்துங்க, லேட்டா, நேரத்தை மாற்ற",
     _CALL_FIRST: "கால் பண்ணிட்டு வாங்க, போன் பண்ணிட்டு வாங்க, அழைத்துவிட்டு வாருங்கள், "
     "போன் செய்துவிட்டு வாருங்கள், கால் பண்ணிட்டு வரவும்",
     _BEFORE: "வருவதற்கு முன், வருவதற்கு முன்பு, வரும் முன், வர்றதுக்கு முன்னாடி, "
@@ -1340,7 +1379,9 @@ _TAMIL: Phrases = {
     _HUMAN: "மனிதரிடம், மனிதருடன், யாரிடமாவது பேச, யாரிடமாவது பேசணும், பேசணும், பேச வேண்டும், "
     "பேசனும், பேச முடியுமா, கஸ்டமர் கேர், ஒருவரிடம் பேச, ஆளிடம் பேச, மனிதரிடம் பேச, "
     "மனிதரிடம் பேச வேண்டும், யார்கிட்டயாவது பேசணும், யாரிடமாவது பேச வேண்டும், வாடிக்கையாளர் சேவை",
-    _RETURN: "ரத்து, ரத்து செய்யுங்கள், ரத்து செய்யவும், ரத்து பண்ணுங்க, கேன்சல், "
+    _RETURN: "திரும்ப எடுத்துக்கோங்க, திரும்ப எடுத்துக்கங்க, திரும்ப எடுத்துட்டு போங்க, "
+    "திருப்பி எடுத்துட்டு போங்க, ரிட்டர்ன் எடுத்துக்கோங்க, "
+    "ரத்து, ரத்து செய்யுங்கள், ரத்து செய்யவும், ரத்து பண்ணுங்க, கேன்சல், "
     "கேன்சல் பண்ணுங்க, கேன்சல் பண்ணிடுங்க, கேன்சல் செய்யுங்கள், ரிட்டர்ன், திருப்பி அனுப்பு, "
     "திருப்பி அனுப்புங்கள், திருப்பி அனுப்புங்க, திருப்பி எடுத்துக்கோங்க, ரத்து செய்",
     _NOT_ORDERED: "ஆர்டர் செய்யவில்லை, ஆர்டர் பண்ணல, ஆர்டர் பண்ணலை, ஆர்டர் பண்ணவே இல்லை, "

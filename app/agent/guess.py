@@ -57,6 +57,8 @@ def from_model(said: Classified, heard: Understood, shown_day: date | None) -> U
     intent = said.intent
     day = None if said.talks_about_past else _day(said, shown_day)
     slot = None if said.slot == "none" else Slot(said.slot)
+    # The rules read a refusal. A model that sees a wish for a delivery in it needs a day for that.
+    refused = intent is Intent.RESCHEDULE and heard.no and day is None and slot is None
     return Understood(
         guessed=True,
         yes=intent is Intent.YES,
@@ -68,9 +70,10 @@ def from_model(said: Classified, heard: Understood, shown_day: date | None) -> U
         abuse=intent is Intent.ABUSE,
         off_topic=intent is Intent.OFF_TOPIC,
         maybe_stop=intent is Intent.OPT_OUT,
-        unknown=intent is Intent.UNCLEAR and day is None and slot is None,
-        deliver=intent is Intent.RESCHEDULE,
+        unknown=(refused or intent is Intent.UNCLEAR) and day is None and slot is None,
+        deliver=intent is Intent.RESCHEDULE and not refused,
         never_came=said.says_courier_never_came or heard.never_came,
+        only_past=(heard.only_past or said.talks_about_past) and day is None and slot is None,
         odd_note=heard.odd_note,
         condition=heard.condition,
         language=heard.language or _LANGUAGES[said.language],

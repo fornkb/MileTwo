@@ -14,6 +14,7 @@ from app.tms.types import Action
 MORNING, AFTERNOON, EVENING = Slot.MORNING, Slot.AFTERNOON, Slot.EVENING
 TODAY, TOMORROW, AFTER = (DayWords(offset=n) for n in range(3))
 BEYOND = DayWords(beyond=True)
+MONTH_END = DayWords(month_end=True)
 CALL, FAMILY = "CALL BEFORE ARRIVAL", "HAND TO FAMILY AT HOME"
 SECURITY = "LEAVE WITH SECURITY"
 
@@ -987,9 +988,9 @@ def test_realistic_messages(text: str, expected: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("piece", ["1/", "a.b", "a@", "kal nahi ", "stop send me ", "560001 "])
 def test_a_long_message_does_not_block(piece: str) -> None:
-    started = time.perf_counter()
+    started = time.process_time()  # our own work, not the waiting on a busy machine
     understand(piece * (8000 // len(piece)))
-    assert time.perf_counter() - started < 1.5  # about 0.3 here. A quadratic pattern took 2.4
+    assert time.process_time() - started < 1.5  # about 0.3 here. A quadratic pattern took 2.4
 
 
 @pytest.mark.parametrize(
@@ -1032,3 +1033,115 @@ def test_a_day_that_was_missed_is_still_wanted() -> None:
     # "Kal" and "parso" also mean yesterday, and beside "tha" they do.
     for text in ("kal chahiye tha", "parso chahiye tha", "Saturday aaya tha"):
         check(text, day=None, unknown=True)
+
+
+# --- Found with the open hard cases. These sentences are others, so they test the rule.
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("tomorrow I am travelling, come on Thursday morning", {"day": weekday(3), "no": False}),
+        ("not in town on Friday. Saturday evening please", {"day": weekday(5), "slot": EVENING}),
+        ("kal office hai, friday shaam", {"day": weekday(4), "slot": EVENING}),
+        ("subah office hota hai, shaam ko aana", {"day": None, "slot": EVENING}),
+        ("कल बाहर हूं, परसों सुबह", {"day": AFTER, "slot": MORNING}),
+        ("naalaiku oorla illa, velli kaalaila vaanga", {"day": weekday(4), "slot": MORNING}),
+        ("monday busy hu", {"day": None, "no": True}),
+        # The parcel goes there, so the place says nothing against that day.
+        ("office pe bhejo monday ko", {"day": weekday(0), "no": False}),
+        ("deliver to my office on friday morning", {"day": weekday(4), "slot": MORNING}),
+        ("it says out for delivery today", {"day": TODAY, "no": False}),
+    ],
+)
+def test_a_day_on_which_they_are_away_is_no_wish(text: str, expected: dict[str, Any]) -> None:
+    check(text, **expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("is saturday chutti hai, shaam ko aa jao", {"day": weekday(5), "slot": EVENING}),
+        ("naalaiku leavu, madhiyam vaanga", {"day": TOMORROW, "slot": AFTERNOON}),
+        ("friday was better, same time", {"day": weekday(4), "unknown": False}),
+        ("no, monday was fine", {"day": weekday(0), "no": True}),
+        ("friday was terrible, nobody came", {"day": None, "never_came": True}),
+        ("come at the end of the month in the evening", {"day": MONTH_END, "slot": EVENING}),
+        ("mahine ke aakhir me subah bhejna", {"day": MONTH_END, "slot": MORNING}),
+    ],
+)
+def test_other_ways_to_name_a_day(text: str, expected: dict[str, Any]) -> None:
+    check(text, **expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("நாளைக்கே காலையில வாங்க", {"day": TOMORROW, "slot": MORNING, "unknown": False}),
+        ("innaike anuppunga", {"day": TODAY, "unknown": False}),
+        ("naalaiku kaalaila vandha nallarkum", {"day": TOMORROW, "slot": MORNING}),
+        ("மாலையே வாங்க", {"slot": EVENING, "unknown": False}),
+        ("kaale kutta", {"slot": None, "unknown": True}),  # no Tamil time is left in it
+    ],
+)
+def test_tamil_endings_that_only_add_weight(text: str, expected: dict[str, Any]) -> None:
+    check(text, **expected)
+
+
+@pytest.mark.parametrize(
+    "text", ["thirumba eduthutu ponga", "திரும்ப எடுத்துக்கோங்க", "idhu vendam, return eduthukonga"]
+)
+def test_take_it_back_in_tamil(text: str) -> None:
+    check(text, want=Want.RETURN)
+
+
+@pytest.mark.parametrize(
+    "text", ["yes, waiting", "ok, i will wait", "haan wait kar raha hu", "चलो ठीक है"]
+)
+def test_a_yes_with_an_empty_word_beside_it(text: str) -> None:
+    assert understand(text, offered=Action.REATTEMPT).plain_yes
+
+
+@pytest.mark.parametrize("text", ["waiting", "yes, waiting since morning", "waiting since friday"])
+def test_waiting_is_no_yes_and_names_no_time(text: str) -> None:
+    found = check(text, day=None, slot=None)
+    assert not found.plain_yes
+
+
+@pytest.mark.parametrize(
+    ("text", "past"),
+    [
+        ("kal poora din ghar pe tha, koi nahi aaya", True),
+        ("nobody came yesterday", True),
+        ("nobody came yesterday, send it today", False),
+        ("why did nobody come yesterday?", False),
+        ("yes", False),
+    ],
+)
+def test_a_story_without_a_wish(text: str, past: bool) -> None:
+    check(text, only_past=past)
+
+
+def test_an_unclear_day_is_said_to_be_unclear() -> None:
+    check("kal ya parso subah", day=None, slot=MORNING, day_unclear=True)
+    check("kal subah", day=TOMORROW, day_unclear=False)
+    check("subah", day=None, slot=MORNING, day_unclear=False)
+
+
+def test_a_time_among_strange_words_is_reported() -> None:
+    check("blorp subah wala scene", slot=None, unknown=True, time_left_out=True)
+    check("subah aana", slot=MORNING, time_left_out=False)
+    check("kal aayega kya?", time_left_out=False)
+    check("ek kaam karo, kal aana", day=TOMORROW, unknown=False)
+
+
+def test_an_address_shows_no_language() -> None:
+    check("3rd cross street, no 19", language=None)
+    check("my flat is on 3rd cross street", language=Language.ENGLISH)
+
+
+def test_knocking_off_money_is_no_note_for_the_courier() -> None:
+    check(
+        "knock off some money and come tomorrow", want=Want.DISCOUNT, odd_note=False, day=TOMORROW
+    )
+    check("knock on the door", odd_note=True)

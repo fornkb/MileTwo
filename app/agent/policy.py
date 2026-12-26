@@ -160,6 +160,14 @@ def decide(
         return _ask_again(chat)
     if heard.off_topic:
         return _off_topic(chat)
+    if (
+        heard.only_past
+        and chat.offer is None
+        and asked_for(chat) is None
+        and not chat.unclear_turns
+    ):
+        # A complaint is understood well enough. The next one in a row goes to a person.
+        return Reply("ask_when", State.COLLECTING, unclear=True)
     return _unclear(chat, heard)
 
 
@@ -350,7 +358,9 @@ def _time_named(chat: Situation, heard: Understood, received: datetime, now: dat
 
 
 def _with_time(known: Draft, heard: Understood, received: datetime) -> Draft:
-    day = known.day if heard.day is None else resolve_day(heard.day, received)
+    day = None if heard.day_unclear else known.day  # never fall back on a day they left
+    if heard.day is not None:
+        day = resolve_day(heard.day, received)
     return replace(known, day=day, slot=heard.slot or known.slot, note=heard.note or known.note)
 
 
@@ -651,7 +661,8 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
         if isinstance(chat.booked, Return):
             return _desk_again(chat, "handover", "asks_refund")
         return Reply("no_discount", chat.state, chat.reason)
-    if heard.odd_note or heard.condition or _asks_for_change(chat, heard, received):
+    lost_time = heard.unknown and heard.time_left_out  # the old receipt would hide that wish
+    if heard.odd_note or heard.condition or lost_time or _asks_for_change(chat, heard, received):
         wish = _with_time(Draft(), heard, received)  # only for the person who has to answer
         if isinstance(chat.booked, Reattempt):
             told = _desk_again(chat, "change_to_desk", "change_after_outcome", about=chat.booked)
@@ -662,6 +673,8 @@ def _after_outcome(chat: Situation, heard: Understood, received: datetime) -> St
         return Reply("close_politely", chat.state, chat.reason)
     if heard.thanks and not (heard.yes or heard.unknown):
         return Reply("thanks", chat.state, chat.reason)
+    if chat.state is State.NEEDS_HUMAN and chat.last_question in _DESK_KNOWS and not heard.empty:
+        return Reply("noted", State.NEEDS_HUMAN, chat.reason)  # the old receipt would confuse
     return ShowOutcome()
 
 
