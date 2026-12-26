@@ -62,18 +62,35 @@ These commands were run on Windows, except `smoke --url`, because nothing is dep
 
 `test` covers configuration, encryption, the call limit, every write failure we know, reading 2,000 events with a restart in between, a host that slept, competing workers and database outages. It plays customers through the two judge routes: corrections, a changed yes, midnight, Sundays, a refused slot, two quick messages, a change of mind, STOP in every state and during a write, wrong keys and parallel requests. About 4,600 small tests in four languages check how messages are read. `faults` runs the long cases:
 
-| Test | Result on 23 Dec 2026, local, fake TMS |
+The last full run was on version 316f8e4. After it, one commit (d2d0df6) changed two words in `app/`: "hmm" and "ah" no longer count as Hinglish or Tamil. On that code we ran `check`, `build`, the tests of the language part and of the evaluation tools, the 300 samples and the 100 open hard cases without AI. All of them passed, apart from the two known misses HARD-028 and HARD-137. We did not repeat the rest.
+
+| Test | Result on 26 Dec 2026, version 316f8e4, local, fake TMS |
 |---|---|
 | T1: 1,000 bookings in four parts, about 1,200 injected faults, simulated time | 1,000 bookings, 0 duplicates, 1,000 messages |
-| T1 again, all 1,000 in one database, about 1,150 faults | The same |
 | T2: the real process killed in mid-write, then started again | 1 booking, 1 message, whether the TMS had saved it or not |
 | T2 through the judge routes: killed between the booking and the receipt | 1 booking. The same "haan" after the restart gets the receipt |
-| T4: 100 requests at once for each of two keys | At most 28 in any 60 seconds. The TMS allows 30 |
+| T4: 100 requests at once for each of two keys | At most 27 in any 60 seconds. The TMS allows 30 |
 | Time limit with a real clock | An answer or an honest "unknown" within 15.1 seconds, also through the judge routes |
 | Private sample conversations, rules only | 300 of 300 right, 0 safety violations. The rules were tuned on these samples, so this is a development score and no independent accuracy |
-| Leak test | 0 leaks in 786 AI requests to stand-ins, 2,774 log lines and 250 readable columns (25 Dec) |
+| Leak test | 0 leaks in 786 AI requests to stand-ins, 2,774 log lines and 250 readable columns |
+| `test`, `e2e`, `smoke`, `smoke-desk --fake` | 7,925 Python and 199 web tests passed. 111 browser tests passed, 3 left out on the phone because the desktop run covers them. Both smoke checks ok |
 
 `e2e` plays the screens in a real Chrome at desktop and phone size, each test with its own people and its own parcels: the way from the start page to the stamp, four languages by typing only, a courier that gives no clear answer, STOP in bad moments, two operators who take over at the same time, two visitors who must not see each other's parcels, and every page by keyboard. Any error in the console and any request to another server fails the test. Safari, Firefox, real phones and screen readers have not been tried.
+
+### Which checks a change needs
+
+A full run of every gate takes about half an hour. So it is not the answer to every small change.
+
+| Change | Run on this computer |
+|---|---|
+| Documents, stored results | `check` |
+| Tests or tools | `check` and the tests of that part |
+| A small change in `app/`, for example words, texts or one rule | `check`, the tests of that part, and for language or decisions also `eval` and `eval-dev` |
+| Bookings, the job queue, the call limit, STOP, encryption or the database schema | Also `faults`, `leak-test` and `matrix` |
+| The screens | Also `e2e` |
+| Before a release, or at the end of a phase | Everything, once, after all reviews are finished |
+
+CI runs its own checks on every pull request. If a small change follows a full run, do not repeat the run. Name the version of the full run, the change after it, and what ran on the new code. Never write that a check passed on a version where it did not run.
 
 Database tests need a real Postgres. If it is missing they fail, they do not skip. The latest results of the evaluation are in [eval-report.md](eval-report.md), those of each phase in [HANDOFF.md](HANDOFF.md).
 

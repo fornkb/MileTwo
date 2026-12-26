@@ -35,7 +35,7 @@ Preferred language: Hindi 675, not set 613, English 452, Tamil 260. Northern cus
 ## What we have measured so far
 
 - **Courier sandbox, 25 Dec:** 10 of 10 judge scenarios passed, with the app on our machine ([result](HANDOFF.md)). How the sandbox behaves: [tms-findings.md](tms-findings.md).
-- **Simulated courier, 23 Dec:** 1,000 bookings, about 1,200 injected faults, 0 duplicates.
+- **Simulated courier, 26 Dec:** 1,000 bookings, about 1,200 injected faults, 0 duplicates.
 - **Test chats:** current scores are in the [test report](eval-report.md).
 
 There are no delivery results, real customers or agreed prices yet. So RTO rate, re-attempt success and cost for each rescue are unknown.

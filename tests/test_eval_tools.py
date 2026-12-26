@@ -575,3 +575,13 @@ def test_ci_accepts_only_the_missing_samples(
     assert wanted.startswith("NOT RUN: ")
     assert said.startswith(wanted)
     assert 'test "$code" -eq 2' in ci
+
+
+def test_an_older_ai_run_is_shown_as_older() -> None:
+    old = {"cases": 2, "chats": 2, "right": 2, "violations": {}, "version": "abc122"}
+    hard = {"about": ABOUT, "rules": summary([RIGHT, WRONG]), "ai_runs": [old]}
+    runs = eval_report.Runs(None, hard, None, None, None)
+    overview = "\n".join(eval_report._overview(runs))
+    assert "Not repeated on the newest version. Before: 2 of 2 right" in overview
+    assert "`abc122`" in overview
+    assert "Not every row ran on the newest app code" in overview

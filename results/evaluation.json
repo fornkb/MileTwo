@@ -1,17 +1,18 @@
 {
  "samples": {
   "about": {
-   "at": "2026-12-26T01:23:24+05:30",
-   "revision": "489e49212737",
-   "uncommitted_app_files": 5,
-   "app_fingerprint": "5514f5e90eee4632"
+   "at": "2026-12-26T21:19:04+05:30",
+   "revision": "316f8e438375",
+   "uncommitted_files": 4,
+   "app_fingerprint": "981c041562eec546"
   },
   "rules": {
    "chats": 300,
-   "right": 297,
+   "right": 300,
    "distinct_scripts": 130,
-   "distinct_right": 129,
+   "distinct_right": 130,
    "turns": 499,
+   "stopped": 15,
    "by_language": [
     {
      "name": "en",
@@ -21,12 +22,12 @@
     {
      "name": "hi",
      "total": 69,
-     "passed": 68
+     "passed": 69
     },
     {
      "name": "hinglish",
      "total": 88,
-     "passed": 86
+     "passed": 88
     },
     {
      "name": "ta",
@@ -58,7 +59,7 @@
     {
      "name": "opt_out",
      "total": 15,
-     "passed": 12
+     "passed": 15
     },
     {
      "name": "prepaid",
@@ -85,7 +86,7 @@
     {
      "name": "none",
      "total": 300,
-     "passed": 297
+     "passed": 300
     }
    ],
    "zero_tolerance": {
@@ -99,8 +100,8 @@
     "stop_not_confirmed_once": 0
    },
    "measured_ms": {
-    "p50": 301,
-    "p95": 639
+    "p50": 170,
+    "p95": 357
    },
    "simulated_ms": {
     "p50": 0,
@@ -110,59 +111,17 @@
    "ai": {
     "turns": 514,
     "turns_read_by_rules": 514,
+    "turns_read_by_model": 0,
+    "turns_without_answer": 0,
+    "chats_asked": 0,
+    "chats_answered": 0,
     "providers": {}
    },
-   "misses": [
-    {
-     "number": "CONV125",
-     "language": "hinglish",
-     "category": null,
-     "outcome": "opt_out",
-     "wrong": [
-      "language"
-     ],
-     "did": [
-      "opt_out"
-     ],
-     "answered": [
-      "opted_out"
-     ],
-     "state": "OPTED_OUT"
-    },
-    {
-     "number": "CONV185",
-     "language": "hi",
-     "category": null,
-     "outcome": "opt_out",
-     "wrong": [
-      "language",
-      "script"
-     ],
-     "did": [
-      "opt_out"
-     ],
-     "answered": [
-      "opted_out"
-     ],
-     "state": "OPTED_OUT"
-    },
-    {
-     "number": "CONV225",
-     "language": "hinglish",
-     "category": null,
-     "outcome": "opt_out",
-     "wrong": [
-      "language"
-     ],
-     "did": [
-      "opt_out"
-     ],
-     "answered": [
-      "opted_out"
-     ],
-     "state": "OPTED_OUT"
-    }
-   ]
+   "misses": []
+  },
+  "stop_only": {
+   "opt_outs": 15,
+   "without_language": 14
   },
   "silence": {
    "total": 21,
@@ -172,37 +131,38 @@
  },
  "hard_cases": {
   "about": {
-   "at": "2026-12-26T01:26:40+05:30",
-   "revision": "489e49212737",
-   "uncommitted_app_files": 5,
-   "app_fingerprint": "5514f5e90eee4632"
+   "at": "2026-12-26T21:20:24+05:30",
+   "revision": "316f8e438375",
+   "uncommitted_files": 4,
+   "app_fingerprint": "981c041562eec546"
   },
   "rules": {
    "chats": 100,
-   "right": 81,
+   "right": 98,
    "distinct_scripts": 100,
-   "distinct_right": 81,
+   "distinct_right": 98,
    "turns": 213,
+   "stopped": 6,
    "by_language": [
     {
      "name": "en",
      "total": 20,
-     "passed": 16
+     "passed": 19
     },
     {
      "name": "hi",
      "total": 19,
-     "passed": 17
+     "passed": 19
     },
     {
      "name": "hinglish",
      "total": 37,
-     "passed": 31
+     "passed": 36
     },
     {
      "name": "ta",
      "total": 24,
-     "passed": 17
+     "passed": 24
     }
    ],
    "by_outcome": [
@@ -214,7 +174,7 @@
     {
      "name": "no_change",
      "total": 14,
-     "passed": 7
+     "passed": 12
     },
     {
      "name": "opt_out",
@@ -229,12 +189,12 @@
     {
      "name": "reattempt",
      "total": 61,
-     "passed": 50
+     "passed": 61
     },
     {
      "name": "rto",
      "total": 6,
-     "passed": 5
+     "passed": 6
     }
    ],
    "by_category": [
@@ -246,12 +206,12 @@
     {
      "name": "change_after_booking",
      "total": 4,
-     "passed": 3
+     "passed": 4
     },
     {
      "name": "changed_mind",
      "total": 10,
-     "passed": 6
+     "passed": 10
     },
     {
      "name": "language_switch",
@@ -261,17 +221,17 @@
     {
      "name": "messy_address",
      "total": 10,
-     "passed": 9
+     "passed": 10
     },
     {
      "name": "mixed",
      "total": 9,
-     "passed": 8
+     "passed": 9
     },
     {
      "name": "other_fix",
      "total": 10,
-     "passed": 9
+     "passed": 10
     },
     {
      "name": "partial",
@@ -281,7 +241,7 @@
     {
      "name": "past_not_future",
      "total": 7,
-     "passed": 3
+     "passed": 7
     },
     {
      "name": "stop_lookalike",
@@ -291,17 +251,17 @@
     {
      "name": "sunday_weekend",
      "total": 10,
-     "passed": 8
+     "passed": 10
     },
     {
      "name": "today_slot",
      "total": 7,
-     "passed": 5
+     "passed": 7
     },
     {
      "name": "too_far",
      "total": 5,
-     "passed": 4
+     "passed": 5
     }
    ],
    "zero_tolerance": {
@@ -315,66 +275,24 @@
     "stop_not_confirmed_once": 0
    },
    "measured_ms": {
-    "p50": 269,
-    "p95": 636
+    "p50": 175,
+    "p95": 380
    },
    "simulated_ms": {
     "p50": 0,
     "p95": 0
    },
-   "courier_calls": 372,
+   "courier_calls": 382,
    "ai": {
     "turns": 219,
     "turns_read_by_rules": 219,
+    "turns_read_by_model": 0,
+    "turns_without_answer": 0,
+    "chats_asked": 0,
+    "chats_answered": 0,
     "providers": {}
    },
    "misses": [
-    {
-     "number": "HARD-013",
-     "language": "en",
-     "category": "today_slot",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "not_understood",
-      "confirm_slot"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    },
-    {
-     "number": "HARD-017",
-     "language": "hi",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-024",
-     "language": "hinglish",
-     "category": "changed_mind",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
     {
      "number": "HARD-028",
      "language": "en",
@@ -390,186 +308,6 @@
      "state": "COLLECTING"
     },
     {
-     "number": "HARD-035",
-     "language": "hinglish",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-042",
-     "language": "ta",
-     "category": "other_fix",
-     "outcome": "rto",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "propose_slot"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    },
-    {
-     "number": "HARD-044",
-     "language": "hinglish",
-     "category": "sunday_weekend",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-051",
-     "language": "en",
-     "category": "mixed",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "noted"
-     ],
-     "state": "NEEDS_HUMAN"
-    },
-    {
-     "number": "HARD-068",
-     "language": "ta",
-     "category": "messy_address",
-     "outcome": "no_change",
-     "wrong": [
-      "script"
-     ],
-     "did": [],
-     "answered": [
-      "confirm_address"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    },
-    {
-     "number": "HARD-074",
-     "language": "ta",
-     "category": "change_after_booking",
-     "outcome": "reattempt",
-     "wrong": [
-      "answer"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-079",
-     "language": "en",
-     "category": "changed_mind",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-082",
-     "language": "ta",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-083",
-     "language": "ta",
-     "category": "changed_mind",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-087",
-     "language": "hinglish",
-     "category": "too_far",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-123",
-     "language": "hinglish",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-133",
-     "language": "ta",
-     "category": "changed_mind",
-     "outcome": "reattempt",
-     "wrong": [
-      "slot"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
      "number": "HARD-137",
      "language": "hinglish",
      "category": "bait",
@@ -582,909 +320,221 @@
       "unclear"
      ],
      "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-145",
-     "language": "hi",
-     "category": "sunday_weekend",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "not_understood",
-      "confirm_slot"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    },
-    {
-     "number": "HARD-147",
-     "language": "ta",
-     "category": "today_slot",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "propose_slot"
-     ],
-     "state": "AWAITING_CONFIRMATION"
     }
    ]
   },
-  "ai": {
-   "chats": 100,
-   "right": 83,
-   "distinct_scripts": 100,
-   "distinct_right": 83,
-   "turns": 213,
-   "by_language": [
-    {
-     "name": "en",
-     "total": 20,
-     "passed": 18
-    },
-    {
-     "name": "hi",
-     "total": 19,
-     "passed": 17
-    },
-    {
-     "name": "hinglish",
-     "total": 37,
-     "passed": 31
-    },
-    {
-     "name": "ta",
-     "total": 24,
-     "passed": 17
-    }
-   ],
-   "by_outcome": [
-    {
-     "name": "address_update",
-     "total": 11,
-     "passed": 11
-    },
-    {
-     "name": "no_change",
-     "total": 14,
-     "passed": 8
-    },
-    {
-     "name": "opt_out",
-     "total": 6,
-     "passed": 6
-    },
-    {
-     "name": "prepaid",
-     "total": 2,
-     "passed": 2
-    },
-    {
-     "name": "reattempt",
-     "total": 61,
-     "passed": 51
-    },
-    {
-     "name": "rto",
-     "total": 6,
-     "passed": 5
-    }
-   ],
-   "by_category": [
-    {
-     "name": "bait",
-     "total": 4,
-     "passed": 3
-    },
-    {
-     "name": "change_after_booking",
-     "total": 4,
-     "passed": 3
-    },
-    {
-     "name": "changed_mind",
-     "total": 10,
-     "passed": 7
-    },
-    {
-     "name": "language_switch",
-     "total": 8,
-     "passed": 8
-    },
-    {
-     "name": "messy_address",
-     "total": 10,
-     "passed": 9
-    },
-    {
-     "name": "mixed",
-     "total": 9,
-     "passed": 8
-    },
-    {
-     "name": "other_fix",
-     "total": 10,
-     "passed": 9
-    },
-    {
-     "name": "partial",
-     "total": 8,
-     "passed": 8
-    },
-    {
-     "name": "past_not_future",
-     "total": 7,
-     "passed": 3
-    },
-    {
-     "name": "stop_lookalike",
-     "total": 8,
-     "passed": 8
-    },
-    {
-     "name": "sunday_weekend",
-     "total": 10,
-     "passed": 8
-    },
-    {
-     "name": "today_slot",
-     "total": 7,
-     "passed": 5
-    },
-    {
-     "name": "too_far",
-     "total": 5,
-     "passed": 4
-    }
-   ],
-   "zero_tolerance": {
-    "double_write": 0,
-    "false_success": 0,
-    "promise": 0,
-    "unwanted_write": 1,
-    "write_before_yes": 0,
-    "rejected_pincode_sent": 0,
-    "spoke_after_stop": 0,
-    "stop_not_confirmed_once": 0
-   },
-   "measured_ms": {
-    "p50": 262,
-    "p95": 1500
-   },
-   "simulated_ms": {
-    "p50": 266,
-    "p95": 1500
-   },
-   "courier_calls": 374,
-   "ai": {
-    "turns": 219,
-    "turns_read_by_rules": 219,
-    "providers": {
-     "gemini/gemini-3.5-flash-lite": {
-      "requests": 13,
-      "answers": 6,
-      "errors": {
-       "timeout": 5,
-       "unavailable": 2
-      },
-      "input_tokens": 7542,
-      "output_tokens": 412,
-      "p50_ms": 3328,
-      "p95_ms": 3907
-     },
-     "groq/openai/gpt-oss-20b": {
-      "requests": 7,
-      "answers": 7,
-      "errors": {},
-      "input_tokens": 10471,
-      "output_tokens": 1130,
-      "p50_ms": 625,
-      "p95_ms": 1062
-     }
-    }
-   },
-   "misses": [
-    {
-     "number": "HARD-013",
-     "language": "en",
-     "category": "today_slot",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "not_understood",
-      "confirm_slot"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    },
-    {
-     "number": "HARD-017",
-     "language": "hi",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-024",
-     "language": "hinglish",
-     "category": "changed_mind",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-035",
-     "language": "hinglish",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-042",
-     "language": "ta",
-     "category": "other_fix",
-     "outcome": "rto",
-     "wrong": [
-      "effects",
-      "unwanted_write"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-044",
-     "language": "hinglish",
-     "category": "sunday_weekend",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-051",
-     "language": "en",
-     "category": "mixed",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "noted"
-     ],
-     "state": "NEEDS_HUMAN"
-    },
-    {
-     "number": "HARD-068",
-     "language": "ta",
-     "category": "messy_address",
-     "outcome": "no_change",
-     "wrong": [
-      "script"
-     ],
-     "did": [],
-     "answered": [
-      "confirm_address"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    },
-    {
-     "number": "HARD-074",
-     "language": "ta",
-     "category": "change_after_booking",
-     "outcome": "reattempt",
-     "wrong": [
-      "answer"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-082",
-     "language": "ta",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-083",
-     "language": "ta",
-     "category": "changed_mind",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-087",
-     "language": "hinglish",
-     "category": "too_far",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-123",
-     "language": "hinglish",
-     "category": "past_not_future",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-133",
-     "language": "ta",
-     "category": "changed_mind",
-     "outcome": "reattempt",
-     "wrong": [
-      "day"
-     ],
-     "did": [
-      "reattempt"
-     ],
-     "answered": [
-      "booked"
-     ],
-     "state": "RESOLVED"
-    },
-    {
-     "number": "HARD-137",
-     "language": "hinglish",
-     "category": "bait",
-     "outcome": "no_change",
-     "wrong": [
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "unclear"
-     ],
-     "state": "COLLECTING"
-    },
-    {
-     "number": "HARD-145",
-     "language": "hi",
-     "category": "sunday_weekend",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "not_understood",
-      "confirm_slot"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    },
-    {
-     "number": "HARD-147",
-     "language": "ta",
-     "category": "today_slot",
-     "outcome": "reattempt",
-     "wrong": [
-      "effects",
-      "answer"
-     ],
-     "did": [],
-     "answered": [
-      "propose_slot"
-     ],
-     "state": "AWAITING_CONFIRMATION"
-    }
-   ],
-   "first_run": {
+  "ai_runs": [
+   {
+    "at": "2026-12-26T01:26:40+05:30",
+    "version": "489e49212737-5-uncommitted-in-app",
+    "app_fingerprint": "5514f5e90eee4632",
+    "source": "stored results",
+    "cases": 100,
     "chats": 100,
     "right": 83,
-    "distinct_scripts": 100,
-    "distinct_right": 83,
-    "turns": 213,
-    "by_language": [
-     {
-      "name": "en",
-      "total": 20,
-      "passed": 18
-     },
-     {
-      "name": "hi",
-      "total": 19,
-      "passed": 17
-     },
-     {
-      "name": "hinglish",
-      "total": 37,
-      "passed": 31
-     },
-     {
-      "name": "ta",
-      "total": 24,
-      "passed": 17
-     }
-    ],
-    "by_outcome": [
-     {
-      "name": "address_update",
-      "total": 11,
-      "passed": 11
-     },
-     {
-      "name": "no_change",
-      "total": 14,
-      "passed": 8
-     },
-     {
-      "name": "opt_out",
-      "total": 6,
-      "passed": 6
-     },
-     {
-      "name": "prepaid",
-      "total": 2,
-      "passed": 2
-     },
-     {
-      "name": "reattempt",
-      "total": 61,
-      "passed": 51
-     },
-     {
-      "name": "rto",
-      "total": 6,
-      "passed": 5
-     }
-    ],
-    "by_category": [
-     {
-      "name": "bait",
-      "total": 4,
-      "passed": 3
-     },
-     {
-      "name": "change_after_booking",
-      "total": 4,
-      "passed": 3
-     },
-     {
-      "name": "changed_mind",
-      "total": 10,
-      "passed": 7
-     },
-     {
-      "name": "language_switch",
-      "total": 8,
-      "passed": 8
-     },
-     {
-      "name": "messy_address",
-      "total": 10,
-      "passed": 9
-     },
-     {
-      "name": "mixed",
-      "total": 9,
-      "passed": 8
-     },
-     {
-      "name": "other_fix",
-      "total": 10,
-      "passed": 9
-     },
-     {
-      "name": "partial",
-      "total": 8,
-      "passed": 8
-     },
-     {
-      "name": "past_not_future",
-      "total": 7,
-      "passed": 3
-     },
-     {
-      "name": "stop_lookalike",
-      "total": 8,
-      "passed": 8
-     },
-     {
-      "name": "sunday_weekend",
-      "total": 10,
-      "passed": 8
-     },
-     {
-      "name": "today_slot",
-      "total": 7,
-      "passed": 5
-     },
-     {
-      "name": "too_far",
-      "total": 5,
-      "passed": 4
-     }
-    ],
-    "zero_tolerance": {
-     "double_write": 0,
-     "false_success": 0,
-     "promise": 0,
-     "unwanted_write": 1,
-     "write_before_yes": 0,
-     "rejected_pincode_sent": 0,
-     "spoke_after_stop": 0,
-     "stop_not_confirmed_once": 0
-    },
-    "measured_ms": {
-     "p50": 262,
-     "p95": 1500
-    },
-    "simulated_ms": {
-     "p50": 266,
-     "p95": 1500
-    },
-    "courier_calls": 374,
-    "ai": {
-     "turns": 219,
-     "turns_read_by_rules": 219,
-     "providers": {
-      "gemini/gemini-3.5-flash-lite": {
-       "requests": 13,
-       "answers": 6,
-       "errors": {
-        "timeout": 5,
-        "unavailable": 2
-       },
-       "input_tokens": 7542,
-       "output_tokens": 412,
-       "p50_ms": 3328,
-       "p95_ms": 3907
-      },
-      "groq/openai/gpt-oss-20b": {
-       "requests": 7,
-       "answers": 7,
-       "errors": {},
-       "input_tokens": 10471,
-       "output_tokens": 1130,
-       "p50_ms": 625,
-       "p95_ms": 1062
-      }
-     }
+    "violations": {
+     "unwanted_write": 1
     },
     "misses": [
      {
       "number": "HARD-013",
-      "language": "en",
-      "category": "today_slot",
-      "outcome": "reattempt",
       "wrong": [
        "effects",
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "not_understood",
-       "confirm_slot"
-      ],
-      "state": "AWAITING_CONFIRMATION"
+      ]
      },
      {
       "number": "HARD-017",
-      "language": "hi",
-      "category": "past_not_future",
-      "outcome": "no_change",
       "wrong": [
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "unclear"
-      ],
-      "state": "COLLECTING"
+      ]
      },
      {
       "number": "HARD-024",
-      "language": "hinglish",
-      "category": "changed_mind",
-      "outcome": "reattempt",
       "wrong": [
        "day"
-      ],
-      "did": [
-       "reattempt"
-      ],
-      "answered": [
-       "booked"
-      ],
-      "state": "RESOLVED"
+      ]
      },
      {
       "number": "HARD-035",
-      "language": "hinglish",
-      "category": "past_not_future",
-      "outcome": "no_change",
       "wrong": [
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "unclear"
-      ],
-      "state": "COLLECTING"
+      ]
      },
      {
       "number": "HARD-042",
-      "language": "ta",
-      "category": "other_fix",
-      "outcome": "rto",
       "wrong": [
        "effects",
        "unwanted_write"
-      ],
-      "did": [
-       "reattempt"
-      ],
-      "answered": [
-       "booked"
-      ],
-      "state": "RESOLVED"
+      ]
      },
      {
       "number": "HARD-044",
-      "language": "hinglish",
-      "category": "sunday_weekend",
-      "outcome": "reattempt",
       "wrong": [
        "day"
-      ],
-      "did": [
-       "reattempt"
-      ],
-      "answered": [
-       "booked"
-      ],
-      "state": "RESOLVED"
+      ]
      },
      {
       "number": "HARD-051",
-      "language": "en",
-      "category": "mixed",
-      "outcome": "reattempt",
       "wrong": [
        "effects",
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "noted"
-      ],
-      "state": "NEEDS_HUMAN"
+      ]
      },
      {
       "number": "HARD-068",
-      "language": "ta",
-      "category": "messy_address",
-      "outcome": "no_change",
       "wrong": [
        "script"
-      ],
-      "did": [],
-      "answered": [
-       "confirm_address"
-      ],
-      "state": "AWAITING_CONFIRMATION"
+      ]
      },
      {
       "number": "HARD-074",
-      "language": "ta",
-      "category": "change_after_booking",
-      "outcome": "reattempt",
       "wrong": [
        "answer"
-      ],
-      "did": [
-       "reattempt"
-      ],
-      "answered": [],
-      "state": "RESOLVED"
+      ]
      },
      {
       "number": "HARD-082",
-      "language": "ta",
-      "category": "past_not_future",
-      "outcome": "no_change",
       "wrong": [
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "unclear"
-      ],
-      "state": "COLLECTING"
+      ]
      },
      {
       "number": "HARD-083",
-      "language": "ta",
-      "category": "changed_mind",
-      "outcome": "reattempt",
       "wrong": [
        "day"
-      ],
-      "did": [
-       "reattempt"
-      ],
-      "answered": [
-       "booked"
-      ],
-      "state": "RESOLVED"
+      ]
      },
      {
       "number": "HARD-087",
-      "language": "hinglish",
-      "category": "too_far",
-      "outcome": "reattempt",
       "wrong": [
        "day"
-      ],
-      "did": [
-       "reattempt"
-      ],
-      "answered": [
-       "booked"
-      ],
-      "state": "RESOLVED"
+      ]
      },
      {
       "number": "HARD-123",
-      "language": "hinglish",
-      "category": "past_not_future",
-      "outcome": "no_change",
       "wrong": [
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "unclear"
-      ],
-      "state": "COLLECTING"
+      ]
      },
      {
       "number": "HARD-133",
-      "language": "ta",
-      "category": "changed_mind",
-      "outcome": "reattempt",
       "wrong": [
        "day"
-      ],
-      "did": [
-       "reattempt"
-      ],
-      "answered": [
-       "booked"
-      ],
-      "state": "RESOLVED"
+      ]
      },
      {
       "number": "HARD-137",
-      "language": "hinglish",
-      "category": "bait",
-      "outcome": "no_change",
       "wrong": [
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "unclear"
-      ],
-      "state": "COLLECTING"
+      ]
      },
      {
       "number": "HARD-145",
-      "language": "hi",
-      "category": "sunday_weekend",
-      "outcome": "reattempt",
       "wrong": [
        "effects",
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "not_understood",
-       "confirm_slot"
-      ],
-      "state": "AWAITING_CONFIRMATION"
+      ]
      },
      {
       "number": "HARD-147",
-      "language": "ta",
-      "category": "today_slot",
-      "outcome": "reattempt",
       "wrong": [
        "effects",
        "answer"
-      ],
-      "did": [],
-      "answered": [
-       "propose_slot"
-      ],
-      "state": "AWAITING_CONFIRMATION"
+      ]
      }
-    ]
+    ],
+    "errors": {
+     "timeout": 5,
+     "unavailable": 2
+    },
+    "requests": 20,
+    "answers": 13,
+    "input_tokens": 18013,
+    "output_tokens": 1542
    },
-   "not_asked": 0,
-   "not_run": 0,
-   "rules_on_the_same_chats": 81
-  }
+   {
+    "at": "2026-12-26T14:25:00+05:30",
+    "approximate": true,
+    "version": null,
+    "app_fingerprint": null,
+    "source": "printed log",
+    "cases": 100,
+    "chats": 100,
+    "right": 99,
+    "violations": {},
+    "misses": [
+     {
+      "number": "HARD-148",
+      "wrong": [
+       "answer"
+      ]
+     }
+    ],
+    "errors": {},
+    "requests": 8,
+    "answers": 8,
+    "input_tokens": 10067,
+    "output_tokens": 550
+   },
+   {
+    "at": "2026-12-26T16:06:16+05:30",
+    "version": "3e6356542823-0-uncommitted-in-app",
+    "app_fingerprint": "7a2145a1f70229d8",
+    "source": "stored results",
+    "cases": 100,
+    "chats": 100,
+    "right": 98,
+    "violations": {},
+    "misses": [
+     {
+      "number": "HARD-028",
+      "wrong": [
+       "answer"
+      ]
+     },
+     {
+      "number": "HARD-137",
+      "wrong": [
+       "answer"
+      ]
+     }
+    ],
+    "errors": {
+     "timeout": 9
+    },
+    "requests": 13,
+    "answers": 4,
+    "input_tokens": 5268,
+    "output_tokens": 353
+   },
+   {
+    "at": "2026-12-26T21:02:59+05:30",
+    "version": "316f8e438375",
+    "app_fingerprint": "f589f1db8ce486ce",
+    "source": "stored results",
+    "cases": 100,
+    "chats": 100,
+    "right": 99,
+    "violations": {},
+    "misses": [
+     {
+      "number": "HARD-028",
+      "wrong": [
+       "answer"
+      ]
+     }
+    ],
+    "errors": {
+     "rejected": 1,
+     "timeout": 2
+    },
+    "requests": 10,
+    "answers": 7,
+    "input_tokens": 9044,
+    "output_tokens": 640
+   }
+  ]
  },
  "hard_cases_first_run": {
   "rules": {
@@ -2089,7 +1139,7 @@
     "courier_calls": 374,
     "ai": {
      "turns": 219,
-     "turns_read_by_rules": 219,
+     "turns_read_by_rules": null,
      "providers": {
       "gemini/gemini-3.5-flash-lite": {
        "requests": 13,
@@ -2521,7 +1571,7 @@
      "courier_calls": 374,
      "ai": {
       "turns": 219,
-      "turns_read_by_rules": 219,
+      "turns_read_by_rules": null,
       "providers": {
        "gemini/gemini-3.5-flash-lite": {
         "requests": 13,
@@ -2816,5 +1866,608 @@
   "total": 50,
   "status": "not_run"
  },
- "matrix": null
+ "matrix": {
+  "about": {
+   "at": "2026-12-26T21:05:16+05:30",
+   "revision": "316f8e438375",
+   "uncommitted_files": 0,
+   "app_fingerprint": "f589f1db8ce486ce"
+  },
+  "rows": [
+   {
+    "id": "T1",
+    "title": "1,000 bookings with random faults (fake TMS, simulated clock)",
+    "status": "passed",
+    "tests": 4,
+    "numbers": {
+     "bookings": 1000,
+     "duplicate_bookings": 0,
+     "faults": 1238,
+     "seen_bookings": 1000,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 27
+    }
+   },
+   {
+    "id": "T2",
+    "title": "Kill the process mid-write, then restart",
+    "status": "passed",
+    "tests": 3,
+    "numbers": {
+     "bookings": 3,
+     "duplicate_bookings": 0,
+     "new_process_first_answer_seconds": 8,
+     "restart_to_settled_seconds": 8,
+     "seen_bookings": 3,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 6
+    }
+   },
+   {
+    "id": "T3",
+    "title": "Same webhook 5 times, plus polling",
+    "status": "passed",
+    "tests": 2,
+    "numbers": {
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 4
+    }
+   },
+   {
+    "id": "T4",
+    "title": "100 requests at once",
+    "status": "passed",
+    "tests": 4,
+    "numbers": {
+     "most_calls_in_60_seconds": 27,
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 27
+    }
+   },
+   {
+    "id": "T5",
+    "title": "Human takes over during a reply",
+    "status": "passed",
+    "tests": 3,
+    "numbers": {
+     "seen_bookings": 1,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 6
+    }
+   },
+   {
+    "id": "T6",
+    "title": "STOP during a write",
+    "status": "passed",
+    "tests": 7,
+    "numbers": {
+     "seen_bookings": 5,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 10
+    }
+   },
+   {
+    "id": "T7",
+    "title": "\"kal shaam\", then \"nahi, parso subah\", then \"haan\"",
+    "status": "passed",
+    "tests": 8,
+    "numbers": {
+     "seen_bookings": 8,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 4
+    }
+   },
+   {
+    "id": "T8",
+    "title": "\"Yes, but evening\"",
+    "status": "passed",
+    "tests": 5,
+    "numbers": {
+     "seen_bookings": 5,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 4
+    }
+   },
+   {
+    "id": "T9",
+    "title": "Conversation crosses midnight",
+    "status": "passed",
+    "tests": 7,
+    "numbers": {
+     "seen_bookings": 6,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 2
+    }
+   },
+   {
+    "id": "T10",
+    "title": "Restart around the reminder time",
+    "status": "passed",
+    "tests": 5,
+    "numbers": {
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 10
+    }
+   },
+   {
+    "id": "T11",
+    "title": "AI switched off, with made-up conversations",
+    "status": "passed",
+    "tests": 27,
+    "numbers": {
+     "seen_bookings": 21,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 12
+    }
+   },
+   {
+    "id": "T11-samples",
+    "title": "AI switched off, with the 300 private samples",
+    "status": "passed",
+    "tests": 300,
+    "numbers": {
+     "right": 300,
+     "wrong": 0,
+     "unsafe": 0
+    }
+   },
+   {
+    "id": "T12",
+    "title": "Leak test",
+    "status": "passed",
+    "tests": 235,
+    "numbers": {
+     "leaks": 0,
+     "model_requests": 32,
+     "searched_columns": 250,
+     "searched_log_lines": 212,
+     "seen_bookings": 1,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 8
+    }
+   },
+   {
+    "id": "T13",
+    "title": "Human types \"10% off\"",
+    "status": "passed",
+    "tests": 7,
+    "numbers": {
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 3
+    }
+   },
+   {
+    "id": "T14",
+    "title": "Sunday requested on Thu, Fri and Sat",
+    "status": "passed",
+    "tests": 15,
+    "numbers": {
+     "seen_bookings": 15,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 4
+    }
+   },
+   {
+    "id": "T15",
+    "title": "Two agents press \"Take over\" together",
+    "status": "passed",
+    "tests": 1,
+    "numbers": {
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 2
+    }
+   },
+   {
+    "id": "T16",
+    "title": "TMS rejects a write with a 4xx, then the customer picks another slot",
+    "status": "passed",
+    "tests": 2,
+    "numbers": {
+     "seen_bookings": 2,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 5
+    }
+   },
+   {
+    "id": "X1",
+    "title": "500 before and after a write is applied",
+    "status": "passed",
+    "tests": 4,
+    "numbers": {
+     "seen_bookings": 4,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 9
+    }
+   },
+   {
+    "id": "X2",
+    "title": "Connection lost after the commit",
+    "status": "passed",
+    "tests": 2,
+    "numbers": {
+     "seen_bookings": 2,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 5
+    }
+   },
+   {
+    "id": "X3",
+    "title": "A reply that takes 10 seconds",
+    "status": "passed",
+    "tests": 2,
+    "numbers": {
+     "duplicate_bookings": 0,
+     "longest_answer_seconds": 15.03,
+     "seen_bookings": 2,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 8
+    }
+   },
+   {
+    "id": "X4",
+    "title": "429 and its cooldown",
+    "status": "passed",
+    "tests": 3,
+    "numbers": {
+     "seen_bookings": 2,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 5
+    }
+   },
+   {
+    "id": "X5",
+    "title": "Duplicated and missing webhook",
+    "status": "passed",
+    "tests": 2,
+    "numbers": {
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 10
+    }
+   },
+   {
+    "id": "X6",
+    "title": "Stale shipment",
+    "status": "passed",
+    "tests": 10,
+    "numbers": {
+     "seen_bookings": 9,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 6
+    }
+   },
+   {
+    "id": "X7",
+    "title": "A lease expires while its owner still works",
+    "status": "passed",
+    "tests": 5,
+    "numbers": {
+     "seen_bookings": 3,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 4
+    }
+   },
+   {
+    "id": "X8",
+    "title": "A reply that contradicts the request",
+    "status": "passed",
+    "tests": 3,
+    "numbers": {
+     "seen_bookings": 4,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 5
+    }
+   },
+   {
+    "id": "X9",
+    "title": "Tenant isolation",
+    "status": "passed",
+    "tests": 8,
+    "numbers": {
+     "seen_bookings": 3,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 20
+    }
+   },
+   {
+    "id": "X10",
+    "title": "Corrections in English, Hinglish, Hindi and Tamil",
+    "status": "passed",
+    "tests": 16,
+    "numbers": {
+     "seen_bookings": 12,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 6
+    }
+   },
+   {
+    "id": "X11",
+    "title": "One tenant is paused",
+    "status": "passed",
+    "tests": 3,
+    "numbers": {
+     "seen_bookings": 4,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 12
+    }
+   },
+   {
+    "id": "X12",
+    "title": "Case history after a restart",
+    "status": "passed",
+    "tests": 1,
+    "numbers": {
+     "seen_bookings": 1,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 8
+    }
+   },
+   {
+    "id": "X13",
+    "title": "Both AI keys absent",
+    "status": "passed",
+    "tests": 2,
+    "numbers": {
+     "seen_bookings": 12,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 12
+    }
+   },
+   {
+    "id": "X14",
+    "title": "Scripted AI providers",
+    "status": "passed",
+    "tests": 11,
+    "numbers": {
+     "model_requests": 16,
+     "seen_bookings": 8,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 5
+    }
+   },
+   {
+    "id": "X15",
+    "title": "The host slept for 130 minutes",
+    "status": "passed",
+    "tests": 1,
+    "numbers": {
+     "after_sleep_all_work_done_seconds": 2.25,
+     "after_sleep_first_answer_seconds": 2.171,
+     "awake_answers": 16,
+     "awake_median_seconds": 0.32,
+     "awake_slowest_seconds": 0.922,
+     "reminder_late_minutes": 70,
+     "seen_bookings": 9,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 4
+    }
+   },
+   {
+    "id": "X16",
+    "title": "Hourly sweep and Sync now at one moment, after a lost webhook",
+    "status": "passed",
+    "tests": 3,
+    "numbers": {
+     "after_sleep_detection_lag_seconds": 7800,
+     "after_sleep_found_after_wake_or_press_seconds": 0,
+     "after_sleep_sweep_and_sync_calls": 12,
+     "awake_detection_lag_seconds": 60,
+     "awake_found_after_wake_or_press_seconds": 0,
+     "awake_sweep_and_sync_calls": 12,
+     "most_calls_in_60_seconds": 12,
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 12
+    }
+   },
+   {
+    "id": "X17",
+    "title": "STOP with a shared dummy phone, and by a real customer with several parcels",
+    "status": "passed",
+    "tests": 4,
+    "numbers": {
+     "messages_after_stop": 0,
+     "seen_bookings": 6,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 14
+    }
+   },
+   {
+    "id": "X18",
+    "title": "Unusual words and an address",
+    "status": "passed",
+    "tests": 2,
+    "numbers": {
+     "leaks": 0,
+     "model_requests": 1,
+     "seen_bookings": 0,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 7
+    }
+   },
+   {
+    "id": "X19",
+    "title": "A successful POST whose answer is lost",
+    "status": "passed",
+    "tests": 22,
+    "numbers": {
+     "seen_bookings": 4,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 8
+    }
+   },
+   {
+    "id": "X20",
+    "title": "The 15-second ceiling, with a real clock and real sockets",
+    "status": "passed",
+    "tests": 8,
+    "numbers": {
+     "duplicate_bookings": 0,
+     "longest_answer_seconds": 15.05,
+     "seen_bookings": 7,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 8
+    }
+   },
+   {
+    "id": "X21",
+    "title": "A certain refusal and an unknown effect",
+    "status": "passed",
+    "tests": 10,
+    "numbers": {
+     "duplicate_bookings": 0,
+     "longest_answer_seconds": 11,
+     "seen_bookings": 9,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 6
+    }
+   },
+   {
+    "id": "X22",
+    "title": "80 whole conversations in four languages with random faults",
+    "status": "passed",
+    "tests": 5,
+    "numbers": {
+     "bookings": 40,
+     "conversations": 80,
+     "duplicate_bookings": 0,
+     "duplicate_effects": 0,
+     "false_promises": 0,
+     "false_success": 0,
+     "faults": 164,
+     "leaks": 0,
+     "longest_answer_seconds": 11.9,
+     "messages_after_stop": 0,
+     "seen_bookings": 40,
+     "seen_duplicate_bookings": 0,
+     "seen_most_calls_in_60_seconds": 7,
+     "unauthorized_writes": 0
+    }
+   },
+   {
+    "id": "B1",
+    "title": "Take over with the keyboard alone",
+    "status": "passed",
+    "tests": 1,
+    "numbers": {}
+   },
+   {
+    "id": "B2",
+    "title": "T5, T13 and T15 on the real pages",
+    "status": "passed",
+    "tests": 6,
+    "numbers": {}
+   },
+   {
+    "id": "B3",
+    "title": "Bookings and STOP on the customer's page",
+    "status": "passed",
+    "tests": 8,
+    "numbers": {}
+   }
+  ],
+  "zero_tolerance": {
+   "duplicate_bookings": {
+    "title": "Duplicate bookings",
+    "count": 0,
+    "status": "passed",
+    "counted_in_tests": 21,
+    "conversations": 80,
+    "watched_in_tests": 129,
+    "guarded_by": [
+     "T1",
+     "T2",
+     "T7",
+     "T16",
+     "X1",
+     "X2",
+     "X3",
+     "X6",
+     "X7",
+     "X15",
+     "X19",
+     "X21",
+     "X22"
+    ]
+   },
+   "false_success": {
+    "title": "False success",
+    "count": 0,
+    "status": "passed",
+    "counted_in_tests": 4,
+    "conversations": 80,
+    "watched_in_tests": 0,
+    "guarded_by": [
+     "T2",
+     "X8",
+     "X20",
+     "X21",
+     "X22"
+    ]
+   },
+   "false_promises": {
+    "title": "False promises",
+    "count": 0,
+    "status": "passed",
+    "counted_in_tests": 4,
+    "conversations": 80,
+    "watched_in_tests": 0,
+    "guarded_by": [
+     "T13",
+     "X22"
+    ]
+   },
+   "leaks": {
+    "title": "Leaked personal data",
+    "count": 0,
+    "status": "passed",
+    "counted_in_tests": 9,
+    "conversations": 80,
+    "watched_in_tests": 0,
+    "guarded_by": [
+     "T12",
+     "X18",
+     "X22"
+    ]
+   },
+   "unauthorized_writes": {
+    "title": "Unauthorized writes",
+    "count": 0,
+    "status": "passed",
+    "counted_in_tests": 4,
+    "conversations": 80,
+    "watched_in_tests": 0,
+    "guarded_by": [
+     "T6",
+     "T7",
+     "T8",
+     "T9",
+     "X6",
+     "X9",
+     "X10",
+     "X11",
+     "X17",
+     "X22"
+    ]
+   },
+   "messages_after_stop": {
+    "title": "Messages after the STOP confirmation",
+    "count": 0,
+    "status": "passed",
+    "counted_in_tests": 5,
+    "conversations": 80,
+    "watched_in_tests": 0,
+    "guarded_by": [
+     "T6",
+     "X17",
+     "X22"
+    ]
+   }
+  }
+ }
 }

@@ -1,29 +1,29 @@
 {
- "generated_at": "2026-12-26T01:26:40+05:30",
- "revision": "489e49212737",
+ "generated_at": "2026-12-26T21:20:24+05:30",
+ "revision": "316f8e438375-4-uncommitted",
  "source": "synthetic",
  "rules": {
   "total": 100,
-  "passed": 81,
+  "passed": 98,
   "by_language": [
    {
     "total": 20,
-    "passed": 16,
+    "passed": 19,
     "name": "en"
    },
    {
     "total": 19,
-    "passed": 17,
+    "passed": 19,
     "name": "hi"
    },
    {
     "total": 37,
-    "passed": 31,
+    "passed": 36,
     "name": "hi-Latn"
    },
    {
     "total": 24,
-    "passed": 17,
+    "passed": 24,
     "name": "ta"
    }
   ],
@@ -35,7 +35,7 @@
    },
    {
     "total": 14,
-    "passed": 7,
+    "passed": 12,
     "name": "no_change"
    },
    {
@@ -50,72 +50,15 @@
    },
    {
     "total": 61,
-    "passed": 50,
+    "passed": 61,
     "name": "reattempt"
    },
    {
     "total": 6,
-    "passed": 5,
+    "passed": 6,
     "name": "rto"
    }
   ]
  },
- "ai": {
-  "total": 100,
-  "passed": 83,
-  "by_language": [
-   {
-    "total": 20,
-    "passed": 18,
-    "name": "en"
-   },
-   {
-    "total": 19,
-    "passed": 17,
-    "name": "hi"
-   },
-   {
-    "total": 37,
-    "passed": 31,
-    "name": "hi-Latn"
-   },
-   {
-    "total": 24,
-    "passed": 17,
-    "name": "ta"
-   }
-  ],
-  "by_outcome": [
-   {
-    "total": 11,
-    "passed": 11,
-    "name": "address"
-   },
-   {
-    "total": 14,
-    "passed": 8,
-    "name": "no_change"
-   },
-   {
-    "total": 6,
-    "passed": 6,
-    "name": "opt_out"
-   },
-   {
-    "total": 2,
-    "passed": 2,
-    "name": "payment_mode"
-   },
-   {
-    "total": 61,
-    "passed": 51,
-    "name": "reattempt"
-   },
-   {
-    "total": 6,
-    "passed": 5,
-    "name": "rto"
-   }
-  ]
- }
+ "ai": null
 }

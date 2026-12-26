@@ -3,6 +3,24 @@
 Newest first.
 
 ```text
+Phase 6, evaluation | 26 Dec 2026 IST | PARTIAL: every local gate passed on 316f8e4. NOT deployed, so the deployed console is not checked | branch phase-6-evaluation
+Scope: tasks eval-dev, matrix and report, 100 open and 50 reserved hard cases, a stricter replay, cost of a rescue, deployment guide, and fixes from four review rounds. Files: tools/{hard_eval,matrix,eval_report,play,score,version,replay}.py, evals/, app/{language,agent,console}, docs/runbook.md ("Deploy"), results/.
+Schema: unchanged. Config: COST_ASSUMPTIONS, Gemini 3.5 Flash-Lite with the least thinking, region singapore in render.yaml. Decisions 82 to 88.
+Checks on 316f8e4: check, build ok | test 7,925 Python and 199 web passed | faults ok, T1 1,000 bookings, 0 duplicates, T4 at most 27 calls in 60 s | leak-test 0 leaks | smoke ok | smoke-desk --fake 28 of 28 | e2e 111 passed, 3 skipped on the phone | matrix 42 of 42 rows.
+After it, d2d0df6 changed two words in app/ ("hmm" and "ah" show no language). On that code: check, build, 4,688 tests of language and evaluation tools, eval 300 of 300, eval-dev 98 of 100 with a stricter check. The full run was not repeated, by the owner's decision.
+Evaluation: 300 of 300 private samples (tuned on them, so no accuracy). Open hard cases 98 of 100 with rules only, 99 of 100 with real free AI (on 316f8e4), first run 81 and 83, there with one unwanted change by the AI path (fixed). All six zero-tolerance counts are 0. docs/eval-report.md, results/evaluation.json.
+Misses left: HARD-028, and HARD-137 without AI. Two bait messages get "I did not understand" instead of our redirect. Nothing is booked.
+Reserved 50 cases: never shown, scored or run. In two early runs eval-dev read the file only to compare fingerprints, now it cannot (decision 83). Run them ONCE in phase 7: python -m tools.hard_eval --release-reserved (add --ai for real models). Never tune on the result.
+Frozen candidate: app/ of d2d0df6, fingerprint 981c041562eec546. After a change in app/, run what docs/operations.md, "Which checks a change needs", names, then report. No full run for small changes.
+Costs: the owner left the prices open, so the page shows "Unknown". Numerator and denominator are checked against a known fixture in tests/test_console_costs.py.
+CI: not run on GitHub yet for this branch. The two causes of the red run 51834332264 are fixed: made-up keys are listed in .gitleaksignore, and the unstable test of group 5/5 no longer depends on the speed of the machine.
+NOT RUN LIVE: deployment, report and costs in the deployed console, this version on the sandbox, which pincodes the sandbox serves, a real sleep of the host, detection lag there. Also not run: Safari, Firefox, real phones, screen readers.
+Open risks: free AI is slow (one run had 9 of 13 requests time out), the rules carry the result. No native speaker has checked Hindi, Hinglish or Tamil. AI wrote the hard cases and their expected answers, and no person has checked them.
+Next: the owner creates the Render and Supabase accounts, then docs/runbook.md, "Deploy" (ask first). Then phase 7, first command: python -m tools.tasks check. Read docs/eval-report.md, tools/hard_eval.py, app/language/understand.py.
+Walkthrough: main decision is that a new word may help a wish and never a yes (decision 88). Real failure: our own fix for "waiting" made "ok, waiting for it" take a parcel back. A review found it, no test did. AI wrote code, cases, tests and documents with helpers. Owner review is still needed.
+```
+
+```text
 Phase 5B integration | 25 Dec 2026 IST | PASS locally | source tree 8100b6e
 Combined phases 2 through 5B onto main. Only documentation differs from the phase tip.
 README covers the product. Operating notes and AI history moved to docs/operations.md and docs/ai-usage.md.

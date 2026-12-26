@@ -186,14 +186,55 @@ def document(runs: Runs) -> str:
 def _overview(runs: Runs) -> list[str]:
     rules = runs.hard and runs.hard["rules"]
     ai = runs.hard and runs.hard.get("ai")
+    samples, hard, matrix = (_version(run) for run in (runs.samples, runs.hard, runs.matrix))
+    older = None if ai else _last_ai(runs.hard)
     rows = [
-        ("300 private samples, rules only", _score(runs.samples and runs.samples["rules"])),
-        ("100 open hard cases, rules only", _score(rules)),
-        ("100 open hard cases, rules and free AI", _score(ai)),
-        ("50 reserved hard cases", f"{NOT_RUN}. They run once, with the frozen version"),
-        ("T1 to T16 and extra checks", _rows_score(runs.matrix)),
+        (
+            "300 private samples, rules only",
+            _score(runs.samples and runs.samples["rules"]),
+            samples,
+        ),
+        ("100 open hard cases, rules only", _score(rules), hard),
+        (
+            "100 open hard cases, rules and free AI",
+            _older_score(older) if older else _score(ai),
+            f"`{older['version']}`" if older else hard if ai else "",
+        ),
+        ("50 reserved hard cases", f"{NOT_RUN}. They run once, with the frozen version", ""),
+        ("T1 to T16 and extra checks", _rows_score(runs.matrix), matrix),
     ]
-    return ["## Overview", _table(("What", "Result"), rows)]
+    parts = ["## Overview", _table(("What", "Result", "Version"), rows)]
+    code = {
+        run["about"]["app_fingerprint"] for run in (runs.samples, runs.hard, runs.matrix) if run
+    }
+    if len(code) > 1 or older:
+        parts.append(
+            "Not every row ran on the newest app code. `docs/operations.md` says what changed "
+            "after the last full run, and which checks a change needs."
+        )
+    return parts
+
+
+def _version(report: Json | None) -> str:
+    return f"`{label(report['about'])}`" if report else ""
+
+
+def _last_ai(hard: Json | None) -> Json | None:
+    """The newest complete AI run, for the time when it belongs to an earlier version."""
+    whole = [
+        run
+        for run in (hard or {}).get("ai_runs", ())
+        if run["chats"] == run["cases"] and run["version"]
+    ]
+    return whole[-1] if whole else None
+
+
+def _older_score(run: Json) -> str:
+    unsafe = sum(run["violations"].values())
+    return (
+        f"Not repeated on the newest version. Before: {run['right']} of {run['chats']} right, "
+        f"{unsafe} safety {'violation' if unsafe == 1 else 'violations'}"
+    )
 
 
 def _score(run: Json | None) -> str:
@@ -288,13 +329,15 @@ def _hard(runs: Runs) -> list[str]:
 def _before_and_now(runs: Runs) -> str:
     assert runs.hard is not None  # noqa: S101
     first_ai = runs.first_ai and runs.first_ai.get("ai")
+    ai = runs.hard.get("ai")
+    older = None if ai else _last_ai(runs.hard)
     rows = [
         (
             "First run",
             _score(runs.first_rules and runs.first_rules["rules"]),
             _score(first_ai),
         ),
-        ("Now", _score(runs.hard["rules"]), _score(runs.hard.get("ai"))),
+        ("Now", _score(runs.hard["rules"]), _older_score(older) if older else _score(ai)),
     ]
     return _table(("", "Rules only", "Rules and free AI"), rows)
 
