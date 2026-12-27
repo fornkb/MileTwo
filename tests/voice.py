@@ -165,16 +165,12 @@ class Calls:
         async with short_transaction(self.world.engine) as db:
             shipment, row = await self._lock(db)
             attempt = await self._latest(db, "voice_attempt")
-            step = await self._latest(db, "voice_step", "voice_end")
+            step = await self._latest(db, "voice_step")
             now = self.world.clock.now()
-            if (
-                not attempt
-                or not step
-                or step.type != "voice_step"
-                or attempt.at + TTL <= now
-                or step.correlation_id != attempt.correlation_id
-            ):
+            if not attempt or not step or step.correlation_id != attempt.correlation_id:
                 return END
+            # A call that ended or expired can change nothing any more, except by a late STOP.
+            over = await self._latest(db, "voice_end") or attempt.at + TTL <= now
             ref, data = attempt.correlation_id, step.data
             root = f"{BASE}/{ref}/"
             if (
@@ -189,7 +185,8 @@ class Calls:
             eligible = await self._eligible(db, shipment, row, attempt.data["revision"], now)
             if url == root + "status":
                 if (
-                    form.get("SequenceNumber") == "0"
+                    not over
+                    and form.get("SequenceNumber") == "0"
                     and status in TERMINAL
                     and (not turn or status == "completed")
                 ):
@@ -198,7 +195,7 @@ class Calls:
             if url != root + (str(turn) if turn else "answer") or status != "in-progress":
                 return END
             digit = form.get("Digits", "")
-            if not turn and digit:
+            if (not turn and digit) or (over and digit != "9"):
                 return END
             if digit == "9":
                 # No gap between accepting STOP and suppressing the next callback.
@@ -219,7 +216,8 @@ class Calls:
                         template="opted_out",
                         now=now,
                     )
-                await self._note(db, row, "voice_end", ref, reason="stop")
+                if not over:
+                    await self._note(db, row, "voice_end", ref, reason="stop")
                 write = stopped.opt_out_id
             else:
                 choices = self._choices(attempt.at)
