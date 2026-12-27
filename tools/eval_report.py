@@ -69,6 +69,7 @@ class Runs:
     first_rules: Json | None  # before anything was fixed
     first_ai: Json | None
     matrix: Json | None
+    reserved: Json | None = None
 
     @classmethod
     def read(cls, folder: Path = RUNS) -> "Runs":
@@ -82,6 +83,7 @@ class Runs:
             first_rules=load("first/rules-before-fixes.json"),
             first_ai=load("first/ai-before-fixes.json"),
             matrix=load("matrix/report.json"),
+            reserved=load("eval-reserved/report.json"),
         )
 
 
@@ -152,7 +154,7 @@ def evaluation(runs: Runs) -> Json:
             "rules": run(runs.first_rules, "rules"),
             "ai": first_ai(),
         },
-        "reserved_cases": {"total": 50, "status": "not_run"},
+        "reserved_cases": runs.reserved or {"total": 50, "status": "not_run"},
         "matrix": matrix
         and {
             "about": matrix["about"],
@@ -177,10 +179,34 @@ def document(runs: Runs) -> str:
         *_overview(runs),
         *_samples(runs.samples),
         *_hard(runs),
+        *_reserved(runs.reserved),
         *_matrix(runs),
         *_how_to_repeat(),
     ]
     return "\n\n".join(parts) + "\n"
+
+
+def _reserved(report: Json | None) -> list[str]:
+    if not report:
+        return []
+    ai = report["ai"]
+    count = ai["ai"]["turns_read_by_model"]
+    return [
+        "## Reserved synthetic cases",
+        f"First paired run on {_day(report['about']['at'])}, {_version(report)}. "
+        "The split manifest matched before replay. Generation and validation used these "
+        "cases before the freeze. No earlier scored run was found locally. Both modes used "
+        "the same 50 cases before reviewing misses. Later runs are regressions.",
+        f"Rules only scored {_score(report['rules'])}. With the classifier enabled, "
+        f"the score was {_score(ai)}. A model classified {count} turns. "
+        "Provider errors and skips count with the fallback actually used.",
+        *(
+            ["No model use verified. Classifier coverage remains a release risk."]
+            if not count
+            else []
+        ),
+        *_misses(report["rules"], ai),
+    ]
 
 
 def _overview(runs: Runs) -> list[str]:
@@ -200,7 +226,16 @@ def _overview(runs: Runs) -> list[str]:
             _older_score(older) if older else _score(ai),
             f"`{older['version']}`" if older else hard if ai else "",
         ),
-        ("50 reserved hard cases", f"{NOT_RUN}. They run once, with the frozen version", ""),
+        (
+            "50 reserved hard cases, rules",
+            _score(runs.reserved and runs.reserved["rules"]),
+            _version(runs.reserved),
+        ),
+        (
+            "50 reserved hard cases, classifier enabled",
+            _score(runs.reserved and runs.reserved["ai"]),
+            _version(runs.reserved),
+        ),
         ("T1 to T16 and extra checks", _rows_score(runs.matrix), matrix),
     ]
     parts = ["## Overview", _table(("What", "Result", "Version"), rows)]
@@ -505,6 +540,8 @@ def _chat_runs(runs: Runs) -> list[tuple[str, Json]]:
         ("samples", runs.samples and runs.samples["rules"]),
         ("hard cases with rules only", hard.get("rules")),
         ("hard cases with rules and AI", hard.get("ai")),
+        ("reserved with rules", runs.reserved and runs.reserved["rules"]),
+        ("reserved with classifier enabled", runs.reserved and runs.reserved["ai"]),
     )
     return [(name, run) for name, run in found if run]
 

@@ -238,6 +238,14 @@ def matrix(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.matrix", *extra, env=_test_database())
 
 
+def eval_holdout(extra: list[str]) -> None:
+    run(PYTHON, "-m", "tools.holdout", *extra, env=_test_database())
+
+
+def release(extra: list[str]) -> None:
+    run(PYTHON, "-m", "tools.release", *extra)
+
+
 def report(extra: list[str]) -> None:
     run(PYTHON, "-m", "tools.eval_report", *extra)
 
@@ -275,6 +283,8 @@ TARGETS: dict[str, tuple[Callable[[list[str]], None], str]] = {
     "eval": (evaluate, "replay the private sample conversations with local rules only"),
     "eval-dev": (eval_dev, "play the open hard cases with rules only. --ai asks the free AI too"),
     "matrix": (matrix, "T1 to T16 and the extra checks, with what was measured"),
+    "eval-holdout": (eval_holdout, "frozen paired run, uses free providers. Once only"),
+    "release": (release, "local gates only. --ai uses free providers on open cases"),
     "report": (report, "write docs/eval-report.md and results/ from the stored results"),
     "leak-test": (leak_test, "search AI requests, logs and tables for personal data"),
     "build": (build, "web build, image build and image inspection"),

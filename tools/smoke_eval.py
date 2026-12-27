@@ -351,6 +351,9 @@ class Judge:
         after = await self.shipment(case, awb)
         case.expect(f"exactly one {event}", after["events"].get(event) == 1)
         case.expect("nothing else written", len(after["events"]) == len(before["events"]) + 1)
+        await self.say(case, conversation, "haan", "confirm")
+        replay = await self.shipment(case, awb)
+        case.expect("another yes adds no event", replay["events"] == after["events"])
         return after
 
     async def address(self, case: Case) -> None:

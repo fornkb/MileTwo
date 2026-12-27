@@ -80,7 +80,10 @@ def public_checks(
     health = http.get("/healthz")
     report.expect("GET /healthz", health.status_code == 200 and health.json() == {"status": "ok"})
     ready = http.get("/readyz")
-    report.expect("GET /readyz", ready.status_code == 200, ready.json().get("checks"))
+    if ready.status_code != 200:
+        report.expect("GET /readyz", False, f"HTTP {ready.status_code}")
+        return
+    report.expect("GET /readyz", True, ready.json().get("checks"))
 
     page = http.get("/")
     scripts = re.findall(r'src="(/assets/[^"]+\.js)"', page.text)

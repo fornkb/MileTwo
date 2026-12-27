@@ -4,8 +4,7 @@
     python -m tools.tasks eval-dev --ai            rules, then Gemini, then Groq, real and free
     python -m tools.tasks eval-dev --ai --fresh    forget the stored AI answers and start again
 
-The reserved cases are refused here unless --release-reserved is given. That happens once, in
-phase 7, with the frozen candidate.
+Only tools.holdout opens the reserved set for scoring.
 
 An AI run costs quota. It is stored after every chat and goes on where it stopped. The first
 result of a chat is kept, also when a provider failed in it. A chat that no provider could be
@@ -30,12 +29,10 @@ from app.config import Settings
 from tests.eval_world import JudgeWorld
 from tools.hard_cases import (
     OPEN_CASES,
-    RESERVED,
     Address,
     HardCase,
     Reattempt,
     read_cases,
-    verify,
     verify_open,
 )
 from tools.play import SCRIPTS, Parcel, Played, play, same_words
@@ -294,22 +291,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.hard_eval", description=__doc__)
     parser.add_argument("--ai", action="store_true", help="also ask the real, free providers")
     parser.add_argument("--fresh", action="store_true", help="forget earlier AI results")
-    parser.add_argument("--release-reserved", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--failures", type=int, default=40, help="how many to list")
     parser.add_argument("--part", type=int, help=argparse.SUPPRESS)  # one of our own processes
     given = parser.parse_args()
-    reserved = given.release_reserved
-    folder = FOLDER.with_name("eval-reserved") if reserved else FOLDER
-    cases = read_cases(RESERVED if reserved else OPEN_CASES)
+    folder = FOLDER
+    cases = read_cases(OPEN_CASES)
     if given.part is not None:
         _part(given.part, cases, folder)
         return 0
-    if problems := verify() if reserved else verify_open():
+    if problems := verify_open():
         print(*problems, sep="\n")
         return 1
     about = about_this_run()
-    name = "Reserved cases" if reserved else "Open hard cases"
-    rules = run_rules(folder, *(["--release-reserved"] if reserved else []))
+    name = "Open hard cases"
+    rules = run_rules(folder)
     show(f"{name}, local rules only", rules, given.failures)
     report: dict[str, Any] = {
         "about": about,
