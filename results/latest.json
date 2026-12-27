@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-26T21:48:19+05:30",
- "revision": "9d2c70094b3b",
+ "generated_at": "2026-12-27T16:31:04+05:30",
+ "revision": "a02366afa5ca",
  "source": "synthetic",
  "rules": {
   "total": 100,
@@ -60,5 +60,62 @@
    }
   ]
  },
- "ai": null
+ "ai": {
+  "total": 100,
+  "passed": 100,
+  "by_language": [
+   {
+    "total": 20,
+    "passed": 20,
+    "name": "en"
+   },
+   {
+    "total": 19,
+    "passed": 19,
+    "name": "hi"
+   },
+   {
+    "total": 37,
+    "passed": 37,
+    "name": "hi-Latn"
+   },
+   {
+    "total": 24,
+    "passed": 24,
+    "name": "ta"
+   }
+  ],
+  "by_outcome": [
+   {
+    "total": 11,
+    "passed": 11,
+    "name": "address"
+   },
+   {
+    "total": 14,
+    "passed": 14,
+    "name": "no_change"
+   },
+   {
+    "total": 6,
+    "passed": 6,
+    "name": "opt_out"
+   },
+   {
+    "total": 2,
+    "passed": 2,
+    "name": "payment_mode"
+   },
+   {
+    "total": 61,
+    "passed": 61,
+    "name": "reattempt"
+   },
+   {
+    "total": 6,
+    "passed": 6,
+    "name": "rto"
+   }
+  ]
+ }
 }

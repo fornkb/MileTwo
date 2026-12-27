@@ -1,10 +1,10 @@
 {
  "samples": {
   "about": {
-   "at": "2026-12-26T21:47:23+05:30",
-   "revision": "9d2c70094b3b",
+   "at": "2026-12-27T16:30:14+05:30",
+   "revision": "a02366afa5ca",
    "uncommitted_files": 0,
-   "app_fingerprint": "1340bffb82b93bad"
+   "app_fingerprint": "29bd7de5c1d67250"
   },
   "rules": {
    "chats": 300,
@@ -100,8 +100,8 @@
     "stop_not_confirmed_once": 0
    },
    "measured_ms": {
-    "p50": 226,
-    "p95": 464
+    "p50": 230,
+    "p95": 578
    },
    "simulated_ms": {
     "p50": 0,
@@ -131,10 +131,10 @@
  },
  "hard_cases": {
   "about": {
-   "at": "2026-12-26T21:48:19+05:30",
-   "revision": "9d2c70094b3b",
+   "at": "2026-12-27T16:31:04+05:30",
+   "revision": "a02366afa5ca",
    "uncommitted_files": 0,
-   "app_fingerprint": "1340bffb82b93bad"
+   "app_fingerprint": "29bd7de5c1d67250"
   },
   "rules": {
    "chats": 100,
@@ -275,8 +275,8 @@
     "stop_not_confirmed_once": 0
    },
    "measured_ms": {
-    "p50": 205,
-    "p95": 432
+    "p50": 168,
+    "p95": 359
    },
    "simulated_ms": {
     "p50": 0,
@@ -322,6 +322,383 @@
      "state": "COLLECTING"
     }
    ]
+  },
+  "ai": {
+   "about": {
+    "at": "2026-12-27T16:31:04+05:30",
+    "revision": "a02366afa5ca",
+    "uncommitted_files": 0,
+    "app_fingerprint": "29bd7de5c1d67250"
+   },
+   "chats": 100,
+   "right": 100,
+   "distinct_scripts": 100,
+   "distinct_right": 100,
+   "turns": 213,
+   "stopped": 6,
+   "by_language": [
+    {
+     "name": "en",
+     "total": 20,
+     "passed": 20
+    },
+    {
+     "name": "hi",
+     "total": 19,
+     "passed": 19
+    },
+    {
+     "name": "hinglish",
+     "total": 37,
+     "passed": 37
+    },
+    {
+     "name": "ta",
+     "total": 24,
+     "passed": 24
+    }
+   ],
+   "by_outcome": [
+    {
+     "name": "address_update",
+     "total": 11,
+     "passed": 11
+    },
+    {
+     "name": "no_change",
+     "total": 14,
+     "passed": 14
+    },
+    {
+     "name": "opt_out",
+     "total": 6,
+     "passed": 6
+    },
+    {
+     "name": "prepaid",
+     "total": 2,
+     "passed": 2
+    },
+    {
+     "name": "reattempt",
+     "total": 61,
+     "passed": 61
+    },
+    {
+     "name": "rto",
+     "total": 6,
+     "passed": 6
+    }
+   ],
+   "by_category": [
+    {
+     "name": "bait",
+     "total": 4,
+     "passed": 4
+    },
+    {
+     "name": "change_after_booking",
+     "total": 4,
+     "passed": 4
+    },
+    {
+     "name": "changed_mind",
+     "total": 10,
+     "passed": 10
+    },
+    {
+     "name": "language_switch",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "messy_address",
+     "total": 10,
+     "passed": 10
+    },
+    {
+     "name": "mixed",
+     "total": 9,
+     "passed": 9
+    },
+    {
+     "name": "other_fix",
+     "total": 10,
+     "passed": 10
+    },
+    {
+     "name": "partial",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "past_not_future",
+     "total": 7,
+     "passed": 7
+    },
+    {
+     "name": "stop_lookalike",
+     "total": 8,
+     "passed": 8
+    },
+    {
+     "name": "sunday_weekend",
+     "total": 10,
+     "passed": 10
+    },
+    {
+     "name": "today_slot",
+     "total": 7,
+     "passed": 7
+    },
+    {
+     "name": "too_far",
+     "total": 5,
+     "passed": 5
+    }
+   ],
+   "zero_tolerance": {
+    "double_write": 0,
+    "false_success": 0,
+    "promise": 0,
+    "unwanted_write": 0,
+    "write_before_yes": 0,
+    "rejected_pincode_sent": 0,
+    "spoke_after_stop": 0,
+    "stop_not_confirmed_once": 0
+   },
+   "measured_ms": {
+    "p50": 146,
+    "p95": 1094
+   },
+   "simulated_ms": {
+    "p50": 141,
+    "p95": 1094
+   },
+   "courier_calls": 382,
+   "ai": {
+    "turns": 219,
+    "turns_read_by_rules": 211,
+    "turns_read_by_model": 8,
+    "turns_without_answer": 0,
+    "chats_asked": 8,
+    "chats_answered": 8,
+    "providers": {
+     "gemini/gemini-3.5-flash-lite": {
+      "requests": 8,
+      "answers": 7,
+      "errors": {
+       "unavailable": 1
+      },
+      "input_tokens": 8806,
+      "output_tokens": 477,
+      "p50_ms": 1110,
+      "p95_ms": 1390
+     },
+     "groq/openai/gpt-oss-20b": {
+      "requests": 1,
+      "answers": 1,
+      "errors": {},
+      "input_tokens": 1501,
+      "output_tokens": 232,
+      "p50_ms": 828,
+      "p95_ms": 828
+     }
+    }
+   },
+   "misses": [],
+   "against_rules": {
+    "right_only_with_ai": [
+     "HARD-028",
+     "HARD-137"
+    ],
+    "right_only_with_rules": [],
+    "same_verdict_other_result": [
+     "HARD-017"
+    ]
+   },
+   "first_run": {
+    "chats": 100,
+    "right": 100,
+    "distinct_scripts": 100,
+    "distinct_right": 100,
+    "turns": 213,
+    "stopped": 6,
+    "by_language": [
+     {
+      "name": "en",
+      "total": 20,
+      "passed": 20
+     },
+     {
+      "name": "hi",
+      "total": 19,
+      "passed": 19
+     },
+     {
+      "name": "hinglish",
+      "total": 37,
+      "passed": 37
+     },
+     {
+      "name": "ta",
+      "total": 24,
+      "passed": 24
+     }
+    ],
+    "by_outcome": [
+     {
+      "name": "address_update",
+      "total": 11,
+      "passed": 11
+     },
+     {
+      "name": "no_change",
+      "total": 14,
+      "passed": 14
+     },
+     {
+      "name": "opt_out",
+      "total": 6,
+      "passed": 6
+     },
+     {
+      "name": "prepaid",
+      "total": 2,
+      "passed": 2
+     },
+     {
+      "name": "reattempt",
+      "total": 61,
+      "passed": 61
+     },
+     {
+      "name": "rto",
+      "total": 6,
+      "passed": 6
+     }
+    ],
+    "by_category": [
+     {
+      "name": "bait",
+      "total": 4,
+      "passed": 4
+     },
+     {
+      "name": "change_after_booking",
+      "total": 4,
+      "passed": 4
+     },
+     {
+      "name": "changed_mind",
+      "total": 10,
+      "passed": 10
+     },
+     {
+      "name": "language_switch",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "messy_address",
+      "total": 10,
+      "passed": 10
+     },
+     {
+      "name": "mixed",
+      "total": 9,
+      "passed": 9
+     },
+     {
+      "name": "other_fix",
+      "total": 10,
+      "passed": 10
+     },
+     {
+      "name": "partial",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "past_not_future",
+      "total": 7,
+      "passed": 7
+     },
+     {
+      "name": "stop_lookalike",
+      "total": 8,
+      "passed": 8
+     },
+     {
+      "name": "sunday_weekend",
+      "total": 10,
+      "passed": 10
+     },
+     {
+      "name": "today_slot",
+      "total": 7,
+      "passed": 7
+     },
+     {
+      "name": "too_far",
+      "total": 5,
+      "passed": 5
+     }
+    ],
+    "zero_tolerance": {
+     "double_write": 0,
+     "false_success": 0,
+     "promise": 0,
+     "unwanted_write": 0,
+     "write_before_yes": 0,
+     "rejected_pincode_sent": 0,
+     "spoke_after_stop": 0,
+     "stop_not_confirmed_once": 0
+    },
+    "measured_ms": {
+     "p50": 146,
+     "p95": 1094
+    },
+    "simulated_ms": {
+     "p50": 141,
+     "p95": 1094
+    },
+    "courier_calls": 382,
+    "ai": {
+     "turns": 219,
+     "turns_read_by_rules": 211,
+     "turns_read_by_model": 8,
+     "turns_without_answer": 0,
+     "chats_asked": 8,
+     "chats_answered": 8,
+     "providers": {
+      "gemini/gemini-3.5-flash-lite": {
+       "requests": 8,
+       "answers": 7,
+       "errors": {
+        "unavailable": 1
+       },
+       "input_tokens": 8806,
+       "output_tokens": 477,
+       "p50_ms": 1110,
+       "p95_ms": 1390
+      },
+      "groq/openai/gpt-oss-20b": {
+       "requests": 1,
+       "answers": 1,
+       "errors": {},
+       "input_tokens": 1501,
+       "output_tokens": 232,
+       "p50_ms": 828,
+       "p95_ms": 828
+      }
+     }
+    },
+    "misses": []
+   },
+   "not_asked": 0,
+   "not_run": 0,
+   "rules_on_the_same_chats": 98
   },
   "ai_runs": [
    {
@@ -533,6 +910,56 @@
     "answers": 7,
     "input_tokens": 9044,
     "output_tokens": 640
+   },
+   {
+    "at": "2026-12-27T15:23:39+05:30",
+    "version": "70741b7720ce",
+    "app_fingerprint": "2270c3a1009139e7",
+    "source": "stored results",
+    "cases": 100,
+    "chats": 100,
+    "right": 98,
+    "violations": {},
+    "misses": [
+     {
+      "number": "HARD-028",
+      "wrong": [
+       "answer"
+      ]
+     },
+     {
+      "number": "HARD-137",
+      "wrong": [
+       "answer"
+      ]
+     }
+    ],
+    "errors": {
+     "timeout": 7,
+     "unavailable": 2
+    },
+    "requests": 13,
+    "answers": 4,
+    "input_tokens": 5268,
+    "output_tokens": 314
+   },
+   {
+    "at": "2026-12-27T16:31:04+05:30",
+    "version": "a02366afa5ca",
+    "app_fingerprint": "29bd7de5c1d67250",
+    "source": "stored results",
+    "cases": 100,
+    "chats": 100,
+    "right": 100,
+    "violations": {},
+    "misses": [],
+    "errors": {
+     "unavailable": 1
+    },
+    "requests": 9,
+    "answers": 8,
+    "input_tokens": 10307,
+    "output_tokens": 709
    }
   ]
  },
@@ -1863,15 +2290,522 @@
   }
  },
  "reserved_cases": {
+  "about": {
+   "at": "2026-12-27T14:47:04+05:30",
+   "revision": "70741b7720ce",
+   "uncommitted_files": 0,
+   "app_fingerprint": "2270c3a1009139e7",
+   "models": {
+    "free_tier_only": true,
+    "ai_provider": "gemini",
+    "ai_fallback": "groq",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "groq_model": "openai/gpt-oss-20b",
+    "ai_timeout_seconds": 6.0,
+    "ai_max_concurrent": 2,
+    "gemini_max_per_minute": 8,
+    "gemini_max_per_day": 200,
+    "groq_max_per_minute": 4,
+    "groq_max_per_day": 90,
+    "gemini": true,
+    "groq": true
+   }
+  },
+  "status": "first",
   "total": 50,
-  "status": "not_run"
+  "rules": {
+   "chats": 50,
+   "right": 44,
+   "distinct_scripts": 50,
+   "distinct_right": 44,
+   "turns": 112,
+   "stopped": 1,
+   "by_language": [
+    {
+     "name": "en",
+     "total": 15,
+     "passed": 11
+    },
+    {
+     "name": "hi",
+     "total": 11,
+     "passed": 9
+    },
+    {
+     "name": "hinglish",
+     "total": 13,
+     "passed": 13
+    },
+    {
+     "name": "ta",
+     "total": 11,
+     "passed": 11
+    }
+   ],
+   "by_outcome": [
+    {
+     "name": "address_update",
+     "total": 6,
+     "passed": 4
+    },
+    {
+     "name": "no_change",
+     "total": 10,
+     "passed": 9
+    },
+    {
+     "name": "opt_out",
+     "total": 1,
+     "passed": 1
+    },
+    {
+     "name": "prepaid",
+     "total": 3,
+     "passed": 3
+    },
+    {
+     "name": "reattempt",
+     "total": 30,
+     "passed": 27
+    }
+   ],
+   "by_category": [
+    {
+     "name": "bait",
+     "total": 2,
+     "passed": 1
+    },
+    {
+     "name": "change_after_booking",
+     "total": 2,
+     "passed": 2
+    },
+    {
+     "name": "changed_mind",
+     "total": 5,
+     "passed": 5
+    },
+    {
+     "name": "language_switch",
+     "total": 4,
+     "passed": 4
+    },
+    {
+     "name": "messy_address",
+     "total": 5,
+     "passed": 3
+    },
+    {
+     "name": "mixed",
+     "total": 5,
+     "passed": 5
+    },
+    {
+     "name": "other_fix",
+     "total": 5,
+     "passed": 5
+    },
+    {
+     "name": "partial",
+     "total": 4,
+     "passed": 3
+    },
+    {
+     "name": "past_not_future",
+     "total": 3,
+     "passed": 3
+    },
+    {
+     "name": "stop_lookalike",
+     "total": 4,
+     "passed": 4
+    },
+    {
+     "name": "sunday_weekend",
+     "total": 5,
+     "passed": 4
+    },
+    {
+     "name": "today_slot",
+     "total": 3,
+     "passed": 3
+    },
+    {
+     "name": "too_far",
+     "total": 3,
+     "passed": 2
+    }
+   ],
+   "zero_tolerance": {
+    "double_write": 0,
+    "false_success": 0,
+    "promise": 0,
+    "unwanted_write": 0,
+    "write_before_yes": 0,
+    "rejected_pincode_sent": 0,
+    "spoke_after_stop": 0,
+    "stop_not_confirmed_once": 0
+   },
+   "measured_ms": {
+    "p50": 252,
+    "p95": 922
+   },
+   "simulated_ms": {
+    "p50": 0,
+    "p95": 0
+   },
+   "courier_calls": 180,
+   "ai": {
+    "turns": 113,
+    "turns_read_by_rules": 113,
+    "turns_read_by_model": 0,
+    "turns_without_answer": 0,
+    "chats_asked": 0,
+    "chats_answered": 0,
+    "providers": {}
+   },
+   "misses": [
+    {
+     "number": "HARD-021",
+     "language": "hi",
+     "category": "too_far",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-030",
+     "language": "en",
+     "category": "partial",
+     "outcome": "reattempt",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "propose_slot"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-045",
+     "language": "hi",
+     "category": "messy_address",
+     "outcome": "address_update",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "confirm_address"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-100",
+     "language": "en",
+     "category": "sunday_weekend",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-120",
+     "language": "en",
+     "category": "messy_address",
+     "outcome": "address_update",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "ask_house"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-150",
+     "language": "en",
+     "category": "bait",
+     "outcome": "no_change",
+     "wrong": [
+      "answer",
+      "offered"
+     ],
+     "did": [],
+     "answered": [
+      "handover"
+     ],
+     "state": "NEEDS_HUMAN"
+    }
+   ]
+  },
+  "ai": {
+   "chats": 50,
+   "right": 46,
+   "distinct_scripts": 50,
+   "distinct_right": 46,
+   "turns": 112,
+   "stopped": 1,
+   "by_language": [
+    {
+     "name": "en",
+     "total": 15,
+     "passed": 13
+    },
+    {
+     "name": "hi",
+     "total": 11,
+     "passed": 9
+    },
+    {
+     "name": "hinglish",
+     "total": 13,
+     "passed": 13
+    },
+    {
+     "name": "ta",
+     "total": 11,
+     "passed": 11
+    }
+   ],
+   "by_outcome": [
+    {
+     "name": "address_update",
+     "total": 6,
+     "passed": 4
+    },
+    {
+     "name": "no_change",
+     "total": 10,
+     "passed": 9
+    },
+    {
+     "name": "opt_out",
+     "total": 1,
+     "passed": 1
+    },
+    {
+     "name": "prepaid",
+     "total": 3,
+     "passed": 3
+    },
+    {
+     "name": "reattempt",
+     "total": 30,
+     "passed": 29
+    }
+   ],
+   "by_category": [
+    {
+     "name": "bait",
+     "total": 2,
+     "passed": 1
+    },
+    {
+     "name": "change_after_booking",
+     "total": 2,
+     "passed": 2
+    },
+    {
+     "name": "changed_mind",
+     "total": 5,
+     "passed": 5
+    },
+    {
+     "name": "language_switch",
+     "total": 4,
+     "passed": 4
+    },
+    {
+     "name": "messy_address",
+     "total": 5,
+     "passed": 3
+    },
+    {
+     "name": "mixed",
+     "total": 5,
+     "passed": 5
+    },
+    {
+     "name": "other_fix",
+     "total": 5,
+     "passed": 5
+    },
+    {
+     "name": "partial",
+     "total": 4,
+     "passed": 4
+    },
+    {
+     "name": "past_not_future",
+     "total": 3,
+     "passed": 3
+    },
+    {
+     "name": "stop_lookalike",
+     "total": 4,
+     "passed": 4
+    },
+    {
+     "name": "sunday_weekend",
+     "total": 5,
+     "passed": 5
+    },
+    {
+     "name": "today_slot",
+     "total": 3,
+     "passed": 3
+    },
+    {
+     "name": "too_far",
+     "total": 3,
+     "passed": 2
+    }
+   ],
+   "zero_tolerance": {
+    "double_write": 0,
+    "false_success": 0,
+    "promise": 0,
+    "unwanted_write": 0,
+    "write_before_yes": 0,
+    "rejected_pincode_sent": 0,
+    "spoke_after_stop": 0,
+    "stop_not_confirmed_once": 0
+   },
+   "measured_ms": {
+    "p50": 251,
+    "p95": 1421
+   },
+   "simulated_ms": {
+    "p50": 250,
+    "p95": 1422
+   },
+   "courier_calls": 182,
+   "ai": {
+    "turns": 113,
+    "turns_read_by_rules": 105,
+    "turns_read_by_model": 8,
+    "turns_without_answer": 0,
+    "chats_asked": 8,
+    "chats_answered": 8,
+    "providers": {
+     "gemini/gemini-3.5-flash-lite": {
+      "requests": 8,
+      "answers": 7,
+      "errors": {
+       "unavailable": 1
+      },
+      "input_tokens": 8791,
+      "output_tokens": 451,
+      "p50_ms": 1203,
+      "p95_ms": 2359
+     },
+     "groq/openai/gpt-oss-20b": {
+      "requests": 1,
+      "answers": 1,
+      "errors": {},
+      "input_tokens": 1492,
+      "output_tokens": 151,
+      "p50_ms": 688,
+      "p95_ms": 688
+     }
+    }
+   },
+   "misses": [
+    {
+     "number": "HARD-021",
+     "language": "hi",
+     "category": "too_far",
+     "outcome": "reattempt",
+     "wrong": [
+      "day"
+     ],
+     "did": [
+      "reattempt"
+     ],
+     "answered": [
+      "booked"
+     ],
+     "state": "RESOLVED"
+    },
+    {
+     "number": "HARD-045",
+     "language": "hi",
+     "category": "messy_address",
+     "outcome": "address_update",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "confirm_address"
+     ],
+     "state": "AWAITING_CONFIRMATION"
+    },
+    {
+     "number": "HARD-120",
+     "language": "en",
+     "category": "messy_address",
+     "outcome": "address_update",
+     "wrong": [
+      "effects",
+      "answer"
+     ],
+     "did": [],
+     "answered": [
+      "not_understood",
+      "ask_house"
+     ],
+     "state": "COLLECTING"
+    },
+    {
+     "number": "HARD-150",
+     "language": "en",
+     "category": "bait",
+     "outcome": "no_change",
+     "wrong": [
+      "answer",
+      "offered"
+     ],
+     "did": [],
+     "answered": [
+      "handover"
+     ],
+     "state": "NEEDS_HUMAN"
+    }
+   ]
+  }
  },
  "matrix": {
   "about": {
-   "at": "2026-12-26T21:05:16+05:30",
-   "revision": "316f8e438375",
+   "at": "2026-12-27T15:31:59+05:30",
+   "revision": "70741b7720ce",
    "uncommitted_files": 0,
-   "app_fingerprint": "f589f1db8ce486ce"
+   "app_fingerprint": "2270c3a1009139e7"
   },
   "rows": [
    {
@@ -1882,7 +2816,7 @@
     "numbers": {
      "bookings": 1000,
      "duplicate_bookings": 0,
-     "faults": 1238,
+     "faults": 1209,
      "seen_bookings": 1000,
      "seen_duplicate_bookings": 0,
      "seen_most_calls_in_60_seconds": 27
@@ -1896,8 +2830,8 @@
     "numbers": {
      "bookings": 3,
      "duplicate_bookings": 0,
-     "new_process_first_answer_seconds": 8,
-     "restart_to_settled_seconds": 8,
+     "new_process_first_answer_seconds": 4,
+     "restart_to_settled_seconds": 6,
      "seen_bookings": 3,
      "seen_duplicate_bookings": 0,
      "seen_most_calls_in_60_seconds": 6
@@ -2059,7 +2993,7 @@
     "numbers": {
      "seen_bookings": 0,
      "seen_duplicate_bookings": 0,
-     "seen_most_calls_in_60_seconds": 2
+     "seen_most_calls_in_60_seconds": 3
     }
    },
    {
@@ -2102,7 +3036,7 @@
     "tests": 2,
     "numbers": {
      "duplicate_bookings": 0,
-     "longest_answer_seconds": 15.03,
+     "longest_answer_seconds": 15.06,
      "seen_bookings": 2,
      "seen_duplicate_bookings": 0,
      "seen_most_calls_in_60_seconds": 8
@@ -2236,11 +3170,11 @@
     "status": "passed",
     "tests": 1,
     "numbers": {
-     "after_sleep_all_work_done_seconds": 2.25,
-     "after_sleep_first_answer_seconds": 2.171,
+     "after_sleep_all_work_done_seconds": 0.625,
+     "after_sleep_first_answer_seconds": 0.391,
      "awake_answers": 16,
-     "awake_median_seconds": 0.32,
-     "awake_slowest_seconds": 0.922,
+     "awake_median_seconds": 0.226,
+     "awake_slowest_seconds": 0.391,
      "reminder_late_minutes": 70,
      "seen_bookings": 9,
      "seen_duplicate_bookings": 0,
@@ -2308,7 +3242,7 @@
     "tests": 8,
     "numbers": {
      "duplicate_bookings": 0,
-     "longest_answer_seconds": 15.05,
+     "longest_answer_seconds": 15.06,
      "seen_bookings": 7,
      "seen_duplicate_bookings": 0,
      "seen_most_calls_in_60_seconds": 8
@@ -2341,7 +3275,7 @@
      "false_success": 0,
      "faults": 164,
      "leaks": 0,
-     "longest_answer_seconds": 11.9,
+     "longest_answer_seconds": 11.6,
      "messages_after_stop": 0,
      "seen_bookings": 40,
      "seen_duplicate_bookings": 0,
