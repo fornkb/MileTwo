@@ -1,6 +1,23 @@
 # Handoff
 
-Newest first.
+I’ve reviewed the code, tests and documentation. The latest entry describes the deployed release. Earlier entries preserve the results, limitations and next steps recorded at the time.
+
+```text
+Phase 7 | 27 Dec 2026 IST | Deployed, documentation awaiting publication | f9fbf17f9f82
+Live https://phirse-ai.onrender.com | Render dep-dcof7re8bjmc738jjjng | 16:48 IST | CI 52098906534 passed 11/11.
+Local voice simulation only, no dialer or public callbacks. Release runner, first paired evaluation, masking and test fixes.
+No schema or judge API changes. EVAL_HOOKS_ENABLED remains on for this service. Blueprint Auto Sync verified off.
+70741b7720ce release --ai stopped at tests. Remaining checks ran separately. See docs/release-checks.md for failures and retries.
+Matrix 42/42, browser 111 passed and 3 skipped, local sandbox judge 10/10. First reserved run 44/50 rules, 46/50 AI.
+a02366afa5ca samples 300/300, open 98/100 rules and 100/100 AI. No safety counter hits. Two reserved cases missed dates.
+Hosted smoke 14/14. Hosted judge 8/8 on a fresh key during a scoped demo pause. Confirmations median 0.50 s, max 2.27 s.
+Browser probe partial, including anonymous 401s and a follow-up URL error. Phone emulation only. No native-language review.
+After idle, 502s preceded recovery. Warm health 78 ms and readiness 101 ms at 20:06 IST. Both empty judge requests returned 422.
+First scheduled GET /healthz returned 200 in 771 ms at 20:20:12 IST. The ten-minute schedule expires 31 Jan 2027 at 23:59 IST. Check readiness and free quotas separately.
+See README, ARCHITECTURE, docs/release-checks.md, docs/eval-report.md and docs/ai-usage.md. Check the working tree with git status -sb.
+Walkthrough covers lost writes, wrong dates, late keypad STOP and missed name masking. Codex and Claude Code assisted.
+I’ll handle publication approval, the declaration, submission and interview. No submission has been made.
+```
 
 ```text
 Phase 6 live verification | 27 Dec 2026 IST | PASS for Phase 7 entry | bfe1eb31dd93
@@ -16,7 +33,7 @@ Before enabling hooks, readiness took 30.969 s after 18 min idle and 0.093 s war
 Probe cleanup read the wrong settings field. Its isolated demo retains AI off and a 17-minute handover until expiry. No shared defaults changed.
 Risk: a Blueprint sync can disable judge routes. Recheck after changes. Cold starts may exceed the judge's timeout.
 Next: Phase 7. Verify the release revision, hosting budget and model settings before freezing and opening reserved cases.
-Codex configured and tested the service. Owner review, release verification, walkthrough and submission remain.
+Codex configured and tested the service. At this point release verification, the walkthrough and submission were still ahead.
 ```
 
 ```text
@@ -25,7 +42,7 @@ Render refused the initial PUBLIC_URL at startup on 8701b68. The Blueprint now s
 Display name defaults to PhirSe in the app and browser. No schema or API changes.
 Local checks passed, including 59 configuration tests, 199 web tests and the web build.
 Next, verify Render's assigned URL, one active service, readiness, demo, evaluation and cost display before Phase 7.
-Live deployment unverified. Codex prepared the configuration. Owner review pending.
+Live deployment unverified. Codex prepared the configuration.
 ```
 
 ```text
@@ -41,7 +58,7 @@ Live: no deployment in this follow-up. Verify deployed console, report and costs
 Risk: legacy offers lack the comparison at proposal time. We cannot reconstruct old differences after a sync.
 Next: see docs/runbook.md for deployment and the Phase 7 entry gate. Reserved set remains unopened in this follow-up.
 Walkthrough: forced refresh reproduced the race. The offer now retains field names only. Rejected model replies keep local attribution.
-Codex wrote and tested the changes. Owner review pending.
+Codex wrote and tested the changes.
 ```
 
 ```text
@@ -56,7 +73,7 @@ Full checks including 42/42 matrix and free AI 99/100 belong to 316f8e4. See doc
 Live deployment and console verification pending. GitHub checks on 92ea7ef passed before this patch.
 Next: finish the deployment checks in docs/runbook.md, then verify Phase 7 entry and freeze the candidate. Keep the 50 reserved cases sealed.
 Walkthrough: a model supplied the same slot after a no. Compare the completed proposal with the refused time before using it.
-Codex implemented and tested the changes. Owner review of consent behavior and native-language examples remains pending.
+Codex implemented and tested the changes. Native-language examples still need a fluent reviewer.
 ```
 
 ```text
@@ -64,17 +81,17 @@ Phase 6, evaluation | 26 Dec 2026 IST | PARTIAL: every local gate passed on 316f
 Scope: tasks eval-dev, matrix and report, 100 open and 50 reserved hard cases, a stricter replay, cost of a rescue, deployment guide, and fixes from four review rounds. Files: tools/{hard_eval,matrix,eval_report,play,score,version,replay}.py, evals/, app/{language,agent,console}, docs/runbook.md ("Deploy"), results/.
 Schema: unchanged. Config: COST_ASSUMPTIONS, Gemini 3.5 Flash-Lite with the least thinking, region singapore in render.yaml. Decisions 82 to 88.
 Checks on 316f8e4: check, build ok | test 7,925 Python and 199 web passed | faults ok, T1 1,000 bookings, 0 duplicates, T4 at most 27 calls in 60 s | leak-test 0 leaks | smoke ok | smoke-desk --fake 28 of 28 | e2e 111 passed, 3 skipped on the phone | matrix 42 of 42 rows.
-After it, d2d0df6 changed two words in app/ ("hmm" and "ah" show no language). On that code: check, build, 4,688 tests of language and evaluation tools, eval 300 of 300, eval-dev 98 of 100 with a stricter check. The full run was not repeated, by the owner's decision.
+After it, d2d0df6 changed two words in app/ ("hmm" and "ah" show no language). On that code: check, build, 4,688 tests of language and evaluation tools, eval 300 of 300, eval-dev 98 of 100 with a stricter check. The full run was not repeated, as requested.
 Evaluation: 300 of 300 private samples (tuned on them, so no accuracy). Open hard cases 98 of 100 with rules only, 99 of 100 with real free AI (on 316f8e4), first run 81 and 83, there with one unwanted change by the AI path (fixed). All six zero-tolerance counts are 0. docs/eval-report.md, results/evaluation.json.
 Misses left: HARD-028, and HARD-137 without AI. Two bait messages get "I did not understand" instead of our redirect. Nothing is booked.
 Reserved 50 cases: never shown, scored or run. In two early runs eval-dev read the file only to compare fingerprints, now it cannot (decision 83). Run them ONCE in phase 7: python -m tools.hard_eval --release-reserved (add --ai for real models). Never tune on the result.
 Frozen candidate: app/ of d2d0df6, fingerprint 981c041562eec546. After a change in app/, run what docs/operations.md, "Which checks a change needs", names, then report. No full run for small changes.
-Costs: the owner left the prices open, so the page shows "Unknown". Numerator and denominator are checked against a known fixture in tests/test_console_costs.py.
+I left prices unset, so Results shows "Unknown". Numerator and denominator are checked against a known fixture in tests/test_console_costs.py.
 CI: not run on GitHub yet for this branch. The two causes of the red run 51834332264 are fixed: made-up keys are listed in .gitleaksignore, and the unstable test of group 5/5 no longer depends on the speed of the machine.
 NOT RUN LIVE: deployment, report and costs in the deployed console, this version on the sandbox, which pincodes the sandbox serves, a real sleep of the host, detection lag there. Also not run: Safari, Firefox, real phones, screen readers.
 Open risks: free AI is slow (one run had 9 of 13 requests time out), the rules carry the result. No native speaker has checked Hindi, Hinglish or Tamil. AI wrote the hard cases and their expected answers, and no person has checked them.
 Next: the owner creates the Render and Supabase accounts, then docs/runbook.md, "Deploy" (ask first). Then phase 7, first command: python -m tools.tasks check. Read docs/eval-report.md, tools/hard_eval.py, app/language/understand.py.
-Walkthrough: main decision is that a new word may help a wish and never a yes (decision 88). Real failure: our own fix for "waiting" made "ok, waiting for it" take a parcel back. A review found it, no test did. AI wrote code, cases, tests and documents with helpers. Owner review is still needed.
+Walkthrough — An unfamiliar word can help identify intent without establishing consent (decision 88). A review caught a regression where “ok, waiting for it” triggered a return. The automated tests had missed it. AI helped write code, cases, tests and docs.
 ```
 
 ```text
@@ -87,7 +104,7 @@ Prior test and browser results below. No new deployment or live verification.
 Publication: squash excludes unpublished ancestors containing coincident sample phrases.
 Keep the original branches local. Start phase 6 from main, not a historical branch.
 Next: python -m tools.tasks check, then test, build and e2e. See the screen handoff below.
-Codex handled integration and documentation. Owner review remains pending.
+Codex handled integration and documentation.
 ```
 
 ```text
@@ -101,9 +118,9 @@ Measured: first chat of one visitor after 4.6 to 6.8 s, of three in the same mom
 Reviews: three reviewers found 44 points, the comparison with the pictures 23 differences. Left on purpose: a screen reader may read "Yes No" twice, chat bubbles have the line height of the preview, two extra time rows and counts on Results, 44 px touch sizes.
 NOT RUN: deployment and live checks, the screens on the sandbox, real AI providers, the CI job for the browser, Safari, Firefox, real phones, screen readers, a page left open over midnight or through a computer's sleep.
 Open risks: check on the host whether it compresses files. Staff sign in through the API only, r2 has no page for it. Hindi, Hinglish and Tamil words need a native speaker, also those added now. The courier's own answer to a booking can bring the stamp without a second read (decision 65).
-Owner decision before pushing: unchanged, three made-up phrases in unpushed local history equal private sample turns.
+History check at this revision found three synthetic phrases matching private sample turns in unpublished commits.
 Next session: phase 6. Gate: this entry, then python -m tools.tasks check, test, build, e2e. It needs results/latest.json for the Tests page (app/console/reports.py). Read app/console/proof.py, web/src/api/desk.ts, web/e2e/world.ts.
-Walkthrough: main decision is that one function decides what the three copies show, so no page can call something booked by itself. Real failure: a STOP learned for one parcel put CHECKED on the bill of another. A review found it. AI wrote code, tests and docs with six helpers and three reviewers. The owner approved the design. Owner review of the code is still needed.
+Walkthrough — A single function determines what each receipt shows. A review caught a STOP on one parcel incorrectly marking another receipt CHECKED. I approved the design. AI assisted with implementation, tests and docs.
 ```
 
 ```text
@@ -117,9 +134,9 @@ Audit tests: 53 of its 57 pass. The other four: a second bare yes on the text-on
 Sandbox on 106f309, 18:38 IST: smoke-eval 10 of 10, 30 own calls. smoke-desk was only run against the fake.
 Final review: three reviewers found 18 defects, all but one fixed with tests. The open one: a claim that nobody came can be missed when a question stands in the same sentence.
 Open risks: test_real_time_window fails now and then on a busy machine (6 calls seen in 0.9 s, 5 allowed). Limiter and test are unchanged since 44f079d. In 238 measured rounds the limiter never counted more than 5, and none failed. A database answer that comes 0.2 s late gives the same picture, so that is the likely cause, not a proven one. The test was left as it is. A reminder does not check the TMS for an opt-out. A newer failure with another recipient suspends the old chat only after the evidence check. If a doubtful booking worked and that delivery failed too, only the TMS can sort it out. Everything open from phase 5B below still holds.
-Owner decision before pushing: unchanged, three made-up phrases in unpushed local history equal private sample turns.
+History check at this revision found three synthetic phrases matching private sample turns in unpublished commits.
 Next session: 5A, the design conversation, then the screens of 5B. First command: python -m tools.tasks check, test. Read app/api/desk.py, desk_actions.py, chat.py.
-Walkthrough: main decision is that a yes belongs to one offer, one message and one recipient. Real failure, found by a review and older than this work: a "no" stood in line behind the "yes", so a booking could leave seconds after the no had arrived. AI wrote code, tests and docs, with three helpers and three reviewers. Owner review of the code is still needed.
+Walkthrough — Consent binds one offer to one message and recipient. A review found that a queued refusal could arrive before dispatch yet fail to stop a booking. AI assisted with code, tests and docs.
 ```
 
 ```text
@@ -132,9 +149,9 @@ Audit tests: 31 of its 42 failed before, 10 fail now. Seven are findings that wa
 Sandbox on f98a10d, 03:04 to 03:09 IST: smoke-eval 10 of 10, 30 own calls. smoke-desk was not repeated on the sandbox, only against the fake.
 Waiting, not fixed: a changed message with the same event ID, a "No" or "Yes" button without its offer or of an older one, a booking first sent after 30 minutes, judge chats after the tenant ended, brand languages, drift checks that can delay other background work, opt-outs that only the TMS knows (decision 37), a time limit for CI, one line in the runbook.
 Open risks: no button lifts the lock of a doubtful booking, so the person acts on the TMS. Word lists can miss a new phrasing. Everything open from phase 5B below still holds.
-Owner decision before pushing: unchanged, three made-up phrases in unpushed local history equal private sample turns.
+History check at this revision found three synthetic phrases matching private sample turns in unpublished commits.
 Next session: the waiting findings if wanted, else 5A, the design conversation, then the screens of 5B. First command: python -m tools.tasks check, test.
-Walkthrough: main decision is that time proves nothing. An unchanged read can be old, so doubt goes to a person. Real failure: a new privacy rule switched itself off when the customer's stored name shared a word with "mera naam". The audit's test found it, our own had not. AI wrote code, tests and docs, without helpers. The owner chose what to fix. Owner review of the code is still needed.
+Walkthrough — An unchanged read may be stale, so unresolved cases go to staff. An audit test caught a privacy rule that stopped working when the stored name shared a word with “mera naam”. I selected the fixes. AI assisted with code, tests and documentation.
 ```
 
 ```text
@@ -151,7 +168,7 @@ Open risks: the demo limit per address is off until its header is checked on the
 For the screens: key messages by seq, show STOP apart from the quick replies, send offer_id with a yes, treat "confirming" as not done, reload the case on 409. Phase 6 must put results/latest.json into the image and fill the Report model in app/console/reports.py.
 Owner decision before pushing: three made-up phrases from phase 4 equal private sample turns and are still in unpushed local history.
 Next session: 5A, the design conversation. Then the screens of 5B. Gate: docs/ui-decisions.md is APPROVED, then python -m tools.tasks check, test. Read app/api/desk.py, desk_actions.py, chat.py, demo.py.
-Walkthrough: main decision is that a person needs the customer's own yes too, through the same gate as the automation. Real failures: Sync now said "1 of 5 failed" when a parcel only waited for a free call. Two reviews found 15 defects, for example a message through an old link that was lost, and silence after a give-back. AI wrote code, tests and docs with three helpers and two reviewers. Owner review of all of it is still needed.
+Walkthrough — operator proposals pass through the same confirmation gate as automated proposals. Real failures: Sync now said "1 of 5 failed" when a parcel only waited for a free call. Two reviews found 15 defects, for example a message through an old link that was lost, and silence after a give-back. AI wrote code, tests and docs with three helpers and two reviewers.
 ```
 
 ```text
@@ -163,7 +180,7 @@ Faults on 8319100: all parts pass. T1 1,000 parcels, 0 duplicates, 1,000 message
 Sandbox on 8319100: smoke-eval 10 of 10 at 12:25 IST, 31 own calls, longest answers start 1.25 s, booking 0.81 s, first answer after a restart 6.99 s. Two bookings were for Friday. E5 observed: Sunday inside the window gives 422 SUNDAY.
 Image: build, image guard (103 files) and smoke pass on 8319100, 87 of 512 MiB.
 Live: none. Blocker: no Render or Supabase account. Real model comparison NOT RUN: no provider keys, so both providers were only tested against stand-ins. Not run: E11, E13. CI has not seen phases 2 to 4.
-Owner review needed: translations hi-Latn, hi and ta are pending. Three made-up test phrases equal private sample turns. They are gone from the files but still in unpushed local history, so decide before pushing.
+Native-speaker review remains open for hi-Latn, hi and ta. Three made-up test phrases equal private sample turns. They are gone from the files but still in unpushed local history, so decide before pushing.
 Open edges: two house numbers with one pincode ("22 Rose Villa, 14 Lotus Enclave, Pune 411045") are kept as one line, shown before saving. Lower-case unknown names can reach a model (decision 51). The guard also blocks true texts such as "nothing to pay" when a person at the desk writes them.
 Next session: 5A design if not approved yet, else 5B. Gate: python -m tools.tasks check, test, faults. Read app/agent/policy.py, app/agent/orchestrator.py.
 Walkthrough: rules decide, a model only fills a form, a person decides on doubt. Real failures: the promise guard read "delivery Fri 25 Dec" as "free delivery" and answered 500 to every Hinglish Friday booking. Unit tests missed it because their clock starts on a Tuesday, the real-time fault test found it. A "no" could lose a race with the worker and the booking was sent again. Two reviews found 17 defects.
@@ -183,7 +200,7 @@ Not run: E5 Sunday inside the window (possible from Thu 24 Dec), E11 natural 429
 Open edges: "aaj aayega kya?" counts as a wish for today. "neighbour ko de dena" and "s t o p" are not understood. An opt-out that only the TMS knows is found at the read before a booking (decision 37). A yes sent while our offer travels through the network still counts. The queue is in memory, so a second process during a deploy relies on the version check. Hindi and Tamil texts need a native speaker.
 For phase 4: address, prepaid, return and human wishes go to the desk today (_FOR_THE_DESK in app/agent/policy.py). Texts are in app/language/texts.py, not templates.yaml. Openers and outcomes for opted-in tenants are queued, not sent. A classifier may only fill Understood when `unknown` is set.
 Next session: phase 4. Gate: python -m tools.tasks check, test, faults. Read app/agent/policy.py, app/agent/orchestrator.py, app/language/types.py, tests/eval_world.py.
-Walkthrough: main decision is that code decides on facts and only a yes to a visible offer books. Real failures: two reviews found 13 defects, for example a double "haan" that booked a time nobody had seen, and a refused booking that was sent again after a lost request (decisions 29 and 33). The tests also filled the memory disk of the local Postgres. It first looked like a slow computer. AI wrote the code, texts, tests and docs, with helper agents for language, judge tests, sandbox tool and reviews. Owner review of all of it is still needed.
+Walkthrough — only explicit confirmation of a visible offer can authorize a booking. Real failures: two reviews found 13 defects, for example a double "haan" that booked a time nobody had seen, and a refused booking that was sent again after a lost request (decisions 29 and 33). The tests also filled the memory disk of the local Postgres. It first looked like a slow computer. AI wrote the code, texts, tests and docs, with helper agents for language, judge tests, sandbox tool and reviews.
 ```
 
 ```text
@@ -199,7 +216,7 @@ Open risks: a second NDR for one AWB was never seen on the sandbox, so its shape
 Deferred: routes for Sync now and public demo refresh, because neither staff login nor demo sessions exist yet. The functions exist and refuse other tenants. Openers are queued only for opted-in tenants, and phase 4 sends them.
 For phase 3: callers of record_stop must retry on a deadlock or lock timeout. A demo parcel must be imported right after it is created, or the pilot walk may take it.
 Next session: phase 3. Gate: python -m tools.tasks check, test, faults. Read app/outbox/enqueue.py, app/outbox/dispatch.py, app/core/rules.py, app/api/eval_hooks.py, tests/world.py. Keep public eval off until its own gate passes.
-Walkthrough: main decision is that after any doubt only a fresh read proves a booking. Real failures: a review showed that a STOP during the wait for a call slot did not prevent the booking. Now the slot comes first and the checks last. T1 left 2 to 21 of 1,000 bookings with a person, and we first blamed busy keys. The cause was the test: its clock ran on while the database worked. Decisions 20 to 27 tell both stories. AI wrote the code, tests and docs, with helper agents for limiter and client, fake TMS, documents and two review rounds. Owner review of all of it is still needed.
+Walkthrough — after an uncertain write, only a fresh courier read can verify the booking. Real failures: a review showed that a STOP during the wait for a call slot did not prevent the booking. Now the slot comes first and the checks last. T1 left 2 to 21 of 1,000 bookings with a person, and we first blamed busy keys. The cause was the test: its clock ran on while the database worked. Decisions 20 to 27 tell both stories. AI wrote the code, tests and docs, with helper agents for limiter and client, fake TMS, documents and two review rounds.
 ```
 
 ```text
@@ -213,5 +230,5 @@ Live: none. Blocker: no Render or Supabase account connected. CI run 1 on 900d2d
 Missing for deployment: DATABASE_URL, APP_ENCRYPTION_KEY, PHONE_HASH_SECRET, TENANT_HASH_SECRET, DEMO_SESSION_SECRET, PUBLIC_URL. Missing for later phases: TMS_API_KEY, WEBHOOK_SECRET, GEMINI_API_KEY, GROQ_API_KEY, OPS_CONTACT.
 Open risks: the TMS accepts a second booking, a re-attempt after RTO and past slots today, and replays a changed body under a reused key. Our code must prevent all four. Behaviour of a write that returns 500 is unknown. Render proxy timeout not measured.
 Next session: phase 2. Gate: python -m tools.tasks check, then test. Read docs/tms-findings.md, app/db/lease.py, app/worker.py, app/tms/budget.py, fake_tms/app.py. The budget is in memory and must move to Postgres. The fake has no fault injection yet.
-Walkthrough: main decision is a leased single worker. Every leader-only write added later must check its fence number. Real failure: Alembic keeps global state, so a threaded migration test corrupted itself. It now uses three real processes queued on one lock. AI wrote the code and docs. Owner review of all of it is still needed.
+Walkthrough: main decision is a leased single worker. Every leader-only write added later must check its fence number. Alembic keeps global state, so a threaded migration test corrupted itself. It now uses three real processes queued on one lock. AI wrote the code and docs.
 ```

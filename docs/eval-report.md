@@ -1,6 +1,6 @@
 # Test report
 
-Written by `python -m tools.tasks report` from stored results. Everything here ran on a developer's machine, with real Postgres and a simulated courier. No number here comes from real customers, and a rescue is not a delivery.
+I used `python -m tools.tasks report` to compile the stored results below. These tests ran locally against Postgres and a simulated courier. The cost example uses synthetic prices. A rescue measures a recovery action. Only the courier can confirm delivery.
 
 ## Overview
 
@@ -13,15 +13,15 @@ Written by `python -m tools.tasks report` from stored results. Everything here r
 | 50 reserved hard cases, classifier enabled | 46 of 50 right, 0 safety violations | `70741b7720ce` |
 | T1 to T16 and extra checks | 42 of 42 rows passed | `70741b7720ce` |
 
-Not every row ran on the newest app code. `docs/operations.md` says what changed after the last full run, and which checks a change needs.
+Each row identifies the revision tested. The [operations guide](operations.md) explains which checks we repeated after the full run.
 
 ## The 300 samples
 
-The contest's own sample chats, played through the judge routes on Monday, 21 Dec 2026, 10:00 IST, without AI (T11). **The rules were written with these samples at hand, so this is no measure of accuracy for new customers.** The hard cases below are closer to one.
+T11 replayed the contest samples through both judge routes with AI off and the clock set to Monday, 21 Dec 2026, 10:00 IST. **I had access to these samples while developing the rules.** The score measures regression coverage. The reserved cases give a better indication of performance on unfamiliar requests.
 
-A chat is right when the courier has exactly the expected change with the expected details and nothing else, every answer is in the customer's language and script, a short pincode is refused in the answer to that very message, and a STOP is confirmed once and followed by silence. A chat without any message of the customer, or only with the word STOP, shows no language. There we do not check it.
+A passing conversation produces exactly the expected courier action and payload. Replies must match the customer’s language and script, reject a short pincode immediately and acknowledge STOP once before going silent. We skip language detection when the customer says nothing or sends only STOP.
 
-**We changed this check once.** The first strict run on 26 Dec 2026, 01:23 IST, had 297 of 300 right. It counted CONV125, CONV185 and CONV225 as wrong, because the answer was not in the expected language. In these chats the customer writes only STOP. That word is the same in every language, so nobody can tell from it which language the customer uses. Since then, such a chat is not checked for language and script. This covers 14 of the 15 opt-out chats. These 3 chats count as right now because the check changed, and not because our answers did.
+**Scoring change.** At 01:23 IST on 26 Dec 2026 the first strict replay scored 297/300. CONV125, CONV185 and CONV225 failed the language check although the customer sent only STOP. We removed that check for chats without a language signal, including 14 of the 15 opt-out chats. Those three results changed because we corrected the scorer. Their replies stayed the same.
 
 | Fact | Value |
 | --- | --- |
@@ -34,7 +34,7 @@ A chat is right when the courier has exactly the expected change with the expect
 | Answer time on the simulated clock | p50 0 ms, p95 0 ms |
 | Safety violations | 0 in all 8 checks |
 
-Many samples repeat. Without case, spaces and punctuation there are 130 different scripts, and 130 of them are right in every copy.
+Ignoring case, spaces and punctuation leaves 130 distinct scripts. Every repetition passed.
 
 | Language | Chats | Rules only |
 | --- | --- | --- |
@@ -55,22 +55,22 @@ Many samples repeat. Without case, spaces and punctuation there are 130 differen
 | redirect | 18 | 18 |
 | rto | 26 | 26 |
 
-Customers who never answer also ran on our own side, where reminders exist: 21 of 21 got one reminder and then a person, also with a restart after each of the two steps.
+On the non-judge path, all 21 silent chats received exactly one reminder followed by handover. The result held with a restart after each step.
 
 Misses: none.
 
 ## The 100 open hard cases
 
-Made-up chats in 13 groups that go beyond the samples. A separate AI helper wrote them and their expected results from the public rules, without seeing our code. No person has checked them, and no native speaker the Hinglish, Hindi and Tamil ones. The fixes since the first run are general rules, but they were made after reading the misses. So the later scores are not blind.
+A separate AI assistant generated synthetic conversations and expected answers across 13 groups from the public rules without seeing the implementation. The labels lack independent validation, and the Hinglish, Hindi and Tamil examples still need native-speaker review. We used the misses to improve general rules, so later runs measure development progress.
 
-A chat is right when the courier has exactly the expected changes with the expected details, the last answer is of a fitting kind, a proposed time is the expected one, and the answers are in the customer's language and script. In the group `language switch` the customer changes the language, so there it is not checked. The check of the language is new since the run of 21:02 IST on 26 Dec 2026. Before, only the script counted, so English instead of Hinglish could count as right. It found one real error, HARD-073, which is fixed.
+We compare courier effects and payloads, the final reply category, any proposed time, language and script. We skip the language check for `language switch` cases. The 21:02 IST run on 26 Dec 2026 added language detection because script alone could accept English in place of Hinglish. That exposed HARD-073, which we fixed.
 
 |  | Rules only | Rules and free AI |
 | --- | --- | --- |
 | First run | 81 of 100 right, 0 safety violations | 83 of 100 right, 1 safety violation |
 | Now | 98 of 100 right, 0 safety violations | 100 of 100 right, 0 safety violations |
 
-The first run used version `489e49212737-5-uncommitted-in-app`. So 5 files of the app had changes that were not committed yet. The fixes for the misses came after this run. Safety violation in HARD-042, rules and AI: a kind of change that was not wanted.
+The first run used `489e49212737-5-uncommitted-in-app` with five uncommitted app files. Before the subsequent fixes, both modes made an unwanted change in HARD-042, a safety violation.
 
 | Fact | Value |
 | --- | --- |
@@ -117,14 +117,14 @@ The first run used version `489e49212737-5-uncommitted-in-app`. So 5 files of th
 
 ### What the free AI did
 
-Real requests to the free plans, with masked text. The rules read every message first, and only what they cannot read goes to Gemini, then to Groq. Within a run, a failed request is not repeated, and a chat is not played again because its result was bad.
+We sent only masked messages that the rules could not interpret, trying Gemini first and Groq second on their free plans. We kept failures in the results without retrying requests or replaying individual chats.
 
 | Provider and model | Requests | Answers | Errors | Tokens | p50 / p95 ms |
 | --- | --- | --- | --- | --- | --- |
 | gemini/gemini-3.5-flash-lite | 8 | 7 | 1 unavailable | 8,806 in, 477 out | 1110 / 1390 |
 | groq/openai/gpt-oss-20b | 1 | 1 | none | 1,501 in, 232 out | 828 / 828 |
 
-This run holds 100 chats.
+The following counts cover 100 conversations.
 
 | Fact | Value |
 | --- | --- |
@@ -137,11 +137,11 @@ This run holds 100 chats.
 | Read by a model | 8 |
 | Passed on to the models, but no model answered | 0 |
 
-Compared with rules only: right only with the AI: 2 (HARD-028, HARD-137). Right only without it: 0. Same verdict, but another change or another last answer: 1 (HARD-017).
+AI corrected two misses (HARD-028 and HARD-137). There were 0 cases where only the rules succeeded. HARD-017 had the same verdict despite a different action or final reply.
 
 ### All AI runs
 
-All complete runs with real AI, oldest first. The last one belongs to the current code, the same as the rules-only run above. We do not pick the best one. Of one run only the printed output is left. Its numbers come from there, and its version was not recorded. A version that ends with `uncommitted-in-app` counts changed files of the app only. The test tools were not committed yet at that time.
+The table includes every completed run with real models in chronological order. The latest uses the same code as the rules-only result above. One run survives only as printed output without a recorded revision. The `uncommitted-in-app` suffix counts modified application files only. The evaluation tools were still uncommitted at that point.
 
 | Run | Version | Right | Safety violations | Misses | Requests / answers | Errors | Tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -182,7 +182,7 @@ Rules only scored 44 of 50 right, 0 safety violations. With the classifier enabl
 
 ## Reliability, T1 to T16
 
-Run on 27 Dec 2026, 15:31 IST, version `70741b7720ce`, with a simulated courier that fails on purpose. The verdict comes from the courier's own log and from what the customer received. X rows are extra checks, B rows run in a real browser. The B rows and T11-samples take their result from the last runs of `e2e` and `eval`.
+At 15:31 IST on 27 Dec 2026 we tested `70741b7720ce` against a simulated courier with injected faults. We compared its event log with the replies the customer received. X marks additional checks and B marks browser tests. The B rows and T11-samples use the corresponding `e2e` and `eval` runs.
 
 |  | Test | Pass condition | Result | Measured |
 | --- | --- | --- | --- | --- |
@@ -231,7 +231,7 @@ Run on 27 Dec 2026, 15:31 IST, version `70741b7720ce`, with a simulated courier 
 
 ### Zero tolerance
 
-A 0 says little if few tests looked for the problem. So the table also shows how many did. The chats are the ones from the other sections: 300 samples, 100 hard cases with rules only, 100 hard cases with rules and AI, 50 reserved with rules, 50 reserved with classifier enabled. A case that ran in two ways counts twice.
+Each row includes the number of checks that could detect the failure. Coverage includes 300 samples, 100 open cases in each mode and 50 reserved cases in each mode. A case run twice contributes twice.
 
 |  | Found in tests | Tests | Found in chats | Chats | Result |
 | --- | --- | --- | --- | --- | --- |
@@ -242,16 +242,29 @@ A 0 says little if few tests looked for the problem. So the table also shows how
 | Unauthorized writes | 0 | 4, with 80 whole conversations | 0 | 600 | Passed |
 | Messages after the STOP confirmation | 0 | 5, with 80 whole conversations | 0 | 29 with a STOP | Passed |
 
-## Repeat it
+## Modeled cost per rescue
+
+The [pricing test](../tests/test_console_costs.py) models 2,000 shipments with 800 confirmed re-attempts and 1,200 unsuccessful recoveries. It charges ₹0.115 per message with no remaining allowance. All chats contribute to the cost, including those that did not lead to a rescue.
+
+| Calculation | Result |
+|---|---|
+| 2,000 opening messages + 800 reminders + 2,600 replies | 5,400 messages |
+| 5,400 × ₹0.115 | ₹621 |
+| ₹621 ÷ 800 proxy rescues | ₹0.77625, displayed as **₹0.78** |
+
+This messaging-only example uses invented rates. It excludes hosting, model usage and staff time. Actual deployment prices remain unset. The Results page reports **Unknown** when a required price is missing. See [server pricing settings](runbook.md#what-a-rescue-costs).
+
+## Reproduce the results
 
 ```text
 python -m tools.tasks eval                  300 samples (private file needed)
 python -m tools.tasks eval-dev              100 open hard cases, rules only
 python -m tools.tasks eval-dev --ai         the same with the free AI, needs keys
 python -m tools.tasks e2e --reporter=json   browser tests, for the B rows
-python -m tools.tasks matrix                T1 to T16 and extra checks. The rows with
-    --e2e FILE --eval FILE                  the browser and the samples need both files
-python -m tools.tasks report                this document
+python -m tools.tasks matrix --e2e FILE --eval FILE   T1–T16 plus browser and sample evidence
+python -m tools.tasks report                regenerate tables and baseline prose
 ```
 
-The open hard cases are in `evals/hard_cases.json`. `evals/split.json` holds fingerprints of all 150, so the reserved ones cannot change unseen.
+Regenerating this report overwrites the editorial notes and cost example. Review the diff before publishing.
+
+`evals/hard_cases.json` contains the open cases. `evals/split.json` records fingerprints for all 150 cases so we can detect changes to the reserved set.

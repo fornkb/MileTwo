@@ -26,27 +26,27 @@ python -m tools.tasks dev
 | `/readyz` schema `mismatch` | Migrations are behind or ahead of this build | Run `migrate`, or redeploy the matching version |
 | `/readyz` worker `stale` | No live leader lease for up to 30 s | Look for `worker_tick_failed` in the logs |
 
-## Writes, STOP and reading
+## Courier writes, opt-outs and polling
 
-Nothing here needs customer data. Run the queries against `DATABASE_URL`.
+Run these checks against `DATABASE_URL`. Use counts and event codes to investigate without displaying customer data.
 
 | Question | Where to look |
 |---|---|
-| Is a write stuck? | `select state, action, count(*) from recovery.outbox group by 1, 2`. `UNCERTAIN` resolves by itself. `REVIEW` needs a person. It blocks a second booking, and no button lifts that |
-| What to do with `REVIEW` | Verify it first: `POST /api/desk/writes/{id}/verify` reads the parcel once. `proven` ends the write as done, and the person tells the customer. Any other finding changes nothing: compare the parcel in the TMS with the confirmed offer and act there. Never send the write again by hand |
-| Did the TMS get every STOP? | `opt_out` rows that are not `SUCCEEDED`, and the event `opt_out_sync_alert`. The customer is already silent on our side |
+| Is a write stuck? | `select state, action, count(*) from recovery.outbox group by 1, 2`. The worker checks `UNCERTAIN` and can move it to `REVIEW`. A person must investigate. A second booking stays blocked |
+| How do I resolve `REVIEW`? | `POST /api/desk/writes/{id}/verify` reads the parcel once. A `proven` result completes the write. Staff can explain the outcome if contact is allowed. Otherwise the lock stays in place. Compare the TMS record with the confirmed offer and coordinate any correction there. Never resend the write manually. |
+| Did the TMS get every STOP? | `opt_out` rows that are not `SUCCEEDED`, and the event `opt_out_sync_alert`. Outbound messages are already suppressed locally |
 | Are new failures found in time? | `select completed_at, last_total, worst_lag_seconds, missed_targets, worst_pass_seconds from recovery.tms_scans` |
 | Who uses the call budget? | `recovery.tms_call_counts`, per hour and lane, with the longest wait |
 | Did a finished booking change later? | The event `drift_found`. We report it and do not repair it |
 | Was the host asleep? | The event `job_late` with `late_seconds` |
 | Is a timer stuck? | The event `job_stuck`, stored when the 12th try in a row starts, with the job `kind`. See below |
-| Does the TMS send rows we cannot read? | The event `ndr_rows_unreadable` with a `count` for one page of the walk. See below |
+| Does the TMS send rows we cannot read? | The event `ndr_rows_unreadable` with a `count` for one page of the scan. See below |
 
 **`job_stuck`.** A reminder, handover or evidence check keeps failing. It is not lost: it is tried again every hour. Find the cause in the logs under `job_failed`, which gives the kind and `error_type`, and fix that. The job then finishes by itself, so do not delete or change its row. Until then, look after that parcel by hand.
 
-**`ndr_rows_unreadable`.** The other rows of the page were stored, but the parcels in the skipped rows are not, so nobody contacts those customers. The event gives only a count. Compare the open NDRs in the TMS with our parcels, handle the missing ones by hand, and report the rows to the TMS team. The same row is counted again on every walk while it is open, about every 20 minutes, so do not add the counts up.
+**`ndr_rows_unreadable`.** The scan stores valid rows and skips unreadable ones. Customers in skipped rows receive no outreach. The event contains only a count. Compare open NDRs in the TMS with local parcels, handle missing cases manually and report malformed rows to the TMS team. Each scan can count the same open row again roughly every 20 minutes. Do not sum those counts.
 
-Reading starts by itself when `TMS_API_KEY` and the storage secrets are set. Without them the service stores no customer data.
+Bulk reading starts when `TMS_API_KEY` and the storage secrets are set. Demo and judge tenants can store chat and shipment data independently of that key.
 
 **Webhook.** Set `WEBHOOK_SECRET`, then register `https://YOUR-SERVICE/hooks/tms/<secret>` at the TMS. Our logs show only the route pattern. The host's own request log may still show the full path, so treat the secret as replaceable: change it, then register again.
 
@@ -62,9 +62,9 @@ Reading starts by itself when `TMS_API_KEY` and the storage secrets are set. Wit
 | 401 | The TMS refused the key, or it is one of our own keys |
 | 404 | The TMS has no failed delivery for this AWB, or the conversation ID is unknown, or its chat was last started more than 14 days ago |
 | 422 | The body does not fit, for example more than 1,000 characters |
-| 503 with `Retry-After` | Not known yet. The booking may still complete. The same message again joins it and never books twice. A "no" takes it back if it has not left yet. This also holds when the TMS refuses to show us the parcel after a request: each new message reads once more, for up to 30 minutes, and then a person takes over |
+| 503 with `Retry-After` | The outcome is unresolved. Wait for the specified interval and repeat the same message. It joins the existing write. A refusal can cancel an unsent write. If the courier record remains unavailable after dispatch, each new message triggers a verification read for up to 30 minutes before handover. |
 
-Look at many 503 answers in this order: `/readyz`, then the longest wait in `recovery.tms_call_counts`, then `UNCERTAIN` rows in `recovery.outbox`. One key can finish about eight bookings a minute.
+For repeated 503 responses, check `/readyz`, then the longest wait in `recovery.tms_call_counts`, then `UNCERTAIN` rows in `recovery.outbox`. One key can finish about eight bookings a minute.
 
 Check the whole path on the sandbox. It creates its own tenant and parcels, books, and opts out:
 
@@ -118,7 +118,7 @@ All of it needs `DEMO_SESSION_SECRET` and the storage secrets.
 
 `/api/desk/cases`, `/api/desk/changes` and `/api/desk/metrics` show our own parcels to staff. Add `source=demo` or `source=eval` for the others.
 
-**Before you rely on `CLIENT_IP_HEADER`:** it must be a header that a visitor cannot write. Set it on the deployed service. Then open four demos from one computer within ten minutes, each time in a new private window and with a different made-up value for that header. The fourth one must be refused. If it opens, a visitor can avoid the limit or use up the places of somebody else, so clear the setting again.
+**Before you rely on `CLIENT_IP_HEADER`:** it must be a header that a visitor cannot write. Set it on the deployed service. Then open four demos from one computer within ten minutes, each time in a new private window and with a different made-up value for that header. The fourth one must be refused. If it opens, a visitor can avoid the limit or exhaust another visitor’s quota, so clear the setting again.
 
 | Question | Answer |
 |---|---|
@@ -146,7 +146,7 @@ With `--url https://YOUR-SERVICE.onrender.com` the second one tests the deployed
 
 ## What a rescue costs
 
-"Cost for each rescue" on the results page stays "Unknown" until somebody sets the prices. The counts come from our own rows. The prices come only from `COST_ASSUMPTIONS`, one line of JSON with a source and a date. All fields are listed under `CostAssumptions` in `app/config.py`. An example with made-up numbers:
+Results calculates **Cost for each rescue** from stored usage and server settings. Set `COST_ASSUMPTIONS` to a single JSON line with a source and date. Without the required prices the estimate stays **Unknown**. See `CostAssumptions` in [app/config.py](../app/config.py) for all fields and the [pricing example](eval-report.md#modeled-cost-per-rescue) for the arithmetic. The following configuration uses illustrative rates.
 
 ```json
 {"source": "Example, not real prices", "as_of": "2026-12-26", "inr_per_opener": "0.50", "inr_per_reminder": "0.50", "inr_per_reply": "0", "allowance_left_inr": "0", "staff_minutes_per_chat": "4", "staff_inr_per_minute": "3"}
@@ -161,7 +161,7 @@ With `--url https://YOUR-SERVICE.onrender.com` the second one tests the deployed
 
 ## Deploy (Render Free and Supabase Free)
 
-[PhirSe](https://phirse-ai.onrender.com) was deployed on 27 Dec 2026. See the [handoff](HANDOFF.md) for the verified revision. Keep secrets in the service environment. Do not add a payment method or accept an upgrade. Host documentation was checked on 26 Dec 2026.
+[PhirSe](https://phirse-ai.onrender.com) was deployed on 27 Dec 2026. See the [handoff](HANDOFF.md) for the verified revision. Keep secrets in the service environment. Do not add a payment method or accept an upgrade. Free sleep and project pausing policies were checked on 27 Dec 2026.
 
 **Existing service.** The hosted judge routes are enabled in the Render environment. The Blueprint still defaults to `EVAL_HOOKS_ENABLED=false` for a fresh install. Check this setting after every Blueprint sync. If it changes, repeat step 12 below. The read-only smoke command with `--hooks-enabled` skips the disabled-route checks. Only the judge smoke test exercises the complete conversation and verifies the courier record.
 
@@ -175,12 +175,12 @@ With `--url https://YOUR-SERVICE.onrender.com` the second one tests the deployed
 | 500 build minutes per month | Without a payment method, no new builds until the next month. The running version stays | [Build pipeline](https://render.com/docs/build-pipeline) |
 | Unusually high traffic that the service itself starts. Render names no number | Render may suspend the service, and only a paid plan restores it. It may also restart a free service at any time | [Render Free](https://render.com/docs/free) |
 | Supabase: 500 MB per database, 5 GB outgoing traffic, two free projects | Not read. Look at the usage page of Supabase before judging starts | [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase) |
-| Supabase: 7 days with little database use | It pauses the project. A warning comes by email about a week before. The owner resumes it with **Resume project**, for up to one year | [Project pausing](https://supabase.com/docs/guides/platform/free-project-pausing) |
+| Supabase: 7 days with little database use | It pauses the project. A warning comes by email about a week before. Use **Resume project** within one year | [Project pausing](https://supabase.com/docs/guides/platform/free-project-pausing) |
 | 15 connections through the session pooler. One copy of the app keeps at most 5, and two copies run for a short time during a deploy | New connections fail | [Compute](https://supabase.com/docs/guides/platform/compute-and-disk) |
 
 ### First deployment
 
-**1. Push the branch.** Render builds from GitHub, not from this computer. Pushing waits for the owner's GitHub login.
+**1. Push the branch.** Render builds the revision on GitHub. Verify the branch and commit before deploying.
 
 - Check: the branch on GitHub shows `render.yaml`, `Dockerfile` and `results/latest.json`, and its newest commit is the one you tested.
 
@@ -309,7 +309,11 @@ python -m tools.tasks smoke --hooks-enabled --url https://YOUR-SERVICE.onrender.
 
 ### During judging
 
-An uptime monitor may call `/healthz` every 10 minutes, so that the service does not sleep. We found no Render rule for or against this, so read the current terms first. Look at the remaining hours on the [billing page](https://dashboard.render.com/billing), and set an end date.
+On 27 December 2026 the PhirSe Blueprint showed **Sync paused** after a reload. Leave **Auto Sync** at **No**. A manual Blueprint sync can still restore the disabled judge default. For a normal application release, use the service deploy controls below. After a deliberate configuration sync, check both judge routes again.
+
+The free [cron-job.org console](https://console.cron-job.org/) runs **PhirSe health check** every ten minutes in Asia/Kolkata through 31 January 2027 at 23:59 IST. It sends an unauthenticated GET to [the public liveness endpoint](https://phirse-ai.onrender.com/healthz) with a 30-second timeout. There is no request body, custom header or saved response body. Failure, recovery and automatic-disable notices are enabled. The first scheduled run returned HTTP 200 in 771 ms at 20:20:12 IST on 27 December 2026. Open **Cronjobs → History** to inspect status, latency and missed runs. Avoid creating a second schedule.
+
+On an alert, check the last successful run, then open [readiness](https://phirse-ai.onrender.com/readyz) and compare [the revision](https://phirse-ai.onrender.com/api/meta) with the [release handoff](HANDOFF.md). A cold start can return 502 before the container is ready. Wait a minute and retry the read. For persistent failures inspect Render events, free allowances and database status. Do not resend a courier write as a probe. Review [Render terms](https://render.com/terms) and [workspace usage](https://dashboard.render.com/billing) before extending monitoring. Confirm the job has expired after judging.
 
 `/healthz` does not touch the database. While the app is awake, its worker does. We have not confirmed that this is enough to stop Supabase from pausing the project, so open the project once a week and read its emails.
 
@@ -350,3 +354,19 @@ If the new version does not start, Render keeps the old one running. Changes in 
 ## Sandbox probes
 
 Reads need no flag. Writes need `--allow-sandbox-writes` and touch only NDRs that the tool creates. `write-check` sends our real write code through the same disposable tenant and prints states and counts only. Never point it at a judge or production key.
+
+## Incident response
+
+1. **Contain the affected tenant.** Pause automation in its desk settings. Confirm the mode in a new read. STOP and reconciliation continue. Take over open cases and leave a named operator responsible until handback. If the affected brand shares a tenant, pause that tenant while isolating the cause. Demo settings cannot pause judges.
+2. **Courier outage.** Compare readiness with courier timeouts, HTTP status counts and rate-limit cooldowns. Preserve leases, outstanding writes and original keys. A timeout can hide a completed effect. Wait for the worker's read, then use the desk's read-only verification on review cases. Check every unresolved case before resuming.
+3. **Wrong booking.** Open the timeline and compare the original request, latest read-back, confirmation, payload and courier evidence in IST. Filter by brand, language, date and slot where available and review similar timelines. Escalate correction to courier operations. There is no undo endpoint. Never post a replacement to find out what happened.
+4. **STOP complaint.** Pause, compare the acknowledgement time with subsequent deliveries, and verify suppression across shipments and outstanding opt-out sync. Route the issue internally. Do not contact a suppressed person for clarification. Preserve suppression records. Fix the cause, reproduce the race locally and check for further sends before resuming.
+5. **Model outage.** Check provider status counts and exhaustion. Let local rules and staff handle ambiguous requests. Disable AI per tenant or use the service switch above. Never forward unmasked input to a replacement provider. Check a synthetic conversation before switching back.
+
+Use only opaque case references, event codes and times in incident notes. Any duplicate booking or message after acknowledgement keeps automation paused until explained and tested.
+
+## Keeping the review site available
+
+Through **31 January 2027**, check the public demo and readiness daily, watch provider notices and check workspace hours, build minutes, database size and outbound traffic. A full January is 744 hours, leaving six of 750 hours if no other service uses the pool. A process ping cannot verify database activity. Review [Render sleep and quotas](https://render.com/docs/free) and [Supabase pausing](https://supabase.com/docs/guides/platform/free-project-pausing) before relying on free hosting. If paused, resume the existing database, wait for schema and leader readiness, inspect late work and run the read-only smoke test. The free plan provides no uptime guarantee. We have no paid failover.
+
+**Data cleanup.** Use synthetic data only. Explicitly sign out demos. Their access otherwise expires after six hours. Judge conversations are available for 14 days after the last start. These limits do not delete stored events. Keep the same secrets and database throughout review. After review, reconcile open writes, disable judge access, close sessions and inventory retained records and backups. Get the data owner's retention decision before removing a dedicated test project or revoking test credentials. Never drop shared tables, clear opt-outs or delete unresolved write evidence as routine cleanup. No automatic purge is claimed.

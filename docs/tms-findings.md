@@ -1,8 +1,8 @@
 # TMS sandbox findings
 
-Observed on 22 Dec 2026, 22:47 to 22:56 IST, on `https://d2fx6o52qv8n2b.cloudfront.net` with one disposable tenant. Every write used an NDR the probe had just created. Shapes below are masked: no names, phones, addresses, AWBs or keys were kept.
+We tested `https://d2fx6o52qv8n2b.cloudfront.net` on 22 Dec 2026 from 22:47 to 22:56 IST using one disposable tenant. Each write targeted an NDR created by the probe. We retained only masked response structures, excluding names, phone numbers, addresses, AWBs and keys.
 
-Repeat any experiment:
+To repeat experiments E2 and E4, run
 
 ```powershell
 python -m tools.tasks probe E2 E4 --allow-sandbox-writes
@@ -10,13 +10,13 @@ python -m tools.tasks probe E2 E4 --allow-sandbox-writes
 
 The tool stays under 28 calls in a rolling minute, retries included, and saves masked output under the ignored `private/probe/` folder.
 
-## What matters most for the design
+## How sandbox behavior shapes the design
 
-1. **The TMS does not stop a second booking.** A new key with a new date is accepted (E4). Preventing double booking is entirely our job.
-2. **A reused key hides a changed request.** Same key, different body returns 200 with the first answer (E3). We must compare the returned booking with the one the customer confirmed.
-3. **RTO is not final.** A re-attempt after RTO is accepted (E8). We need our own rule.
+1. **The TMS does not stop a second booking.** The sandbox accepts a second date under a new key (E4). We enforce one booking per failed delivery locally.
+2. **A reused key hides a changed request.** Reusing a key with a different payload returns HTTP 200 and the original result (E3). We must compare the returned booking with the one the customer confirmed.
+3. **RTO is not final.** The sandbox accepts a re-attempt after RTO (E8). Our application must block it.
 4. **Opt-out blocks every write, including RTO,** and the NDR stays open (E9). An opted-out shipment keeps appearing in the feed.
-5. **Today's past slots are accepted.** At 22:50 IST the sandbox booked this morning's slot (E5). We need our own cut-off.
+5. **The sandbox accepts expired slots.** At 22:50 IST it accepted a morning booking for the same day (E5). We enforce the cutoff locally.
 
 ## Results
 
@@ -26,7 +26,7 @@ The tool stays under 28 calls in a rolling minute, retries included, and saves m
 | E2 | Observed | Same key and body twice: 200 both times, identical bodies, one `REATTEMPT_SCHEDULED` event | Dedupe works |
 | E3 | Observed | Same key, different date and slot: 200, first answer repeated, booking unchanged, no error | Verify the response against the confirmed payload |
 | E4 | Observed | New key, new date and slot: 200. `next_attempt` is replaced and a second `REATTEMPT_SCHEDULED` event is added | Accepted, not rejected. **Automatic revisions stay off** (see decisions) |
-| E5 | Observed, the Sunday on 24 Dec 2026, 11:13 IST | Sunday 27 Dec, inside the window: 422 `SUNDAY`, "No deliveries on Sunday". Yesterday, four days ahead, a Sunday outside the window and a malformed date: 422 `BAD_DATE`, "date must be between (today) and (today + 3)". Bad slot: 422 `BAD_SLOT`. Today is accepted for morning and evening at 22:50 IST. A rejected call leaves the shipment unchanged | Our own Sunday rule agrees with the TMS. Its own code, not `BAD_DATE` |
+| E5 | Observed. Sunday check on 24 Dec 2026 at 11:13 IST | Sunday 27 Dec, inside the window: 422 `SUNDAY`, "No deliveries on Sunday". Yesterday, four days ahead, a Sunday outside the window and a malformed date: 422 `BAD_DATE`, "date must be between (today) and (today + 3)". Bad slot: 422 `BAD_SLOT`. Today is accepted for morning and evening at 22:50 IST. A rejected call leaves the shipment unchanged | An in-window Sunday returns `SUNDAY`, consistent with the local rule |
 | E6 | Observed | Address update: 200, all four fields stored, event `ADDRESS_UPDATED`. Status stays `NDR` and the NDR stays open. Unserved pincode: 422 `NOT_SERVICEABLE`. Missing pincode: 422 `BAD_PINCODE` | **A re-attempt must still be booked.** Send all four fields |
 | E7 | Observed | Prepaid switch: 200, mode becomes `PREPAID_PENDING`, `payment_link` appears, event `PAYMENT_LINK_SENT`. Status stays `NDR`. A second switch with a new key adds a second `PAYMENT_LINK_SENT` event | **A re-attempt must still be booked.** Never switch twice |
 | E8 | Observed | RTO: 200, `RTO_CONFIRMED`, NDR closed. A later re-attempt: 200, `REATTEMPT_SCHEDULED` | RTO can be undone by accident. Guard it locally |
@@ -127,3 +127,11 @@ New here: the TMS refuses a made-up key when we read a shipment with it. Until n
 At 01:43 IST the hosted run on `bfe1eb31dd93` completed with 8 of 8 scenarios passing. The test tool made 28 sandbox calls using a fresh tenant. The two judge routes handled a corrected booking, a repeated start, STOP before and after booking, error responses, a corrected pincode, online payment and a return. The final shipment showed one return event and no next attempt. Payment evidence was a pending link. Restart and local log inspection were separate local checks.
 
 On the warm service, eight confirmation requests took a median of 1.00 s and a maximum of 2.11 s. These times exclude waits between scenarios for the sandbox call budget. See the [handoff](HANDOFF.md) for the separate idle test.
+
+## Release verification on 27 December 2026
+
+At 16:57–17:03 IST the deployed revision `f9fbf17f9f82` passed 8/8 hosted judge scenarios with a new sandbox tenant. The test tool made 32 courier calls. Pausing the visitor's demo silenced its chat while the judge continued to work. The visitor resumed afterward.
+
+The corrected booking matched its confirmed day and slot. The corrected address matched the confirmed fields including landmark and serviceable pincode. The payment change created one link and stayed pending. The return produced one confirmation with no next attempt. Repeating the confirmation for each action added no event. STOP produced one opt-out and silence on both sides of a booking, preserving any existing booking. The test does not establish how the courier would handle a new key for a second booking.
+
+Median and maximum confirmation times across eleven requests were 0.50 s and 2.27 s, excluding quota waits. See [release handoff](HANDOFF.md) for error cases, timings and cold-start limitations. Lost replies and restarts were exercised locally.
