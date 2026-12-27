@@ -182,6 +182,9 @@ async def test_a_try_that_changed_nothing_is_shown_with_its_status(desk: Desk) -
 
 
 async def test_an_uncertain_write_says_what_nobody_knows(desk: Desk) -> None:
+    # A concurrent scan shares the fake clock and request budget. It can leave the
+    # second write pending before it ever reaches the simulated server error.
+    await desk.world.app.state.worker.stop()
     for _ in range(12):
         desk.world.meddle("reattempt", saves=False, answer=(500, BROKEN))
     first = await desk.chat("tomorrow evening", "yes")
@@ -200,6 +203,9 @@ async def test_an_uncertain_write_says_what_nobody_knows(desk: Desk) -> None:
     for _ in range(12):
         desk.world.meddle("reattempt", saves=False, answer=(500, BROKEN))
     second = await desk.chat("tomorrow evening", "yes")
+    [other] = (await desk.look(second))["writes"]
+    assert other["state"] == "UNCERTAIN"
+    assert other["failure"] == "server_error"
     same = (await desk.look(first))["same_failure"]
     assert same["count"] == 1
     assert [each["case_id"] for each in same["cases"]] == [second]

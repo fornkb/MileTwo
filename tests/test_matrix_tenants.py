@@ -122,6 +122,8 @@ async def test_a_pause_silences_one_tenant_and_no_other(desk: DeskWorld, paused:
 
 async def test_a_key_reaches_only_its_own_parcels(desk: DeskWorld) -> None:
     """Two judges, our own tenant and a demo. Nobody starts or continues a foreign chat."""
+    # Count every courier call from the requests below, without unrelated pilot polling.
+    await desk.app.state.worker.stop()
     own, foreign = desk.new_parcel(), desk.new_parcel(OTHER_JUDGE)
     pilot_awb, demo_awb = desk.new_parcel(PILOT_KEY), desk.new_parcel(DEMO_KEY)
     for awb in (foreign, pilot_awb, demo_awb):
