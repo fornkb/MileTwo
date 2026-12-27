@@ -30,7 +30,7 @@ from sqlalchemy import LargeBinary, select
 from sqlalchemy.engine import URL
 
 import fake_tms.app
-from app.db.models import Base, Conversation
+from app.db.models import Base, Conversation, Event
 from app.logs import configure_logging
 from app.safety.outbound import Known, project
 from app.safety.promises import PromiseBlocked
@@ -379,7 +379,13 @@ async def _readable_columns(world: JudgeWorld) -> dict[str, str]:
     found: dict[str, str] = {}
     async with world.engine.connect() as connection:
         for table in Base.metadata.sorted_tables:
-            columns = [c for c in table.columns if not isinstance(c.type, LargeBinary)]
+            # Postgres counts events.tx up by itself, and we never write it. On a database server
+            # with 110,000 transactions the number looks like a pincode of Delhi.
+            columns = [
+                c
+                for c in table.columns
+                if not isinstance(c.type, LargeBinary) and c is not Event.__table__.c.tx
+            ]
             for column in columns:
                 values = (await connection.execute(select(column))).scalars()
                 found[f"{table.name}.{column.name}"] = "\n".join(

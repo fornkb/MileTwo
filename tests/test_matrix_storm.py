@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import pytest
 from sqlalchemy.engine import URL
 
+from app.agent.orchestrator import START_SECONDS
 from fake_tms.app import Shipment
 from fake_tms.faults import RANDOM_CALL_FAULTS
 from tests.eval_world import (
@@ -103,7 +104,7 @@ class Judge:
         self.awb = world.new_parcel(key, reason=play.reason, language=None, city=CITIES[language])
         self.wrong: Counter[str] = Counter()
         self.claims = 0
-        self.longest = 0.0
+        self.longest = self.longest_start = 0.0
         self.scripts: set[str] = set()
 
     @property
@@ -117,6 +118,8 @@ class Judge:
     async def run(self) -> None:
         opened = await self.until_answered(lambda: self.world.judge.start(self.awb, self.key))
         self.hear(opened)
+        # A start may read a slow courier three times, so it has a longer limit than an answer.
+        self.longest_start, self.longest = self.longest, 0.0
         chat, stopped = opened.conversation_id, False
         for number, text in enumerate(self.play.turns):
             before = list(self.effects)
@@ -238,6 +241,8 @@ async def test_whole_conversations_while_the_tms_fails_at_random(
 
     assert {name: wrong[name] for name in counted} == dict.fromkeys(counted, 0)
     assert longest <= BUDGET
+    # The second, parallel read of a start adds its 3 seconds to the one simulated clock.
+    assert max(judge.longest_start for judge in judges.values()) <= START_SECONDS + 3
     assert set(faults) == set(RANDOM_CALL_FAULTS), "every kind of fault has happened"
     for name, judge in judges.items():
         booked = judge.parcel.next_attempt

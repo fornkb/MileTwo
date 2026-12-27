@@ -117,8 +117,14 @@ class StandIn:
             with contextlib.suppress(TmsError):
                 self._write(chat, *agreed)
             chat["over"] = agreed[0] == "rto"
+            chat["last_change"] = agreed
             link = " https://pay.example" if self.flaw == "shows the payment link" else ""
             return {"messages": self._say(chat, f"Done{link}")}
+        if "last_change" in chat and "offer" not in chat:
+            # Another yes after an address, payment or return has no slot to book.
+            if self.flaw == "repeats a change":
+                self._write(chat, *chat["last_change"])
+            return {"messages": self._say(chat, "Already handled")}
         if chat.get("over") and self.flaw != "books after a return":
             return {"messages": self._say(chat, "Our team will help")}
         if not chat.get("booked") or self.flaw == "books twice":
@@ -275,6 +281,7 @@ async def test_a_correct_service_passes_and_nothing_private_leaves(
         ("writes before the yes", {"7", "8", "9"}),
         ("shows the payment link", {"7", "8", "9"}),
         ("books after a return", {"9"}),
+        ("repeats a change", {"7", "8", "9"}),
     ],
 )
 async def test_a_wrong_service_fails(fake_clock: FakeClock, flaw: str, scenarios: set[str]) -> None:
