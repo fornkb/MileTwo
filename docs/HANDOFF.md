@@ -3,15 +3,18 @@
 I’ve reviewed the code, tests and documentation. The latest entry describes the deployed release. Earlier entries preserve the results, limitations and next steps recorded at the time.
 
 ```text
-Phase 7 | 27 Dec 2026 IST | Deployed, documentation awaiting publication | f9fbf17f9f82
-Live https://phirse-ai.onrender.com | Render dep-dcof7re8bjmc738jjjng | 16:48 IST | CI 52098906534 passed 11/11.
+Phase 7 | 27 Dec 2026 IST | Deployed | db99750c3aef
+Live https://phirse-ai.onrender.com | Render dep-dcojug0ae00c73f3limg | 22:10:18 IST | CI 52137997254 passed 11/11.
+Frontend changes cover the start page, desk tickets, results and settings. No server changes since f9fbf17f9f82.
+22:11–22:12 IST hosted Chrome checks passed 10/10 desktop and 6/6 phone emulation. No physical phone or native-language review.
+22:22 IST smoke 14/14. Health 76 ms, readiness 148 ms. Database, schema and worker healthy. Both empty judge requests returned 422.
 Local voice simulation only, no dialer or public callbacks. Release runner, first paired evaluation, masking and test fixes.
 No schema or judge API changes. EVAL_HOOKS_ENABLED remains on for this service. Blueprint Auto Sync verified off.
 70741b7720ce release --ai stopped at tests. Remaining checks ran separately. See docs/release-checks.md for failures and retries.
 Matrix 42/42, browser 111 passed and 3 skipped, local sandbox judge 10/10. First reserved run 44/50 rules, 46/50 AI.
 a02366afa5ca samples 300/300, open 98/100 rules and 100/100 AI. No safety counter hits. Two reserved cases missed dates.
-Hosted smoke 14/14. Hosted judge 8/8 on a fresh key during a scoped demo pause. Confirmations median 0.50 s, max 2.27 s.
-Browser probe partial, including anonymous 401s and a follow-up URL error. Phone emulation only. No native-language review.
+Earlier f9fbf17f9f82 deployment passed 8/8 hosted judge scenarios on a fresh key during a scoped demo pause. Confirmations median 0.50 s, max 2.27 s.
+Those scenarios were not repeated on db99750c3aef. The earlier partial browser probe is documented in docs/release-checks.md.
 After idle, 502s preceded recovery. Warm health 78 ms and readiness 101 ms at 20:06 IST. Both empty judge requests returned 422.
 First scheduled GET /healthz returned 200 in 771 ms at 20:20:12 IST. The ten-minute schedule expires 31 Jan 2027 at 23:59 IST. Check readiness and free quotas separately.
 See README, ARCHITECTURE, docs/release-checks.md, docs/eval-report.md and docs/ai-usage.md. Check the working tree with git status -sb.

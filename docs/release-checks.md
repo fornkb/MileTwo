@@ -1,8 +1,12 @@
 # PhirSe release checks · 27 December 2026
 
-[Public demo](https://phirse-ai.onrender.com) · [Deployed source](https://github.com/fornkb/MileTwo/tree/f9fbf17f9f82ee3b0a0ee6bf559ceb46e9b266a2) · [CI run](https://github.com/fornkb/MileTwo/actions/runs/52098906534) · [Detailed evaluation](eval-report.md)
+[Public demo](https://phirse-ai.onrender.com) · [Deployed source](https://github.com/fornkb/MileTwo/tree/db99750c3aefa58c186356fe512f07c2b8d2bfdc) · [CI run](https://github.com/fornkb/MileTwo/actions/runs/52137997254) · [Detailed evaluation](eval-report.md)
 
-Render reported deployment `dep-dcof7re8bjmc738jjjng` successful at 16:48:53 IST. The service returned revision `f9fbf17f9f82` from `/api/meta`. All 11 CI jobs passed, including the image, browser, fault and secret checks. Times below are IST. Hosted checks used synthetic parcels and the courier sandbox. They cannot establish real delivery rates or savings.
+**Live revision · `db99750c3aef`.** Render completed deployment `dep-dcojug0ae00c73f3limg` at 22:10:18 IST. All 11 CI jobs passed. At 22:22:55 IST, `/api/meta` confirmed the revision and the read-only smoke check passed 14/14. Liveness took 76 ms and warm readiness took 148 ms. Database, schema and worker were healthy. Both judge routes rejected empty requests with 422.
+
+The frontend update adjusted the start page, desk tickets, results and settings feedback. The server code is unchanged since the [eight hosted judge scenarios](#hosted-evidence) on `f9fbf17f9f82`. Those scenarios were not repeated on the new build. All times are IST. Synthetic sandbox results cannot establish customer delivery rates or savings.
+
+At 22:11–22:12, Chrome passed 10 desktop checks and 6 phone-emulation checks on the new deployment. The desktop run confirmed a Hinglish booking after consent, one successful write on the same desk timeline, the results, tests and settings pages, and keyboard focus. The mobile run confirmed one STOP acknowledgement, chat closure and desk layout. Both runs opened without login. The probe ignores the expected 401 from anonymous session discovery. It found no other console errors or foreign requests.
 
 ## What a reviewer can verify
 
@@ -24,6 +28,8 @@ Paths start at the repository root. Tests named without a directory are in `test
 | Engineering | `Dockerfile`, `tools/release.py`, `tools/smoke.py` | `test_db_migrations.py`, `test_db_lease.py`, CI | Public home → customer demo, `/healthz`, `/readyz` | One web image serves API and UI. Local database loss left liveness at 200 and readiness at 503. Hosted smoke passed 14/14. Cold requests can still fail. |
 
 ## Hosted evidence
+
+The following scenario results and earlier browser limitations apply to `f9fbf17f9f82`, deployed at 16:48:53 IST as `dep-dcof7re8bjmc738jjjng`. Its [CI run](https://github.com/fornkb/MileTwo/actions/runs/52098906534) passed 11/11.
 
 At 16:49–16:53 fresh Chrome contexts opened the app without an account. Desktop used 1440 × 900 and mobile emulation used 390 × 844. The booking receipt, desk, results, tests, settings and keyboard entry were visible. The phone layout fit and STOP closed chat. No foreign requests were recorded. The approved screens were unchanged from Phase 6. Physical phones, Safari and assistive technology remain unverified.
 
