@@ -58,6 +58,9 @@ Cant do thursday, Saturday works better for me
 I will be travelling till Friday
 my husband will receive it
 someone will be at home
+the receiver's not home, come tomorrow
+my name's not on the parcel
+it's raining here, come tomorrow
 OK
 naan veliya irukken, appuram vaanga
 indha vaaram semma tight, adutha vaaram paathukalam
@@ -616,6 +619,11 @@ def test_a_said_number_without_clear_ends_stays_here(message: str) -> None:
         ("pin 641001 hai, kal aana", "pin [PIN] hai, kal aana"),
         ("near Sai temple aana kal", "[ADDRESS] aana kal"),
         ("mera naam Zubin hai, kal bhejna", "mera naam [NAME] hai, kal bhejna"),
+        ("my name's pranjali, need a jugaad", "my name's [NAME], need a jugaad"),
+        ("my name’s pranjali, need a jugaad", "my name’s [NAME], need a jugaad"),
+        ("my names pranjali, need a jugaad", "my names [NAME], need a jugaad"),
+        ("the receiver's pranjali, come kal", "the receiver's [NAME], come kal"),
+        ("it's pranjali here, come kal", "it's [NAME] here, come kal"),
         ("awb 7788-123-456 kal bhejo", "[ID] kal bhejo"),
         ("please ask Omkar tomorrow", "please ask [NAME] tomorrow"),
         ("yaar jhol hai [PHONE] pe call karo", "yaar jhol hai [PHONE] pe call karo"),

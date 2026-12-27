@@ -1214,7 +1214,8 @@ _ORDER_CUE = _cue(
     "tracking number, docket no, invoice no, ref no, reference no, otp, otp is, password, token"
 )
 _CALLED_CUE = _cue(
-    "my name, my name is, name, name is, mera naam, mera name, naam, myself, i am, im, this is, "
+    "my name, my name is, name, name is, name's, mera naam, mera name, naam, myself, i am, im, "
+    "this is, this's, receiver's, "
     "regards, warm regards, yours, ask for, contact person, receiver name, receiver, c / o, s / o, "
     "d / o, w / o, care of, mr, mrs, ms, miss, dr, shri, shree, smt, mr ., mrs ., ms ., dr ., मेरा "
     "नाम, नाम, श्री, श्रीमती, डॉ, என் பெயர், என் பேர், என் பேரு, என்னோட பெயர், என்னோட பேர், பெயர், "
@@ -1688,7 +1689,8 @@ def _mark_names(line: _Line) -> None:
     for _, end in line.find(_ITS_CUE):
         taken = after(end)
         beyond = taken[-1] + 1 if taken else end
-        if beyond >= len(line.tokens) or line.tokens[beyond].kind in ("comma", "break", "newline"):
+        ends = beyond >= len(line.tokens) or line.tokens[beyond].word in _I_AM_END
+        if ends or line.tokens[beyond].kind in ("comma", "break", "newline"):
             line.mark(taken, "NAME")
     for first, _ in line.find(_NAME_END_CUE):
         line.mark(before(first - 1), "NAME")
