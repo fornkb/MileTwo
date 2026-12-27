@@ -18,7 +18,7 @@ export function syncWords(sync: Sync): string {
     const missed = failed > 0 && total !== null ? `${failed} of ${total} parcels could not be read.` : "The courier could not be read.";
     return last === null ? missed : `${missed} Last full read at ${clockText(last)}`;
   }
-  return last === null ? "Courier not read yet" : `Courier read at ${clockText(last)}`;
+  return last === null ? "Feed not synced yet" : `Courier read at ${clockText(last)}`;
 }
 
 /** Seconds until the button works again. The server names them once, then they run down here. */

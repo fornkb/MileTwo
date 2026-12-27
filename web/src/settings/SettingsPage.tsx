@@ -1,17 +1,19 @@
 /* Settings: pause, AI, reminders and what each brand allows. Each change is saved at once. */
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiFailure } from "../api/client";
 import { useSettings } from "../api/desk";
 import { useSession } from "../api/session";
 import type { BrandRules, Language, Settings } from "../api/types";
 import { Failed, Loading } from "../desk/Browse";
 import { Shell } from "../desk/Shell";
-import { toast, useTitle } from "../shared/ui";
+import { Icon, toast, useTitle } from "../shared/ui";
 import { LANGS } from "../shared/words";
 import { flipped, notSaved, quietText, readMinutes, withChange, type BrandChange, type Change } from "./changes";
 import css from "./Settings.module.css";
+
+const SAVED = "Saved";
 
 /** Shows a change at once and saves one after the other, so quick clicks keep their order. */
 function useChanges() {
@@ -19,9 +21,16 @@ function useChanges() {
   const client = useQueryClient();
   const [open, setOpen] = useState<Change[]>([]);
   const [problem, setProblem] = useState("");
+  const [cue, setCue] = useState("");
   const line = useRef(Promise.resolve());
-  const change = (what: Change, done = "Saved"): void => {
+  useEffect(() => {
+    if (cue !== SAVED) return;
+    const timer = setTimeout(() => setCue(""), 4_000); // it lies over the page while that is scrolled
+    return () => clearTimeout(timer);
+  }, [cue]);
+  const change = (what: Change, news?: string): void => {
     setProblem("");
+    setCue("");
     setOpen((all) => [...all, what]);
     line.current = line.current.then(async () => {
       let failure: ApiFailure | null = null;
@@ -34,14 +43,30 @@ function useChanges() {
         // Not an answer of our server. The sentence below says that nothing was saved.
       }
       setOpen((all) => all.filter((each) => each !== what));
-      if (ok) return toast(done);
+      if (ok) {
+        setCue(SAVED);
+        if (news !== undefined) toast(news);
+        return;
+      }
       setProblem(notSaved(failure));
       void client.invalidateQueries({ queryKey: ["settings"] }); // what is really stored
     });
   };
   const shown = query.data && open.reduce(withChange, query.data);
-  return { query, shown, change, problem, setProblem };
+  // An alert says more than the cue, so the two never stand there together.
+  const said = open.length > 0 ? "Saving…" : problem ? "" : cue;
+  return { query, shown, change, problem, setProblem, said, setCue };
 }
+
+/** Stays in view while the page scrolls, because the brands stand far below the heading. */
+const SaveCue = ({ said }: { said: string }) => (
+  <div className={css.cue}>
+    <p role="status">
+      {said === SAVED && <Icon name="tick" />}
+      {said}
+    </p>
+  </div>
+);
 
 function Toggle(props: { title: string; text: string; on: boolean; disabled?: boolean; flip: () => void }) {
   const { title, text, on, disabled, flip } = props;
@@ -58,8 +83,8 @@ function Toggle(props: { title: string; text: string; on: boolean; disabled?: bo
 }
 
 /** Saved when the person leaves the box or presses Enter. What they typed stays until then. */
-function Minutes(props: { title: string; after: string; value: number; save: (minutes: number) => void }) {
-  const { title, after, value, save } = props;
+function Minutes(props: { title: string; after: string; value: number; save: (minutes: number) => void; say: (cue: string) => void }) {
+  const { title, after, value, save, say } = props;
   const [typed, setTyped] = useState<string | null>(null);
   const id = useId();
   const bad = typed !== null && readMinutes(typed) === null;
@@ -67,6 +92,7 @@ function Minutes(props: { title: string; after: string; value: number; save: (mi
     if (typed === null || bad) return;
     const minutes = readMinutes(typed);
     if (minutes !== null && minutes !== value) save(minutes);
+    else say("");
     setTyped(null);
   };
   return (
@@ -81,7 +107,10 @@ function Minutes(props: { title: string; after: string; value: number; save: (mi
           value={typed ?? value}
           aria-invalid={bad}
           aria-describedby={bad ? id : undefined}
-          onChange={(event) => setTyped(event.target.value)}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            say(readMinutes(event.target.value) === null ? "" : "Press Enter to save");
+          }}
           onBlur={leave}
           onKeyDown={(event) => event.key === "Enter" && leave()}
         />{" "}
@@ -175,7 +204,7 @@ function Brands({ settings, change, refuse }: { settings: Settings; change: (wha
 }
 
 function SettingsForm({ visitor }: { visitor: boolean }) {
-  const { query, shown, change, problem, setProblem } = useChanges();
+  const { query, shown, change, problem, setProblem, said, setCue } = useChanges();
   if (shown === undefined) {
     return query.isError ? (
       <Failed title="The settings did not load" error={query.error} again={() => void query.refetch()} />
@@ -188,6 +217,7 @@ function SettingsForm({ visitor }: { visitor: boolean }) {
   const quiet = quietText(shown.quiet_hours);
   return (
     <>
+      <SaveCue said={said} />
       <div className={css.head}>
         <h1>Settings</h1>
         <p>{visitor ? "They change only your own parcels." : "They change all live parcels, for everybody at this desk."}</p>
@@ -209,8 +239,8 @@ function SettingsForm({ visitor }: { visitor: boolean }) {
           disabled={!ai.allowed_here}
           flip={() => change({ ai_enabled: !ai.enabled }, ai.enabled ? "AI off. Fixed rules read every message." : "AI on")}
         />
-        <Minutes title="Remind after" after="minutes of silence" value={remind.value ?? remind.default} save={(minutes) => change({ remind_after_minutes: minutes })} />
-        <Minutes title="Ask a person after" after="more minutes" value={handOver.value ?? handOver.default} save={(minutes) => change({ hand_over_after_minutes: minutes })} />
+        <Minutes title="Remind after" after="minutes of silence" value={remind.value ?? remind.default} save={(minutes) => change({ remind_after_minutes: minutes })} say={setCue} />
+        <Minutes title="Ask a person after" after="more minutes" value={handOver.value ?? handOver.default} save={(minutes) => change({ hand_over_after_minutes: minutes })} say={setCue} />
         {quiet && <p className={css.quiet}>{quiet}</p>}
       </section>
       <Brands settings={shown} change={change} refuse={setProblem} />

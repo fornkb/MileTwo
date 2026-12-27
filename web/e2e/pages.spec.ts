@@ -72,8 +72,8 @@ test("results: what nobody measures is unknown, never zero", async ({ person, ou
     ["Resolved", "resolved"],
     ["Rescued", "rescued"],
     ["Median time to resolve", "time_to_resolve"],
-    ["From the first contact", "contact_to_resolve"],
-    ["To a proven change", "time_to_write"],
+    ["Median time from first contact", "contact_to_resolve"],
+    ["Median time to proven change", "time_to_write"],
     ["Delivered", "delivered"],
     ["Cost for each rescue", "cost"],
   ];
@@ -148,6 +148,35 @@ test("settings: a change is stored and stays with its visitor", async ({ person,
   for (const page of [one, two]) await page.reload();
   await expect(automatic(one)).not.toBeChecked();
   await expect(automatic(two)).toBeChecked();
+});
+
+test("settings: every kind of change says that it is saving, and then that it is saved", async ({ person, outside }) => {
+  const page = await person();
+  await outside.visit(page);
+  await page.route("**/api/desk/settings", async (route) => {
+    if (route.request().method() === "PATCH") await new Promise((later) => setTimeout(later, 400)); // long enough to be seen
+    await route.continue();
+  });
+  await page.goto("/settings");
+  const cue = page.getByRole("main").getByRole("status");
+  const saves = async () => {
+    await expect(cue).toHaveText("Saving…");
+    await expect(cue).toHaveText("Saved");
+    await expect(cue).toBeInViewport(); // also beside the last brand
+  };
+  const minutes = page.getByRole("spinbutton", { name: /^Remind after/ });
+  const tick = page.getByRole("table", { name: "What each brand allows" }).getByRole("checkbox").last();
+  await page.getByRole("switch", { name: "Automatic replies" }).click();
+  await saves();
+  await minutes.fill("45");
+  await expect(cue).toHaveText("Press Enter to save"); // nothing is stored yet
+  await minutes.press("Enter");
+  await saves();
+  await tick.click();
+  await saves();
+  await page.reload();
+  await expect(minutes).toHaveValue("45");
+  await expect(tick).not.toBeChecked();
 });
 
 /* ---------------------------------------------------------------- every page */

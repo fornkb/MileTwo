@@ -1,5 +1,5 @@
 /* The paper on the table. Scene.tsx moves it by timing.ts. The papers themselves come from the shared bill. */
-.scene { position: relative; perspective: 1500px; perspective-origin: 50% 20%; min-width: 0; margin-inline: calc(-1 * var(--side-space)); }
+.scene { position: relative; min-height: var(--scene-height); perspective: 1500px; perspective-origin: 50% 20%; min-width: 0; margin-inline: calc(-1 * var(--side-space)); }
 .table { position: absolute; left: 50%; top: 52%; width: 372px; height: 286px; transform-style: preserve-3d; will-change: transform; }
 .sheet { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
 .shade { position: absolute; inset: 6px 2px 0; background: #070f52; border-radius: 6px; }

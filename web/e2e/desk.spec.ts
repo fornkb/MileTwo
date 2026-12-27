@@ -90,6 +90,26 @@ test("the queue: order, tabs, filters, marks and search", async ({ agent, outsid
   await expect(rows).toHaveCount(1);
 });
 
+test("the day stands on one line, and equally high, on all three copies", async ({ agent, outside }, info) => {
+  test.skip(info.project.name !== "desktop", "It sets every width itself.");
+  const parcel = await outside.parcel();
+  await outside.say(parcel.token, "Monday morning");
+  await outside.say(parcel.token, { button: "yes" });
+  const page = await agent("agent-one");
+  await page.goto(`/desk/${parcel.case_id}`);
+  const days = page.getByTestId("bill").locator("[data-copy] b");
+  await expect(days).toHaveCount(3, { timeout: 30_000 });
+  for (const width of [1440, 1366, 1280, 1241, 1024, 861, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    // The copies glide for half a second when they are joined.
+    await expect
+      .poll(() => days.evaluateAll((all) => new Set(all.map((each) => Math.round(each.getBoundingClientRect().top))).size), { message: `tops at ${width}` })
+      .toBe(1);
+    const lines = await days.evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height / parseFloat(getComputedStyle(each).fontSize)));
+    expect(Math.max(...lines), `lines at ${width}`).toBeLessThan(1.5);
+  }
+});
+
 test("Sync reads the courier's records and says when", async ({ agent, outside }) => {
   await outside.wait(330); // longer than the pause after an earlier one
   const page = await agent("agent-one");

@@ -1,14 +1,14 @@
 /* The start page around the scene. The poster is one screen high. */
-.page { --side-space: clamp(20px, 5vw, 76px); overflow-x: clip; }
+.page { --side-space: clamp(20px, 5vw, 76px); --scene-height: 380px; --poster-type: 'Anek Latin Variable', 'Headline Impact', 'Headline Arial', sans-serif; overflow-x: clip; }
 
-.hero { background: var(--poster); color: #fff; min-height: 100svh; display: grid; grid-template-rows: auto auto minmax(380px, 1fr) auto; padding: 0 var(--side-space); overflow: clip; position: relative; }
+.hero { background: var(--poster); color: #fff; min-height: 100svh; display: grid; grid-template-rows: auto auto minmax(var(--scene-height), 1fr) auto; padding: 0 var(--side-space); overflow: clip; position: relative; }
 .hero > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 22px 0; }
 .hero > header :global(.name) { font-size: 16px; }
 .onblue { background: transparent; border-color: rgb(255 255 255 / 0.7); color: #fff; }
 button.onblue:hover { background: #fff; color: var(--pen-dark); border-color: #fff; }
 
 .pitch { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px 60px; align-items: end; padding-top: clamp(8px, 2.4vh, 34px); position: relative; z-index: 2; }
-.pitch h1 { font-size: clamp(56px, min(8.1vw, 14.6vh), 132px); font-weight: 800; font-stretch: 75%; line-height: 0.86; letter-spacing: -0.022em; text-wrap: initial; }
+.pitch h1 { font-family: var(--poster-type); font-size: clamp(56px, min(8.1vw, 14.6vh), 132px); font-weight: 800; font-stretch: 75%; line-height: 0.86; letter-spacing: -0.022em; text-wrap: initial; }
 .pitch h1 span { display: block; }
 .why { display: grid; gap: 14px; justify-items: start; padding-bottom: 6px; }
 .why p { font-size: 18px; line-height: 1.38; }
@@ -25,7 +25,7 @@ button.go:hover { background: #fff; border-color: #fff; }
 
 /* ---------------------------------------------------------------- no stamp, no promise */
 .honest { background: #fff; padding: clamp(64px, 10vw, 130px) var(--side-space); display: grid; grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.28fr); gap: 40px clamp(36px, 6vw, 90px); align-items: center; }
-.honest h2, .sign h2 { font-size: clamp(42px, 5vw, 74px); font-weight: 790; font-stretch: 76%; line-height: 0.92; letter-spacing: -0.02em; }
+.honest h2, .sign h2 { font-family: var(--poster-type); font-size: clamp(42px, 5vw, 74px); font-weight: 790; font-stretch: 76%; line-height: 0.92; letter-spacing: -0.02em; }
 .text { display: grid; gap: 20px; justify-items: start; }
 .text p { font-size: 18px; max-width: 38ch; }
 .choices { display: grid; gap: 8px; width: min(100%, 300px); }
@@ -51,6 +51,7 @@ button.go:hover { background: #fff; border-color: #fff; }
 .you button:global(.primary) { background: var(--ink); border-color: var(--ink); }
 .you button:global(.primary):hover { background: var(--pen); border-color: var(--pen); }
 .peek { position: relative; min-height: 340px; }
+.peek * { scrollbar-width: none; } /* pictures of the pages, so nothing in them scrolls */
 .phone { position: absolute; inset: 0 auto auto 0; width: min(100%, 380px); height: 560px; border-radius: 26px; box-shadow: 0 30px 60px -20px rgb(90 66 0 / 0.55); transition: transform 0.6s var(--out); }
 .rows { position: absolute; inset: 0 auto auto 0; width: min(560px, 118%); background: #fff; color: var(--ink); border-radius: 12px 0 0 0; padding: 6px; transition: transform 0.6s var(--out); }
 .rows a { font-size: 15px; }
@@ -59,7 +60,8 @@ button.go:hover { background: #fff; border-color: #fff; }
 .foot { background: #fff; padding: 34px var(--side-space) 74px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 40px; }
 
 @media (max-width: 900px) {
-  .hero { grid-template-rows: auto auto minmax(396px, auto) auto; }
+  .page { --scene-height: 396px; }
+  .hero { grid-template-rows: auto auto minmax(var(--scene-height), auto) auto; }
   .hero > header { padding: 14px 0; }
   .hero > header :global(.name) { font-size: 15px; }
   .pitch { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 14px; }

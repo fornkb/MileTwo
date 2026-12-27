@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Router } from "wouter";
-import type { CaseView, Offer, QueueRow, TimelineEntry, Write } from "../api/types";
+import type { CaseView, Offer, QueueRow, Sync, TimelineEntry, Write } from "../api/types";
 import { at, caseView, PROOFS, ROWS, row } from "../test/fixtures";
 import { Act } from "./Act";
 import { steady } from "./Browse";
@@ -17,6 +17,7 @@ import { Row } from "./Row";
 import { Side } from "./Side";
 import { nextStep, type Step } from "./step";
 import { stream } from "./stream";
+import { syncWords } from "./SyncLine";
 import { Talk } from "./Talk";
 import { whyHere } from "../shared/words";
 import { findingWords, KNOWN_CODES, readWords, refusal } from "./words";
@@ -151,6 +152,12 @@ describe("a refusal", () => {
   it("shows the server's sentence for a code it does not know", () => {
     expect(say("something_new", "book")).toBe("Not booked. The courier said no.");
   });
+});
+
+it("tells the feed of parcels from the record of one parcel", () => {
+  const never: Sync = { job_id: null, state: "never", done: 0, total: null, failed: 0, requested_at: null, last_success_at: null, cooldown_seconds: null, retryable: false };
+  expect(syncWords(never)).toBe("Feed not synced yet");
+  expect(syncWords({ ...never, last_success_at: "2026-12-25T14:20:00+05:30" })).toBe("Courier read at 14:20");
 });
 
 it("says what a check found and what a message meant", () => {

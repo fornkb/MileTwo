@@ -62,13 +62,14 @@
 @keyframes arrive { from { transform: translate(40%, -12%) rotate(5deg); opacity: 0; } }
 .off .t { transform: translate(5px, 12px) rotate(1.4deg); }
 
-/* The same bill as a strip, for the desk. */
-.s { --apart: 9px; --step: 11px; --hole: 2.6px; }
+/* The same bill as a strip, for the desk. Its own width decides how it is laid out, because the
+   list and the facts beside it take most of the page. */
+.s { --apart: 9px; --step: 11px; --hole: 2.6px; container-type: inline-size; }
 .s .copy { padding: 10px 14px 9px; gap: 4px; grid-template: auto 1fr / minmax(0, 1fr) auto; align-items: end; }
 .s h3 { font-size: 13px; }
 .s .copy header { grid-column: 1 / -1; }
 .s .val { align-self: end; }
-.s .main b { font-size: 22px; } .s .main span { font-size: 15px; margin-top: 2px; }
+.s .main b { font-size: 22px; white-space: nowrap; } .s .main span { font-size: 15px; margin-top: 2px; }
 .s .was { font-size: 13px; } .s .why { font-size: 13px; }
 .s .form { padding-block: 10px 6px; gap: 11px; min-width: 70px; } .s .form i:last-child { width: 70%; }
 .s .copy footer { min-height: 40px; font-size: 12.5px; flex-direction: column; flex-wrap: nowrap; align-items: end; justify-content: end; gap: 0; text-align: right; max-width: 150px; }
@@ -79,11 +80,23 @@
 .s .line .signed { position: static; display: inline-block; padding: 10px 4px 8px 0; margin-block: -8px; }
 .s .stamp { width: 92px; margin: 0; }
 .s .isUnknown { grid-template-columns: minmax(0, 1fr) !important; }
+/* The day keeps one line on all three copies: first a little smaller, then above the signature. */
+@container (max-width: 720px) {
+  .s .main b { font-size: 19px; }
+  .s .line { width: 94px; }
+}
+@container (max-width: 680px) {
+  .s .copy { grid-template: auto 1fr auto / minmax(0, 1fr); }
+  .s .main b { font-size: 20px; }
+  .s .copy footer { min-height: 42px; max-width: none; align-items: flex-start; text-align: left; }
+  .s .copy footer small { max-width: none; margin-left: 0; }
+  .s .line { width: 100%; text-align: left; }
+}
 @media (max-width: 860px) {
   .s .was { white-space: nowrap; font-stretch: 80%; font-size: 12px; }
   .s .copy { padding: 8px 9px 7px; grid-template: auto 1fr auto / minmax(0, 1fr); }
   .s .main b { font-size: 18px; } .s .main span { font-size: 13.5px; }
-  .s .copy footer { min-height: 26px; align-items: flex-start; text-align: left; }
+  .s .copy footer { min-height: 34px; align-items: flex-start; text-align: left; } /* as high as the stamp */
   .s .stamp { width: 82px; }
   .s .line { text-align: left; height: 22px; width: 100%; } .s .signed { font-size: 18px; }
   .s [data-state='agreed'] footer small { display: none; }

@@ -142,3 +142,10 @@ it("shows the cost of a rescue with the server's own words", () => {
   expect(cost(0)?.value).toBe("₹0.00");
   expect(cost(null)?.value).toBe("N/A");
 });
+
+it("says what each time is, and calls the first message by a name that people know", () => {
+  const names = factsOf(metrics()).map((each) => each.name);
+  expect(names.filter((each) => each.startsWith("Median time"))).toEqual(["Median time to resolve", "Median time from first contact", "Median time to proven change"]);
+  const cost = unknown("We do not know the price of an opener and the price of a reply.");
+  expect(fact("Cost for each rescue", metrics({ cost }))?.base).toBe("We do not know the price of a first outreach message and the price of a reply.");
+});

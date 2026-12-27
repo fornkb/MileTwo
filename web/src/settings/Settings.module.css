@@ -1,6 +1,11 @@
-.page { max-width: 1120px; margin: 0 auto; padding: 30px clamp(16px, 3vw, 36px) 90px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+.page { position: relative; max-width: 1120px; margin: 0 auto; padding: 30px clamp(16px, 3vw, 36px) 90px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
 .head h1 { font-size: 36px; font-weight: 760; font-stretch: 80%; letter-spacing: -0.012em; }
 .head p { color: var(--soft); font-size: 15px; margin-top: 3px; }
+/* A rail as long as the page, so that the cue can stay in view beside everything. */
+.cue { position: absolute; z-index: 5; inset: 30px clamp(16px, 3vw, 36px) 30px auto; pointer-events: none; }
+.cue p { position: sticky; top: 14px; display: flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 580; }
+.cue p:empty { padding: 0; background: none; }
+.cue :global(.icon) { color: var(--yellow); }
 .problem { color: var(--red); font-weight: 560; margin-top: -14px; }
 .problem:empty { position: absolute; } /* no gap while there is nothing to say */
 

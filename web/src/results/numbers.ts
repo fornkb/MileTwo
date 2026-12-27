@@ -117,15 +117,17 @@ export function factsOf(m: Metrics): Fact[] {
     share("Resolved", m.resolved, `${parcels} Stamped by the courier, opted out, or ended politely.`, none),
     share("Rescued", m.rescued, "contacted. A new time, address or payment that the courier has. Not a delivery yet.", silent),
     time("Median time to resolve", m.time_to_resolve, "The target is under 2 hours.", "Nothing is resolved yet."),
-    time("From the first contact", m.contact_to_resolve, "The same, counted from our first message.", "Nothing is resolved yet."),
-    time("To a proven change", m.time_to_write, "The same, only for parcels that a change resolved.", "No change is proven yet."),
+    time("Median time from first contact", m.contact_to_resolve, "The same, counted from our first message.", "Nothing is resolved yet."),
+    time("Median time to proven change", m.time_to_write, "The same, only for parcels that a change resolved.", "No change is proven yet."),
     share("Delivered", m.delivered, "parcels. Reported by the courier.", none),
     costOf(m.cost),
   ];
 }
 
-function costOf(metric: Metric): Fact {
+function costOf(given: Metric): Fact {
   const name = "Cost for each rescue";
+  // The server's short word for the first message means nothing to a reader.
+  const metric = { ...given, note: given.note?.replace("an opener", "a first outreach message") ?? null };
   if (!metric.available) return missing(name, metric);
   if (metric.value === null) return { name, value: "N/A", base: metric.note ?? "Nothing is rescued yet." };
   const small = metric.value > 0 && metric.value < 0.01; // it is not free
